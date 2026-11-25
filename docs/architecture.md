@@ -1,0 +1,92 @@
+# dsm-client — Architecture
+
+Status: draft. Describes the intended design; decisions are recorded in `docs/adr/`.
+
+## Goal
+
+One implementation of the DSM Web API communication stack, usable from apps written in any
+language, on at least Android, iOS and Linux, without imposing the app's language.
+
+## Layers
+
+```
+Apps (Kotlin / Swift / Python / …)       UI, playback, sync policy, storage
+        │
+Generated bindings (UniFFI)
+        │
+dsm-ffi            thin facade, stable surface          ◄── platform services (callbacks)
+        │                                                   SecretStore, Logger, TrustPrompt
+dsm-audiostation   API mapping (dsm-filestation later)
+        │
+dsm-core           transport, TLS, discovery, auth/session, errors   ◄── dsm-quickconnect (ID -> endpoints)
+        │
+NAS — DSM Web API  query.cgi, entry.cgi, AudioStation/*.cgi
+```
+
+Three responsibilities, kept separate:
+
+1. **Protocol** (`dsm-core`): how to talk to DSM.
+2. **API mapping** (`dsm-audiostation`, …): DSM endpoints as typed calls. Thin, no persistent state, no business logic.
+3. **Application logic** (apps): what to do with the data and when.
+
+Rule of thumb: *the library knows how to obtain data correctly; the app decides what to do with it and when.*
+
+## dsm-core
+
+- HTTP client (reqwest) with rustls. System roots plus optional pinned fingerprint for self-signed NAS certificates;
+  first-use trust goes through the `TrustPrompt` callback.
+- Endpoint list tried in order (LAN, then DDNS). The list can come from the app or from `dsm-quickconnect`.
+- Discovery via `SYNO.API.Info` (`query.cgi`): registry of API names, paths and version ranges.
+- Version negotiation: highest version supported by both the NAS and the library.
+- Session: login (`SYNO.API.Auth`), OTP, device token (stored through `SecretStore`), `sid` held behind a lock.
+  On session expiry, a single re-login is performed even if several calls fail concurrently, then the request is replayed.
+- Async on a tokio runtime owned by the library; calls are cancellable.
+
+## dsm-quickconnect
+
+- Resolves a QuickConnect ID through Synology's public directory into candidate endpoints
+  (LAN, DDNS / external, relay last), probes them and returns them in order of preference.
+- Produces input for `dsm-core`'s endpoint list; holds no session and no credentials.
+- The directory protocol is undocumented: behaviour is pinned by anonymized fixtures (see ADR-0005).
+
+## dsm-audiostation
+
+- Library browsing: artists, albums, songs, genres, folders, search, playlists (incrementally).
+- `StreamSource`: URL (with `sid`), MIME type, headers, optional duration. Original or transcoded.
+- Cover URLs. Lyrics and RemotePlayer later.
+- Stateless primitives such as complete paginated enumeration, resumable after interruption,
+  exposing change-detection fields when DSM provides them.
+
+## dsm-ffi (facade)
+
+- The only crate exposed to apps. Delegates to the core; converts types with `From` impls.
+- Objects: `DsmClient` (entry point), `AudioStation`.
+- Records: `ClientConfig`, `SessionInfo`, `Album`, `Song`, `Page`, `AlbumPage`, `StreamSource`, …
+- Enums: `AlbumSort`, `Quality`, …
+- Errors: one `DsmError` (`Network`, `Tls { fingerprint }`, `OtpRequired`, `InvalidCredentials`,
+  `Permission`, `NotFound`, `Unsupported { api, version }`, `Api { code }`), mapped to exceptions.
+- Callback interfaces implemented by apps: `SecretStore`, `Logger`, `TrustPrompt`.
+- Rules: owned types only, objects `Send + Sync`, no large byte transfers, additive evolution,
+  new record fields with defaults, breaking changes = major version.
+
+## Bindings and packaging
+
+- Generated in library mode by a `uniffi-bindgen` binary pinned to the workspace UniFFI version.
+- Android: cargo-ndk per ABI, packaged as an AAR (JNA at runtime).
+- iOS: device + simulator static libs in an XCFramework, shipped as a Swift Package (macOS required).
+- Linux: `.so` + Python bindings, optionally a wheel via maturin.
+- Generated files are never committed.
+
+## Testing
+
+- Rust unit tests and fixture-based tests against a mock HTTP server.
+- Live tests against a real NAS, opt-in via environment variables.
+- One smoke test per binding (Kotlin, Swift, Python) using fake callbacks and the mock server.
+
+## CI (planned)
+
+Does: fmt, clippy, tests, cargo-deny, Android cross-compilation, Kotlin and Python binding smoke tests,
+FFI surface change detection; on main/releases also iOS build and Swift tests; on tags, build and publish artifacts.
+
+Does not: talk to a real NAS, capture or update fixtures, build or publish apps, run device/emulator UI tests,
+commit generated code.
