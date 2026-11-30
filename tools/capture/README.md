@@ -24,7 +24,8 @@ python3 tools/capture/capture.py --url https://nas.local:5001 --user alice
   refused (non-admin account). Without it the script asks.
 - `--quickconnect-id <id>`: also queries Synology's public QuickConnect servers for that ID.
   Only use it if you use QuickConnect.
-- `--redact-library`: also replaces titles, artists, albums and paths in Audio Station responses.
+- `--keep-library`: keeps real titles, artists, albums, paths and playlist names in Audio Station
+  responses. By default they are replaced: tests need the structure, not your collection.
 - `--discovery-only`: no login, only `SYNO.API.Info`.
 
 The account needs Audio Station access. Use a test account if you can.
@@ -58,8 +59,8 @@ Each fixture holds the request (path, parameters) and the response (status, head
   unless it is a common DSM word (`music`, `admin`, `video`…): it would then corrupt protocol tokens
   (`music_123` ids, `has_music_share`), so it is only replaced as a whole value and in
   `/homes/<name>` paths. JWTs and QuickConnect `smartdns` names are replaced as a whole.
-- Library content (titles, artists, paths, playlist names) is kept unless `--redact-library` is
-  given. Use it if the fixtures will be public and you do not want to publish your collection.
+- Library content (titles, artists, albums, paths, playlist names) is replaced by placeholders
+  unless `--keep-library` is given. Ids (`music_<n>`, `dir_<n>`, playlist ids) are kept.
 - Before writing, the script checks that no known secret remains. If one does, it writes nothing
   and lists where each one is (kind, fixture, JSON path; never the value).
 - `--from-raw captures/<timestamp>`: re-runs the anonymization on an earlier raw capture without

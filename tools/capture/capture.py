@@ -636,7 +636,7 @@ def profile_from_raw(raw_dir, records):
 
 def write_fixtures(records, profile, secrets, args, raw_dir, host):
     """Anonymize, check for leaks, write fixtures/dsm-<version>/. Exits on any leak."""
-    anon = Anonymizer(redact_library=args.redact_library)
+    anon = Anonymizer(redact_library=not args.keep_library)
     anon.add(host, "host")
     if args.quickconnect_id:
         anon.add(args.quickconnect_id, "qcid")
@@ -718,8 +718,9 @@ def main():
                     help="SYNO.API.Auth versions to try, first one is used for the calls (6,7)")
     ap.add_argument("--quickconnect-id", default=os.environ.get("DSM_QUICKCONNECT_ID") or None,
                     help="also capture QuickConnect directory responses for this ID")
-    ap.add_argument("--redact-library", action="store_true",
-                    help="also replace titles, artists, albums, paths in Audio Station responses")
+    ap.add_argument("--keep-library", action="store_true",
+                    help="keep real titles, artists, albums, paths and playlist names in Audio "
+                         "Station responses (redacted by default: tests only need the structure)")
     ap.add_argument("--discovery-only", action="store_true", help="no login, only SYNO.API.Info")
     ap.add_argument("--force", action="store_true", help="overwrite an existing fixtures directory")
     ap.add_argument("--dsm-version", default=None,
