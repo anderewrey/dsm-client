@@ -358,6 +358,8 @@ DDNS_RE = re.compile(r"\b[A-Za-z0-9.-]+\.(?:synology\.me|myds\.me|diskstation\.m
                      r"myddns\.me|myftp\.biz|synology-ds\.de|dscloud\.(?:biz|me|mobi)|"
                      r"dsmynas\.(?:com|net|org)|familyds\.(?:com|net|org)|"
                      r"direct\.quickconnect\.(?:to|cn))\b", re.IGNORECASE)
+# Placeholder values DSM uses for empty fields: never secrets, must not be learned as such.
+NOT_SECRETS = {"null", "none", "n/a", "na", "unknown", "true", "false", "-", "0"}
 KEEP_IPS = {"0.0.0.0", "127.0.0.1", "255.255.255.0", "255.255.255.255", "::", "::1"}
 
 # Keys whose values are always secrets or identifying, wherever they appear.
@@ -404,7 +406,8 @@ class Anonymizer:
 
     def add(self, value, kind):
         if (not isinstance(value, str) or not value or value in KEEP_IPS
-                or value.startswith("<") or value in self.placeholders):
+                or value.startswith("<") or value in self.placeholders
+                or value.strip().lower() in NOT_SECRETS):
             return
         if kind == "host":
             try:
@@ -460,7 +463,9 @@ class Anonymizer:
 
     def apply(self, obj, key=None, library=False):
         if isinstance(obj, dict):
-            return {k: self.apply(v, k, library) for k, v in obj.items()}
+            # Keys too: some responses are indexed by account name or address.
+            return {(self.text(k) if isinstance(k, str) else k): self.apply(v, k, library)
+                    for k, v in obj.items()}
         if isinstance(obj, list):
             return [self.apply(v, key, library) for v in obj]
         if isinstance(obj, str):
@@ -505,29 +510,138 @@ def _is_ipv6(v):
         return False
 
 
-def leak_check(serialized, secrets):
-    """Return the kinds of known secrets still present in the anonymized output.
+def _matches(value, kind, text):
+    if kind == "user":
+        return re.search(r"(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])",
+                         text, re.IGNORECASE) is not None
+    if kind == "password":
+        return value in text
+    return value.lower() in text.lower()
 
-    Usernames are checked on word boundaries, the password verbatim, everything case-insensitively
-    except the password.
-    """
-    found = set()
+
+def find_leaks(documents, secrets):
+    """Locate surviving secrets: [(kind, document, json path)]. Never returns the values."""
+    secrets = [(v, k) for v, k in secrets if v and len(v) >= 2]
+    found = []
+
+    def walk(obj, doc, path):
+        if isinstance(obj, dict):
+            for key, val in obj.items():
+                for value, kind in secrets:
+                    if _matches(value, kind, str(key)):
+                        found.append((kind, doc, path + ".<a key>"))
+                walk(val, doc, f"{path}.{key}" if path else str(key))
+        elif isinstance(obj, list):
+            for i, val in enumerate(obj):
+                walk(val, doc, f"{path}[{i}]")
+        elif isinstance(obj, str):
+            for value, kind in secrets:
+                if _matches(value, kind, obj):
+                    found.append((kind, doc, path))
+
+    for doc, obj in documents.items():
+        walk(obj, doc, "")
+    return found
+
+
+def profile_from_raw(raw_dir, records):
+    """Rebuild the NAS profile from raw records (captures made before _profile.json existed)."""
+    def body(label):
+        rec = records.get(label) or {}
+        b = rec.get("response", {}).get("body")
+        return b if isinstance(b, dict) else {}
+
+    apis = body("info_query_all").get("data") or {}
+    auth = apis.get("SYNO.API.Auth", {})
+    dsm = body("dsm_info").get("data") or {}
+    login_data = {}
+    for label in sorted(records):
+        if label.startswith("auth_v") and "_login" in label:
+            login_data.update(body(label).get("data") or {})
+    asinfo = body("as_info").get("data") or {}
+    main_v = next((label.split("_")[1] for label in sorted(records)
+                   if label.endswith("_login_device_token")), None)
+    return {
+        "captured_on": raw_dir.name[:8],
+        "reconstructed_from_raw": True,
+        "certificate": "unknown (not recorded in raw captures)",
+        "auth_versions": [auth.get("minVersion"), auth.get("maxVersion")],
+        "noise_ui_config_api_present": "SYNO.API.Auth.UIConfig" in apis,
+        "audiostation_apis": sorted(a for a in apis if a.startswith("SYNO.AudioStation")),
+        "otp_enabled": any(label.endswith("_login_otp") for label in records),
+        "device_token_field": next((f for f in ("did", "device_id") if login_data.get(f)), None),
+        "device_token_skips_otp": bool(body(f"auth_{main_v}_login_device_token").get("success"))
+        if main_v else None,
+        "dsm_version": dsm.get("version_string"),
+        "model": dsm.get("model"),
+        "audiostation_info_keys": sorted(asinfo.keys()),
+        "quickconnect": {"tried": any(label.startswith("qc_") for label in records)},
+    }
+
+
+def write_fixtures(records, profile, secrets, args, raw_dir, host):
+    """Anonymize, check for leaks, write fixtures/dsm-<version>/. Exits on any leak."""
+    anon = Anonymizer(redact_library=args.redact_library)
+    anon.add(host, "host")
+    if args.quickconnect_id:
+        anon.add(args.quickconnect_id, "qcid")
     for value, kind in secrets:
-        if not value or len(value) < 2:
-            continue
         if kind == "user":
-            pattern = r"(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])"
-            if re.search(pattern, serialized, re.IGNORECASE):
-                found.add(kind)
-        elif kind == "password":
-            if value in serialized:
-                found.add(kind)
-        elif value.lower() in serialized.lower():
-            found.add(kind)
-    return sorted(found)
+            anon.add(value, "user")
+    for rec in records.values():
+        anon.collect(rec)
+    fixtures = {label: anon.record(label, rec) for label, rec in records.items()}
+    profile = anon.apply(profile)
+    secrets = secrets + [(v, k) for v, k in anon.kinds.items() if len(v) >= 4]
+    leaks = find_leaks({**fixtures, "profile": profile}, secrets)
+    if leaks:
+        log("Anonymization incomplete. Remaining secrets (kind, fixture, JSON path; no values):")
+        for kind, doc, path in leaks[:50]:
+            log(f"  {kind:10} {doc:32} {path}")
+        if len(leaks) > 50:
+            log(f"  … {len(leaks) - 50} more")
+        raise SystemExit(f"No fixture written. Raw data is in {raw_dir}. Re-run the anonymization "
+                         f"offline after a fix with: --from-raw {raw_dir}")
+
+    if not profile.get("dsm_version"):
+        profile["dsm_version"] = args.dsm_version or input(
+            "DSM version (Control Panel > Info Center), empty for 'unknown': ").strip() or None
+    version = re.sub(r"^DSM\s*", "", profile.get("dsm_version") or "unknown")
+    version = re.sub(r"[^A-Za-z0-9.-]+", "-", version).strip("-")
+    out_dir = REPO_ROOT / "fixtures" / f"dsm-{version}"
+    if out_dir.exists() and not args.force:
+        raise SystemExit(f"{out_dir} exists; use --force to overwrite. Raw data is in {raw_dir}.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for label, rec in fixtures.items():
+        (out_dir / f"{label}.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+    (out_dir / "profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
+
+    log(f"\nFixtures: {out_dir}\nRaw (git-ignored, delete after review): {raw_dir}")
+    log("Review every fixture before committing it (git diff, grep for anything personal).")
+    print(json.dumps(profile, indent=2, ensure_ascii=False))
 
 
 # --------------------------------------------------------------------------- Main
+
+
+def from_raw(args, host):
+    raw_dir = Path(args.from_raw).resolve()
+    records = {p.stem: json.loads(p.read_text()) for p in sorted(raw_dir.glob("*.json"))
+               if not p.name.startswith("_")}
+    if not records:
+        raise SystemExit(f"No raw records in {raw_dir}")
+    profile_path = raw_dir / "_profile.json"
+    profile = (json.loads(profile_path.read_text()) if profile_path.is_file()
+               else profile_from_raw(raw_dir, records))
+    secrets = [(host, "host")]
+    if args.user:
+        secrets.append((args.user, "user"))
+    if os.environ.get("DSM_PASSWORD"):
+        secrets.append((os.environ["DSM_PASSWORD"], "password"))
+    if args.quickconnect_id:
+        secrets.append((args.quickconnect_id, "qcid"))
+    log(f"Re-anonymizing {len(records)} raw records from {raw_dir} (no network)")
+    write_fixtures(records, profile, secrets, args, raw_dir, host)
 
 
 def main():
@@ -549,6 +663,9 @@ def main():
     ap.add_argument("--dsm-version", default=None,
                     help="DSM version to name the fixtures directory, if SYNO.DSM.Info is refused "
                          "(non-admin account), e.g. '7.2.2-72806 Update 3'")
+    ap.add_argument("--from-raw", metavar="DIR", default=None,
+                    help="do not contact the NAS: re-anonymize an earlier raw capture directory "
+                         "(captures/<timestamp>). Secrets to check come from .env")
     args = ap.parse_args()
 
     if not args.url:
@@ -557,6 +674,8 @@ def main():
     if url.scheme != "https" or not url.hostname:
         ap.error("--url must be https://host[:port]")
     host = url.hostname
+    if args.from_raw:
+        return from_raw(args, host)
     # DSM's HTTPS port is 5001 by default; QuickConnect portal addresses are served on 443.
     port = url.port or (443 if host.endswith((".quickconnect.to", ".quickconnect.cn")) else 5001)
     log(f"Connecting on port {port}" + ("" if url.port else " (default; put :port in the URL "
@@ -663,42 +782,8 @@ def main():
     else:
         profile["quickconnect"] = {"tried": False}
 
-    # Anonymize
-    anon = Anonymizer(redact_library=args.redact_library)
-    anon.add(host, "host")
-    if args.quickconnect_id:
-        anon.add(args.quickconnect_id, "qcid")
-    for value, kind in secrets:
-        if kind == "user":
-            anon.add(value, "user")
-    for rec in records.values():
-        anon.collect(rec)
-    fixtures = {label: anon.record(label, rec) for label, rec in records.items()}
-    profile = anon.apply(profile)
-    serialized = json.dumps([fixtures, profile], ensure_ascii=False)
-    secrets += [(v, k) for v, k in anon.kinds.items() if len(v) >= 4]
-    leaks = leak_check(serialized, secrets)
-    if leaks:
-        raise SystemExit(f"Anonymization incomplete, found: {', '.join(leaks)}. "
-                         f"No fixture written. Raw data is in {raw_dir}.")
-
-    if not profile.get("dsm_version"):
-        profile["dsm_version"] = args.dsm_version or input(
-            "DSM version (Control Panel > Info Center), empty for 'unknown': ").strip() or None
-    version = re.sub(r"^DSM\s*", "", profile.get("dsm_version") or "unknown")
-    version = re.sub(r"[^A-Za-z0-9.-]+", "-", version).strip("-")
-    out_dir = REPO_ROOT / "fixtures" / f"dsm-{version}"
-    if out_dir.exists() and not args.force:
-        raise SystemExit(f"{out_dir} exists; use --force to overwrite. Raw data is in {raw_dir}.")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for label, rec in fixtures.items():
-        (out_dir / f"{label}.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
-    (out_dir / "profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
-
-    log(f"\nFixtures: {out_dir}\nRaw (git-ignored, delete after review): {raw_dir}")
-    log("Review every fixture before committing it (git diff, grep for anything personal).")
-    print(json.dumps(profile, indent=2, ensure_ascii=False))
-
+    (raw_dir / "_profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False))
+    write_fixtures(records, profile, secrets, args, raw_dir, host)
 
 if __name__ == "__main__":
     try:

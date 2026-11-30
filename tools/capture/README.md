@@ -55,7 +55,10 @@ Each fixture holds the request (path, parameters) and the response (status, head
   cookies, the account name, the NAS hostname, IP and MAC addresses, DDNS names and the QuickConnect ID
   are replaced by placeholders (`REDACTED-SID-1`, `192.0.2.1`, `nas1.example.com`, `user1`…).
   The account name is replaced everywhere it appears as a word, including in song metadata.
-- Before writing, the script checks that no known secret remains; if one does, it writes nothing.
+- Before writing, the script checks that no known secret remains. If one does, it writes nothing
+  and lists where each one is (kind, fixture, JSON path; never the value).
+- `--from-raw captures/<timestamp>`: re-runs the anonymization on an earlier raw capture without
+  contacting the NAS (no new login, no OTP). Use it after a fix to the anonymizer.
 
 The check only knows the secrets it saw. **Read the fixtures before committing them**
 (`git diff`, and `grep -ri` for your name, your domain, your street…), then commit them.
