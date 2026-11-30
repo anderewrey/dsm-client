@@ -33,3 +33,7 @@ rustc-ice-*.txt
 
 # Raw captures from a real NAS (tools/capture): never commit, delete after review
 captures/
+
+# Python bytecode
+__pycache__/
+*.pyc
