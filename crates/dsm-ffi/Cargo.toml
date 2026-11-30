@@ -1,0 +1,25 @@
+[package]
+name = "dsm-ffi"
+description = "UniFFI facade of dsm-client, the only crate exposed to apps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "dsm_ffi"
+
+[dependencies]
+dsm-core.workspace = true
+thiserror.workspace = true
+uniffi = { workspace = true, features = ["tokio"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock.workspace = true
+
+# Android: the platform certificate verifier needs a JNI init call with a Context.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22"
+rustls-platform-verifier = "0.7"
