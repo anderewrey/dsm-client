@@ -31,11 +31,14 @@ Discovery and login:
   (`auth_v6_login_otp`)
 - The device token skips OTP on later logins, in v6 (`did` sent as `device_id`) and in v7.
   (`auth_v6_login_device_token`, `auth_v7_login`)
-- **v7 with `format=sid` works without the Noise handshake**: it returns `account`, `device_id`,
-  `synotoken`, `sid` and an empty `ik_message`. (`auth_v7_login`)
+- **v7 login with `format=sid` succeeds without the Noise handshake**: it returns `account`,
+  `device_id`, `synotoken` (not requested), `sid` and an empty `ik_message`. (`auth_v7_login`)
+  Not proven: that API calls work with a v7 `sid` without Noise or without the `synotoken`
+  (the capture logged out right away).
 - Logout answers success and expires the `id` cookie. (`auth_v*_logout*`)
-- **A dead `sid` answers HTTP 200, `text/plain`, error 105**, not 106 or 119, for an API call and for
-  `stream.cgi`. (`expired_album_list`, `expired_stream`)
+- **A `sid` used after logout answers HTTP 200, `text/plain`, error 105**, not 106 or 119, for an
+  API call and for `stream.cgi`. (`expired_album_list`, `expired_stream`) Not captured: a `sid`
+  expired by timeout, or an unknown `sid`; those may still answer 106 or 119.
 
 Audio Station:
 - JSON responses come with `Content-Type: text/plain`. (`as_song_list_random`, `expired_*`)
@@ -47,7 +50,8 @@ Audio Station:
   (`as_album_list`, `as_song_list`, `as_playlist_list`)
 - `sort_by=random` works but `total` then equals `limit`, not the library size.
   (`as_song_list_random`)
-- `Pin.list` on `entry.cgi` with JSON-encoded values answers `application/json`. (`as_pin_list`)
+- `Pin.list` on `entry.cgi` answers `application/json`. (`as_pin_list`) Its parameters were integers,
+  whose JSON encoding equals the plain one: JSON encoding of strings is not proven.
 - Stream with `Range: bytes=0-65535`: 206, `audio/mpeg`, `Accept-Ranges: bytes`, `Content-Range`
   with the file size, with or without the `/0.mp3` path suffix. (`as_stream`, `as_stream_path_suffix`)
 - Transcode to mp3: 206 **without** the `/0.mp3` suffix, no `Accept-Ranges`, `Content-Range` on an

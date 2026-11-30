@@ -10,7 +10,8 @@ Open questions do not block: they wait here until a slice produces the evidence 
 
 `tools/capture` captured the author's NAS; anonymized fixtures are committed in
 `fixtures/dsm-7.4.1-90080-Update-2/`, and what they prove is listed in `spec/sources.md` §0.
-Main surprises: a dead `sid` gives error 105 (not 106/119), v7 login needs no Noise handshake,
+Main surprises: a `sid` used after logout gives error 105 (not 106/119), v7 login succeeds without
+the Noise handshake,
 `sort_by=random` breaks `total`, transcode works without the path suffix.
 
 ## Next slice: 1, dsm-core + UniFFI spike (to be detailed after slice 0)
@@ -39,8 +40,10 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 | Question | How to settle it |
 |---|---|
-| Media URL contract: `_sid` in URL or cookie, TLS trust in the player, relay headers, expired URL detection (a dead `sid` gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Vertical slice in the fork; then an ADR |
-| Re-login policy for 105 (a dead `sid` gives 105): one re-login, then report a permission error? | Slice with auth/session |
+| Media URL contract: `_sid` in URL or cookie, TLS trust in the player, relay headers, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Vertical slice in the fork; then an ADR |
+| Re-login policy for 105 (a `sid` after logout gives 105): one re-login, then report a permission error? What does a `sid` expired by timeout answer? | Slice with auth/session; live test (leave a session idle) |
+| Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Live test in the auth slice |
+| `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | Parity slice |
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | Capture in the parity slice |
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? Password with special characters | Live test in slice 1 |
