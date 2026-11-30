@@ -14,17 +14,66 @@ Main surprises: a `sid` used after logout gives error 105 (not 106/119), v7 logi
 the Noise handshake,
 `sort_by=random` breaks `total`, transcode works without the path suffix.
 
-## Next slice: 1, dsm-core + UniFFI spike (to be detailed after slice 0)
+## Next slice: 1, UniFFI spike (proposed, awaiting approval)
 
-Question: **does a Rust core driven from Kotlin hold up?**
+Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
+UniFFI, with workable async, cancellation, callbacks, APK size and build?**
+Time-box: a few sessions. Auth, renewal and `dsm-cli` move to slice 2.
 
-- Cargo workspace, CI (fmt, clippy, tests, cargo-deny).
-- `dsm-core`: HTTPS with pinned fingerprint, discovery, login, `sid` renewal, `DsmError`,
-  tested on the slice 0 fixtures.
-- Spike: one call exposed through `dsm-ffi` and called from the Sillon fork. Measures async to
-  `suspend` and cancellation, callbacks called from async code, cargo-ndk and ABIs, APK size,
-  16 KB page size. Outcome: accept or reject ADR-0001.
-- `examples/dsm-cli` as the fast live-test loop.
+Content:
+
+- Workspace: `Cargo.toml`, `rust-toolchain.toml` (one pinned stable version), `deny.toml`, CI
+  (fmt, clippy, tests, cargo-deny).
+- `dsm-core`, discovery only: `SYNO.API.Info` on `query.cgi`, API registry, version clamping,
+  `DsmError`. Built on the real stack (tokio, reqwest + rustls, `webpki-roots`) so that the measured
+  size is representative. No custom TLS trust: the spike targets the NAS by its DDNS name, whose
+  certificate is public. Tests on `fixtures/dsm-7.4.1-90080-Update-2/info_query_all.json` with a
+  mock server.
+- `dsm-ffi`: one object, one async function (`discover(url)` returning a small record), `DsmError`
+  mapped to a Kotlin exception, and one callback interface (`Logger`) called from async code.
+  **This surface is throwaway**: it is outside the FFI stability rule (no CHANGELOG) until the
+  vertical slice defines the real one.
+- `uniffi-bindgen` binary pinned to the same UniFFI version.
+- Fork: the fork's CI checks out dsm-client at a pinned commit, builds the `.so` with cargo-ndk
+  (GitHub runners have the Android SDK and NDK), generates the Kotlin bindings and packages them
+  into the debug APK. A debug-only screen calls `discover`, shows the result and the time taken,
+  and has a cancel button. No release pipeline, nothing published.
+
+Exit criteria, recorded here with numbers:
+
+1. `discover` works on the author's phone against the DDNS name.
+2. Cancelling the Kotlin coroutine cancels the Rust future (a log line from `Drop` proves it).
+3. The `Logger` callback is received from a tokio worker thread without crash or deadlock.
+4. APK size delta per ABI (arm64-v8a at least, release build with R8).
+5. The `.so` is aligned for 16 KB pages.
+6. Added CI build time.
+
+ADR-0001 would be **rejected** if async or cancellation cannot be made reliable, if callbacks from
+async code are unworkable, or if the APK grows by more than 8 MB per ABI (threshold to confirm).
+Passing the spike does not accept ADR-0001: its own criterion is login, album list and stream URL in
+the apps. Proposal: keep it `proposed` and accept it after the vertical slice; the iOS part waits for
+the second consumer.
+
+Dependencies to approve (one list):
+
+| Where | Dependency | Why |
+|---|---|---|
+| dsm-core | `tokio` (runtime) | async runtime required by reqwest |
+| dsm-core | `reqwest` (no default features; `rustls-tls-webpki-roots`, `json`) | HTTP client, TLS without OpenSSL |
+| dsm-core | `serde`, `serde_json` | DSM JSON envelope |
+| dsm-core | `thiserror` | error type |
+| dsm-core | `url` | endpoint parsing |
+| dsm-ffi, uniffi-bindgen | `uniffi` (with `tokio` support; `cli` for the bindgen binary) | bindings |
+| dev | `wiremock` | mock HTTP server for fixture tests |
+| fork | `net.java.dev.jna:jna` (aar) | required at runtime by UniFFI Kotlin bindings |
+| fork CI | cargo-ndk, Rust Android targets | build the `.so` |
+
+Deferred: `rustls-platform-verifier` (changes Android packaging; to check in its docs when TLS
+trust is designed), `sha2` and custom verifiers (pinning), `rcgen` (TLS tests).
+
+Needs from the author: does the phone reach the NAS by its DDNS name; Android version of the phone.
+Local Android builds on the author's machine are optional (they need an NDK, the Rust Android
+targets and cargo-ndk); CI builds first.
 
 ## Horizon (one line each, will change)
 
