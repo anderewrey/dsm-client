@@ -556,14 +556,22 @@ def main():
     url = urllib.parse.urlsplit(args.url)
     if url.scheme != "https" or not url.hostname:
         ap.error("--url must be https://host[:port]")
-    host, port = url.hostname, url.port or 5001
+    host = url.hostname
+    # DSM's HTTPS port is 5001 by default; QuickConnect portal addresses are served on 443.
+    port = url.port or (443 if host.endswith((".quickconnect.to", ".quickconnect.cn")) else 5001)
+    log(f"Connecting on port {port}" + ("" if url.port else " (default; put :port in the URL "
+                                            "to change it)"))
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     raw_dir = REPO_ROOT / "captures" / stamp
     profile = {"captured_on": stamp[:8]}
 
     # TLS
-    trusted, fp = probe_certificate(host, port)
+    try:
+        trusted, fp = probe_certificate(host, port)
+    except (OSError, ssl.SSLError) as exc:
+        raise SystemExit(f"Cannot reach the NAS over HTTPS on port {port}: "
+                         f"{type(exc).__name__}: {exc}. Check DSM_URL (scheme, host, port).")
     profile["certificate"] = "publicly trusted" if trusted else "self-signed or private CA"
     pinned = None
     if not trusted:
