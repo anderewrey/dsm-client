@@ -1,17 +1,18 @@
 # DSM Web API — sources and findings
 
-Research notes, started 2026-11-30. Lists where knowledge about the DSM Web API comes from, how much
+Research notes, 2026-11-25 to 2026-11-30 (two research passes merged here). Lists where knowledge about the DSM Web API comes from, how much
 each source can be trusted, and what it changes for dsm-client. Nothing here is copied code: projects
 are cited as references only.
 
 Every fact carries a status. When evidence arrives, update the status instead of rewriting the text:
 
 - *documented*: stated in official Synology documentation (which can still be outdated).
-- *reported*: seen in community code or reports; source given.
+- *reported*: seen in community code, captured responses published by a project, or a project's claim
+  that it was checked on a NAS; source given.
 - *hypothesis*: our inference or plan, not yet observed.
 - *verified*: confirmed by a committed fixture or a live test (name it).
 
-Nothing is *verified* yet. Open questions and the verification backlog live in `docs/plan.md`.
+Only one fact is *verified* so far (§3.4, account permissions). Open questions and the verification backlog live in `docs/plan.md`.
 
 ## 1. Official Synology documentation
 
@@ -26,6 +27,10 @@ Index: [Synology Dev Center](https://www.synology.com/en-global/support/develope
 | [Developer Guide: Application Authentication](https://help.synology.com/developer-guide/integrate_dsm/web_authentication.html) | Cookie sessions for packages running on the NAS | Not applicable (we are a remote client) |
 
 The Synology PDFs are copyrighted (personal copy only): link to them, never commit them.
+The File Station guide is older in style (`query.cgi`, `auth.cgi`, Auth v1–3, "OTP not supported
+yet") but documents request encoding: every parameter escapes `,` as `\,` and `\` as `\\`, except
+`passwd`. The 2023 login guide dropped that paragraph; whether DSM 7 still applies it is unknown.
+The older guide also states a default `sid` lifetime of 7 days.
 
 ### 1.1 What the official login guide states
 
@@ -44,6 +49,10 @@ Status of this section: *documented*.
   present it must be sent as `SynoToken=<token>` on later requests).
 - Logout: `method=logout`, with `_sid` when cookies are not used.
 - The guide's examples put the password in a GET query string; dsm-client must use POST form bodies.
+  POST for Auth is not documented. Clients split: CSI, g-amp, go-synology use GET; py-synologydsm-api,
+  Sillon, Primuse, N4S4 use POST (*reported*).
+- `SYNO.API.Info` path: the 2023 guide says `entry.cgi`, the older one `query.cgi`. Every client doing
+  live discovery uses `query.cgi`, unauthenticated, and it works on DSM 7 (*reported*).
 
 ### 1.2 Official error codes
 
@@ -58,26 +67,86 @@ system busy · 114 missing parameter · 115 upload not allowed · 116 demo site 
 Auth (`SYNO.API.Auth`): 400 bad account or password · 401 disabled account · 402 permission denied ·
 **403 OTP required** · **404 OTP rejected** · **406 OTP enforced (2FA must be set up)** · 407 blocked IP ·
 408 expired password cannot change · 409 expired password · 410 password must be changed.
-Community libraries also report 405 (app portal incorrect) and 411 (account locked).
+Community libraries also report 405 (app portal incorrect), 411 (account locked), 160 (insufficient
+application privilege) and 112/113 (compound-request errors, go-synology). py-synologydsm-api reads
+407 as "max tries", contradicting the official "blocked IP".
+
+- **Codes are per API namespace**: 400–418 mean other things for File Station. Errors must carry the
+  API name with the code; per-package tables apply only to their package (*reported*).
+- The envelope's `errors` is optional and may be an array or an **object**: DSM 7 answers a login
+  needing OTP with `{"error":{"code":403,"errors":{"token":"…","types":[{"type":"otp"}]}}}`
+  (*reported*: go-synology, StreamMusic captures). go-synology then sends that token as `passwd` with
+  the OTP; everyone else resends the real password. Decoders must tolerate array, object or absent.
+- Some APIs answer JSON with `Content-Type: text/plain` (*reported*).
 
 ## 2. Open-source projects
 
-All MIT-licensed. Used as references for behaviour, never copied.
+Used as references for behaviour, never copied. AGPL or unlicensed projects are read only: no code,
+not even adapted. "Revisions read" pins the commits the notes refer to (shallow clones).
 
-| Project | Language | State | Most useful for |
+### Clients and libraries
+
+| Project | Lang | Licence | Most useful for |
 |---|---|---|---|
-| [N4S4/synology-api](https://github.com/N4S4/synology-api) | Python | Active (Nov 2026) | Auth edge cases: OTP, device token, `SYNO.API.Encryption`, DSM 7 Noise handshake, **QuickConnect relay** |
-| [hacf-fr/synologydsm-api](https://github.com/hacf-fr/synologydsm-api) | Python | Maintained (Home Assistant) | Robust session handling, `did` vs `device_id`, error code tables, 119 retry |
-| [mikespub/synology](https://github.com/mikespub/synology) | PHP | Active (Nov 2026) | **API inventory dumped from real NAS** (`docs/*.json`: path, versions, methods per version, `requestFormat`), all packages including Audio Station |
-| [geloczi/synologydotnet-audiostation](https://github.com/geloczi/synologydotnet-audiostation) + [-core](https://github.com/geloczi/synologydotnet-core) | C# | Archived (2026), last change 2021–2023 | **Audio Station parameters** reverse-engineered from the web UI: sort keys, `additional`, transcoding, playlists, tag editor, reindex |
-| [caleb9/syno_api](https://github.com/caleb9/syno_api) | Rust | Maintained (Oct 2025) | DTOs and error enums (Auth, Photos). Not a client |
-| [syno-download-station](https://lib.rs/crates/syno-download-station), [nology-api](https://lib.rs/crates/nology-api) | Rust | Young / stale | Narrow (Download Station, Photos) |
-| [PimCoumans QuickConnect gist](https://gist.github.com/PimCoumans/1f605b96e6598837c842e08408fb0028) | Swift | Snippet | Minimal `get_server_info` usage |
-| [jimrobs/syno](https://github.com/jimrobs/syno), [h3hol/syno](https://github.com/h3hol/syno) | JS | Old | Older Audio Station method list |
+| [mib1185/py-synologydsm-api](https://github.com/mib1185/py-synologydsm-api) | Python | MIT | Cleanest discovery, login, OTP and device token; **anonymized fixtures per DSM 5/6/7** (`tests/api_data/`); log redaction of sensitive params. Used by Home Assistant |
+| [home-assistant/core `synology_dsm`](https://github.com/home-assistant/core/tree/dev/homeassistant/components/synology_dsm) | Python | Apache-2.0 | OTP UI flow, device token persistence, **single-flight re-login** (shared future) |
+| [hacf-fr/synologydsm-api](https://github.com/hacf-fr/synologydsm-api) | Python | MIT | Older line of the above: session handling, `did` vs `device_id`, error tables |
+| [N4S4/synology-api](https://github.com/N4S4/synology-api) | Python | MIT | Widest API coverage; Noise / `SYNO.API.Encryption` login; **QuickConnect relay**. Weak evidence for Audio Station |
+| [fillinthe/g-amp](https://github.com/fillinthe/g-amp) (`crates/gamp-core/src/sources/synology.rs`) | Rust | MIT | Compact Rust Audio Station client on reqwest: `query.cgi` discovery, version clamping, re-login once on 106/107/119, stream URLs |
+| [artemy/syno-download-station](https://github.com/artemy/syno-download-station) | Rust | MIT | reqwest + `wiremock` tests with small JSON fixtures, including 119 and 400 |
+| [SynologyOpenSource/synology-csi](https://github.com/SynologyOpenSource/synology-csi) | Go | Apache-2.0 | Synology's own client. TLS model: insecure / custom CA / server-name override, with self-signed test certificates |
+| [synology-community/go-synology](https://github.com/synology-community/go-synology) | Go | none | Documents the 403 OTP body with `errors` as an object |
+| [supermarsx/synology-drive-sync](https://github.com/supermarsx/synology-drive-sync) | Rust | MIT | Best single-flight re-login design (records the `sid` each request used). Looks largely machine-generated: claims unverified |
+| [steventong/SynologySwiftKit](https://github.com/steventong/SynologySwiftKit) | Swift | MIT | Near-complete Audio Station wrapper (Stream, Cover, Album…, RemotePlayer, TagEditor) |
+| [gnehs/PokaPlayer](https://github.com/gnehs/PokaPlayer) (`dataModule/dsm.js`) | JS | MIT | DSM 7 login with DSM 6 fallback; transcode and cover calls |
+| [labyte/AvMusic](https://github.com/labyte/AvMusic) (`ApiDocuments/`) | C# | MIT | ~25 **captured DSM 7.2 responses** (1000 songs, 245 albums). Response shapes |
+| [geloczi/synologydotnet-audiostation](https://github.com/geloczi/synologydotnet-audiostation) + [-core](https://github.com/geloczi/synologydotnet-core) | C# | MIT, archived | Audio Station parameters from the web UI: sort keys, `additional`, transcoding, playlists, tag editor, reindex |
+| [mikespub/synology](https://github.com/mikespub/synology) | PHP | MIT | **API inventory dumped from a real NAS** (`docs/*.json`: path, versions, methods, `requestFormat`) |
+| [zzarbi/synology](https://github.com/zzarbi/synology) (`src/Synology/AudioStation/api.json`) | PHP | MIT-style | DSM 5/6-era method list per Audio Station API |
+| [ClawBow/n8n-nodes-synology-suite](https://github.com/ClawBow/n8n-nodes-synology-suite) | TS | none | Live DSM 7 Info dump (27 Audio Station APIs), read-only method matrix |
+| [gitbobobo/StreamMusic](https://github.com/gitbobobo/StreamMusic) (`docs/notes/services/audiostation.md`) | docs | none | Best prose write-up (Chinese): DSM 7 Info dump, quirks. Read only |
+| [chenqi92/primuse](https://github.com/chenqi92/primuse) | Swift (iOS) | **AGPL-3.0** | Active iOS player: renewal codes, pagination-drift checks, virtual tracks, cover sniffing. Read only |
+| [infojunkie/happy-trails](https://github.com/infojunkie/happy-trails) (`docs/native-playback.md`) | TS | **AGPL-3.0** | Stream auth and HTTP Range behaviour tested on a NAS. Read only |
+| [Inobody92/sillon](https://github.com/Inobody92/sillon) | Kotlin | MIT | Android client: `session=AudioStation`, OTP + device token, SHA-256 leaf pinning with first-use prompt, `FakeDsm.kt` mock. Behaviour only: dsm-client copies nothing from it |
+| [caleb9/syno_api](https://github.com/caleb9/syno_api) | Rust | MIT | DTOs and error enums only, no HTTP |
+| [PimCoumans QuickConnect gist](https://gist.github.com/PimCoumans/1f605b96e6598837c842e08408fb0028) | Swift | snippet | Minimal `get_server_info` usage |
 
-Findings: **no Rust crate offers a full DSM client**, and **no open-source mobile (Kotlin/Swift)
-Audio Station client** was found other than Sillon. Closed-source alternatives exist
-(Synofi, Cartridge, Synology's own DS audio).
+Lower relevance: [kwent/syno](https://github.com/kwent/syno) (TS, static per-DSM API tables, no
+expiry replay), [alexiscn/SynologyKit](https://github.com/alexiscn/SynologyKit) (Swift, stale,
+disables TLS checks), [simka25-tech/SonoraPlayer](https://github.com/simka25-tech/SonoraPlayer)
+(Kotlin Audio Station client, not read), [gauthierj/dsm-webapi-client](https://github.com/gauthierj/dsm-webapi-client)
+(Java, dead), [jimrobs/syno](https://github.com/jimrobs/syno) and [h3hol/syno](https://github.com/h3hol/syno)
+(JS, old method lists), [syno-download-station](https://lib.rs/crates/syno-download-station) and
+[nology-api](https://lib.rs/crates/nology-api) crates (narrow).
+**Do not use** SendyYao/DSPlayer: it appears derived from Synology's official app.
+
+Findings: no Rust crate offers a full DSM client; the only open-source mobile Audio Station clients
+found are Sillon (Android) and Primuse (iOS, AGPL). No project ships recorded traffic from a real NAS
+except captured JSON (AvMusic, py-synologydsm-api fixtures).
+
+### Testing approaches seen
+
+- py-synologydsm-api: hand-written anonymized dict fixtures per DSM major, including OTP errors and
+  v7 login with `device_id` + `synotoken`.
+- artemy: small JSON files served by `wiremock`.
+- Sillon: a `FakeDsm` mock server with configurable password, OTP and "expire the session N times".
+- synology-csi: a TLS test server with generated self-signed certificates.
+
+### Gaps in this research
+
+- GitHub issue search hit a rate limit once: issue coverage is partial.
+- Synology's Terms & Conditions were not read.
+- "Secure SignIn" / passkey / approve-sign-in claims come from search snippets only.
+- Home Assistant files were read from `dev`, not pinned.
+
+### Revisions read (2026-11-25)
+
+py-synologydsm-api `9aca699eec` · sillon `e7b800abdb` · g-amp `bcd3801b59` · synology-csi
+`02af05d973` · syno-download-station `b4db478128` · synology-drive-sync `94ba985265` · go-synology
+`6f382de645` · N4S4 `6818f261d5` · kwent/syno `075af638af` · syno_api `35b3c754d7` · SynologyKit
+`ef736fe5de` · primuse `1cbf0900c7` · happy-trails `7dedae6e89` · AvMusic `9dd7530123` ·
+SynologySwiftKit `5cc641b722` · PokaPlayer `b1a4434454` · zzarbi/synology `d80c287ae4` · StreamMusic
+`c815ca481d` · ClawBow `b86eddf671`.
 
 ## 3. Findings that affect the design
 
@@ -102,11 +171,46 @@ Status: *reported* (N4S4, hacf-fr, Sillon's behaviour) unless marked *hypothesis
    data (DDNS / relay) may invalidate the `sid` if the NAS enforces IP binding. Treat 150 like a session
    error (re-login once). Open question: is it an opt-in DSM setting?
 6. Session errors that trigger one transparent re-login: 106, 107, 119 (and probably 150).
-   On re-login, 403/404/406 surface as `OtpRequired`, never loop.
+   On re-login, 403/404/406 surface as `OtpRequired`, never loop. Who treats what as expiry
+   (*reported*): 106 and 119 almost everyone; 107 g-amp, Sillon, Primuse; 150 Primuse only;
+   **105** (no permission) CSI always, Primuse once, Home Assistant never.
+   No renewal API exists: renewal is a new login, with the device token to skip OTP.
+   Login itself must never enter the re-login path (py-synologydsm-api).
 7. **`requestFormat: "JSON"`** APIs (on `entry.cgi`) need JSON-encoded parameter values.
    The request builder must read this flag from discovery.
+8. **Single-flight re-login** (*reported*): Home Assistant shares one login future; supermarsx records
+   the `sid` each request used and re-logs in only if the current `sid` is still that one, otherwise
+   it just replays with the new one.
+9. **OTP**: a TOTP code is single-use, never retry a login with the same code (N4S4 #188). The device
+   token may be issued only once per `device_name`, and DSM 6 returns `did` only on the first login
+   (*reported*, unconfirmed): persist it as soon as it appears. Approve-sign-in push and passkeys are
+   handled by no client; surface them as an unsupported auth method if ever detected.
+10. **Session scope**: Sillon reports that an `AudioStation` session was refused by File Station
+    upload (*reported*). Design for one session per package.
+11. **Session transport**: `_sid` works for Audio Station including stream and cover URLs; the `id`
+    cookie also works (CSI uses only that). `SynoToken` (param or `X-SYNO-TOKEN` header) matters only
+    with "Improve protection against CSRF" enabled and `enable_syno_token=yes`; happy-trails reports
+    WebPlayer `updateplaylist` needs the header (*reported*). One unverified claim says some DSMs
+    reject `_sid` and require cookie + header.
+12. **`_sid` in a URL is a bearer credential.** Redact it in logs, together with `passwd`,
+    `otp_code`, `device_id` and `SynoToken` (py-synologydsm-api does). Sillon v1.7.0 leaked its
+    `_sid` to every app on the phone through cover URLs published to the media session: URLs that
+    leave the app must not carry the session (see the media URL contract in `docs/plan.md`).
 
-### 3.2 QuickConnect (`dsm-quickconnect`)
+### 3.2 TLS
+
+Official documentation is silent. Approaches seen (*reported*):
+
+| Approach | Who | Note |
+|---|---|---|
+| Disable verification | N4S4 (default), Home Assistant (default), kwent, SynologyKit, artemy | Not acceptable as a default |
+| Custom CA added to roots, server-name override | synology-csi | Covers a LAN IP with a certificate issued for another name |
+| SHA-256 pin of the leaf, first-use prompt, no hostname/expiry check | Sillon | Same idea as our `TrustPrompt` + fingerprint |
+| Distinct TLS error type | py-synologydsm-api (open issues) | Maps to `DsmError::Tls { fingerprint }` |
+
+No surveyed Rust project pins certificates; with rustls this is a custom `ServerCertVerifier`.
+
+### 3.3 QuickConnect (`dsm-quickconnect`)
 
 Undocumented. Two flows are visible in the community code. Status: *reported* (N4S4, PimCoumans gist).
 
@@ -126,7 +230,7 @@ Undocumented. Two flows are visible in the community code. Status: *reported* (N
 them in parallel with an unauthenticated `SYNO.API.Info` query, return them ordered. The relay is
 slow (bandwidth-limited): report which kind of endpoint was chosen so apps can warn or lower quality.
 
-### 3.3 Audio Station (`dsm-audiostation`)
+### 3.4 Audio Station (`dsm-audiostation`)
 
 API inventory from a real NAS (mikespub dump, *reported*), all on `AudioStation/<name>.cgi` unless noted:
 
@@ -170,3 +274,68 @@ Parameters seen in community clients (*reported*: geloczi, jimrobs, Sillon's beh
   round-trip saved compared to reading `songs_total` first.
 - Library reindex and tag editing exist (`action=do_reindex` / `load_reindex`, tag editor
   `load` / `apply`). Out of scope for now.
+
+Versions used in practice (*reported*): Song 3, Album 3, Folder 2–3, Playlist 3, Search 1, Stream 2,
+Cover 3, Info 6. DSM 6 vs 7: Auth moved from `auth.cgi` (v3) to `entry.cgi` (v6/v7); Info max version
+is 4 on DSM 6 and 6 on DSM 7; the `entry.cgi` JSON-format APIs (Pin, Tag, Browse.Playlist) are DSM 7.
+
+#### Access
+
+- **A dedicated account with only the Audio Station application permission** (DSM, File Station and
+  every other application denied) and read-only access to the music folder is enough for browsing,
+  playback, likes, playlists and offline downloads. *Verified*: live test through Sillon on the
+  author's NAS, 2026-11-26. Not yet checked with dsm-client.
+- Errors as clients present them (*reported*): 402 (Primuse) or 105 (g-amp) when the account lacks
+  Audio Station permission; 102, or no `SYNO.AudioStation.*` in Info, when the package is missing.
+
+#### Listing and pagination
+
+- Response shape: `{ offset, total, songs|albums|artists|genres|playlists|items }`; playlist `getinfo`
+  nests `songs_offset` / `songs_total` (*reported*: AvMusic captures).
+- Page sizes seen: 1000 (AvMusic) up to 20000 songs / 5000 albums (g-amp). `limit=-1` only seen for
+  `Pin.list` (*reported*).
+- Primuse rejects a page when `offset` or `total` drift during enumeration: a model for our resumable
+  enumeration primitive (ADR-0002).
+- **No change-detection field** is known; Info `version` is the package version. Options: compare
+  `total` and id sets, or albums sorted by `time` (*hypothesis*).
+- Some nodes return JSON as a string, numbers may arrive as strings (*reported*: StreamMusic).
+  Decoders must be tolerant.
+
+#### Artist and album artist
+
+Sources: AvMusic captures (DSM 7.2), StreamMusic, client code (*reported* unless noted).
+
+- Song `song_tag` carries `artist` and `album_artist` as separate raw tag strings (`"X (Feat. Y)"`,
+  `"X&Y"` kept as is). Songs have no `display_artist`.
+- `Album.list` entries: `name`, `album_artist`, `artist`, `display_artist`, `year`, **no id**. In every
+  capture `artist` is `""` and `display_artist == album_artist`; with an empty `album_artist` all
+  three are `""`: no fallback to the track artist.
+- Album identity used by every client: (`name`, `album_artist`). Names alone are not unique.
+- `Artist.list` returns `name` only and appears to list album artists (*hypothesis*).
+- No setting switches between artist and album artist; no compilation flag.
+- Design rule: keep both fields separate in the models. Grouping and artist browsing go by album
+  artist, track rows show the track artist; any fallback happens at display time, in the app.
+
+#### Ids
+
+`music_<n>` songs; `music_v_<n>` virtual tracks (CUE / single-file albums) that **cannot be streamed
+raw, only transcoded**; `dir_<n>` folders; playlists are name-based
+(`playlist_personal_normal/<name>`) (*reported*: captures, Primuse).
+
+#### Streaming and covers
+
+- Original stream: `/webapi/AudioStation/stream.cgi/0.<ext>?api=SYNO.AudioStation.Stream&version=2&method=stream&id=<id>&_sid=<sid>`;
+  the `/0.<ext>` suffix is optional for `stream` (*reported*).
+- Transcode: `method=transcode&format=mp3|wav`; clients say the path **must** end with `/0.<fmt>`
+  (*reported*). SwiftKit adds `bitrate=128000|192000|320000` for mp3. Formats come from Info
+  `transcode_capability`; AAC unknown.
+- Range: 206 with `Content-Range`, `Accept-Ranges: bytes`, HEAD works, 416 out of range; content types
+  `audio/x-flac`, `audio/mpeg`, `audio/wav` (*reported*: happy-trails, tested on a NAS).
+  Range on transcoded streams and a seek parameter: unknown.
+- `SYNO.AudioStation.Download` `method=download&id=` exists as a fallback.
+- Cover v3: `getsongcover&id=music_<n>&library=…&view=large`; `getcover` with `album_name` +
+  `album_artist_name` (or `artist_name`, `genre_name`, `composer_name`); `getfoldercover&id=dir_<n>`.
+  `output_default=false` returns an error instead of Synology's placeholder image (*reported*,
+  NAS-checked by a project).
+- Cover errors come back as JSON with HTTP 200; Primuse sniffs image magic bytes. Image loaders in
+  apps must cope, or the URL builder must document it.
