@@ -64,6 +64,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | `requestFormat: JSON` encoding (e.g. `Pin.list`) | Capture when first needed |
 | `profil.json` read through File Station by the fork | Parity slice |
 | `webpki-roots` vs `rustls-platform-verifier` (user CAs on Android) | Slice 1 |
+| LAN access by IP to a NAS with a valid public certificate (DDNS name): verify the chain against the expected DDNS name instead of pinning a fingerprint? The author's NAS is in this case | Slice 1 (dsm-core TLS) |
 
 ## Research and experiments (pick when a slice needs them)
 

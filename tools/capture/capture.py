@@ -125,21 +125,30 @@ class Http:
             conn.close()
 
 
+CERT_KINDS = {
+    "trusted": "publicly trusted",
+    "name_mismatch": "publicly trusted chain, name does not match the address used (e.g. LAN IP)",
+    "untrusted": "self-signed or private CA",
+}
+
+
 def probe_certificate(host, port):
-    """Return (trusted_by_system, fingerprint of the leaf certificate)."""
-    try:
+    """Return (kind, SHA-256 fingerprint of the leaf certificate); kind is a CERT_KINDS key."""
+    def connect(check_hostname, verify):
         ctx = ssl.create_default_context()
+        ctx.check_hostname = check_hostname
+        ctx.verify_mode = ssl.CERT_REQUIRED if verify else ssl.CERT_NONE
         with ssl.create_connection((host, port), timeout=TIMEOUT) as sock:
             with ctx.wrap_socket(sock, server_hostname=host) as tls:
-                return True, fingerprint(tls.getpeercert(binary_form=True))
-    except ssl.SSLCertVerificationError:
-        pass
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    with ssl.create_connection((host, port), timeout=TIMEOUT) as sock:
-        with ctx.wrap_socket(sock, server_hostname=host) as tls:
-            return False, fingerprint(tls.getpeercert(binary_form=True))
+                return fingerprint(tls.getpeercert(binary_form=True))
+
+    for kind, check_hostname, verify in (("trusted", True, True),
+                                         ("name_mismatch", False, True)):
+        try:
+            return kind, connect(check_hostname, verify)
+        except ssl.SSLCertVerificationError:
+            pass
+    return "untrusted", connect(False, False)
 
 
 def decode_body(headers, data):
@@ -572,7 +581,7 @@ def profile_from_raw(raw_dir, records):
     return {
         "captured_on": raw_dir.name[:8],
         "reconstructed_from_raw": True,
-        "certificate": "unknown (not recorded in raw captures)",
+        "certificate": "unknown (not recorded in raw captures; use --certificate)",
         "auth_versions": [auth.get("minVersion"), auth.get("maxVersion")],
         "noise_ui_config_api_present": "SYNO.API.Auth.UIConfig" in apis,
         "audiostation_apis": sorted(a for a in apis if a.startswith("SYNO.AudioStation")),
@@ -641,6 +650,8 @@ def from_raw(args, host):
     profile_path = raw_dir / "_profile.json"
     profile = (json.loads(profile_path.read_text()) if profile_path.is_file()
                else profile_from_raw(raw_dir, records))
+    if args.certificate:
+        profile["certificate"] = CERT_KINDS[args.certificate]
     secrets = [(host, "host")]
     if args.user:
         secrets.append((args.user, "user"))
@@ -674,6 +685,8 @@ def main():
     ap.add_argument("--from-raw", metavar="DIR", default=None,
                     help="do not contact the NAS: re-anonymize an earlier raw capture directory "
                          "(captures/<timestamp>). Secrets to check come from .env")
+    ap.add_argument("--certificate", choices=sorted(CERT_KINDS), default=None,
+                    help="with --from-raw: certificate kind, for captures that did not record it")
     args = ap.parse_args()
 
     if not args.url:
@@ -695,14 +708,14 @@ def main():
 
     # TLS
     try:
-        trusted, fp = probe_certificate(host, port)
+        cert_kind, fp = probe_certificate(host, port)
     except (OSError, ssl.SSLError) as exc:
         raise SystemExit(f"Cannot reach the NAS over HTTPS on port {port}: "
                          f"{type(exc).__name__}: {exc}. Check DSM_URL (scheme, host, port).")
-    profile["certificate"] = "publicly trusted" if trusted else "self-signed or private CA"
+    profile["certificate"] = CERT_KINDS[cert_kind]
     pinned = None
-    if not trusted:
-        log(f"The NAS certificate is not trusted by this system.\nSHA-256: {fp}")
+    if cert_kind != "trusted":
+        log(f"Certificate: {CERT_KINDS[cert_kind]}.\nSHA-256: {fp}")
         if args.fingerprint and norm_fp(args.fingerprint) == norm_fp(fp):
             log("It matches the pinned fingerprint.")
         elif args.fingerprint:
