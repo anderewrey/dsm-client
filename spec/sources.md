@@ -12,7 +12,53 @@ Every fact carries a status. When evidence arrives, update the status instead of
 - *hypothesis*: our inference or plan, not yet observed.
 - *verified*: confirmed by a committed fixture or a live test (name it).
 
-Only one fact is *verified* so far (§3.4, account permissions). Open questions and the verification backlog live in `docs/plan.md`.
+*Verified* facts so far come from the first capture, listed in §0, and from one live test
+(§3.4, account permissions). Open questions and the verification backlog live in `docs/plan.md`.
+
+## 0. Verified on a real NAS
+
+Fixtures: `fixtures/dsm-7.4.1-90080-Update-2/` (DS220+, DSM 7.4.1-90080 Update 2, Audio Station
+7.2.1-6006, 2FA on, public certificate reached by LAN IP), captured 2026-11-30 with `tools/capture`.
+Each fact names its fixture. One NAS, one DSM version: other versions may differ.
+
+Discovery and login:
+- `SYNO.API.Info` answers on `query.cgi` and on `entry.cgi`, unauthenticated; 987 APIs, Auth 1–7,
+  `SYNO.API.Auth.UIConfig` present. (`info_query_all`, `info_query_entry`)
+- Login by **POST form** works, with `session=AudioStation&format=sid`. (`auth_v6_login*`)
+- OTP required: HTTP 200, error 403, `errors` is an **object** `{token: <JWT>, types: [{type: "otp"}]}`.
+  The JWT embeds the account name. (`auth_v6_login`)
+- With `otp_code` and `enable_device_token=yes`, v6 returns `sid`, `did`, `is_portal_port`.
+  (`auth_v6_login_otp`)
+- The device token skips OTP on later logins, in v6 (`did` sent as `device_id`) and in v7.
+  (`auth_v6_login_device_token`, `auth_v7_login`)
+- **v7 with `format=sid` works without the Noise handshake**: it returns `account`, `device_id`,
+  `synotoken`, `sid` and an empty `ik_message`. (`auth_v7_login`)
+- Logout answers success and expires the `id` cookie. (`auth_v*_logout*`)
+- **A dead `sid` answers HTTP 200, `text/plain`, error 105**, not 106 or 119, for an API call and for
+  `stream.cgi`. (`expired_album_list`, `expired_stream`)
+
+Audio Station:
+- JSON responses come with `Content-Type: text/plain`. (`as_song_list_random`, `expired_*`)
+- `Info.getinfo` returns `transcode_capability: ["wav","mp3"]`, privileges, and also the `sid` and
+  the NAS serial number. (`as_info`)
+- `Album.list`, `Song.list` (with `additional=song_tag,song_audio,song_rating`), `Playlist.list`:
+  `{offset, total, albums|songs|playlists}`. Song ids `music_<n>`; playlist ids
+  `playlist_shared_normal/<n>`, `playlist_personal_normal/__SYNO_AUDIO_SHARED_SONGS__`.
+  (`as_album_list`, `as_song_list`, `as_playlist_list`)
+- `sort_by=random` works but `total` then equals `limit`, not the library size.
+  (`as_song_list_random`)
+- `Pin.list` on `entry.cgi` with JSON-encoded values answers `application/json`. (`as_pin_list`)
+- Stream with `Range: bytes=0-65535`: 206, `audio/mpeg`, `Accept-Ranges: bytes`, `Content-Range`
+  with the file size, with or without the `/0.mp3` path suffix. (`as_stream`, `as_stream_path_suffix`)
+- Transcode to mp3: 206 **without** the `/0.mp3` suffix, no `Accept-Ranges`, `Content-Range` on an
+  estimated size. (`as_stream_transcode_mp3`)
+- `Cover.getsongcover`: 200 `image/jpeg`. (`as_cover_song`)
+
+QuickConnect:
+- `get_server_info` with two services answers a list: `dsm_portal_https` errno 0,
+  `dsm_portal` errno 4 / suberrno 3 ("service not found"). `smartdns` names encode IPs and an
+  identifier. (`qc_get_server_info_0`)
+- `request_tunnel` on `env.control_host` answers errno 0 with relay information. (`qc_request_tunnel`)
 
 ## 1. Official Synology documentation
 
