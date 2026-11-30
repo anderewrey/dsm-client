@@ -73,6 +73,9 @@ See `docs/architecture.md` for details.
   New record fields get a default value.
 - Live tests against a real NAS run only when `DSM_LIVE_TESTS=1`; CI never talks to a real NAS.
 - **Never give Claude NAS credentials.** Captures and live tests run on the author's machine.
+  A Claude session running on that machine never reads `.env` or `captures/` (raw responses with
+  real `sid` and device tokens), never prints their values, and only reviews anonymized fixtures.
+  The OTP is typed by the author into the running script, not passed through Claude.
 - **Never commit Synology documentation** (copyrighted PDFs): link to it.
 - Significant design decisions get an ADR in `docs/adr/` (one file per decision). An ADR is
   written when evidence (fixture, live test, spike) settles the question, not before.
