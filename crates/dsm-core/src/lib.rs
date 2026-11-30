@@ -1,0 +1,15 @@
+//! dsm-core: transport, discovery and session for the Synology DSM Web API.
+//!
+//! Unofficial; not affiliated with Synology. Pure Rust, no FFI concerns: the app-facing
+//! surface lives in `dsm-ffi`.
+
+mod client;
+mod discovery;
+mod envelope;
+mod error;
+mod log;
+
+pub use client::Client;
+pub use discovery::{ApiInfo, ApiRegistry};
+pub use error::DsmError;
+pub use log::{LogLevel, Logger};

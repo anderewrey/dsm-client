@@ -1,0 +1,55 @@
+//! The single error type of dsm-core.
+
+/// Everything that can go wrong while talking to DSM.
+#[derive(Debug, thiserror::Error)]
+pub enum DsmError {
+    /// The base URL given by the app cannot be used.
+    #[error("invalid URL: {0}")]
+    InvalidUrl(String),
+
+    /// Connection, TLS or timeout failure before an HTTP response was received.
+    #[error("network error: {0}")]
+    Network(String),
+
+    /// DSM answered with an HTTP status other than 2xx.
+    #[error("HTTP status {0}")]
+    HttpStatus(u16),
+
+    /// DSM answered `success: false`. Codes are only meaningful together with the API name:
+    /// the same number means different things in different API namespaces.
+    #[error("{api} returned error {code}")]
+    Api { api: String, code: i64 },
+
+    /// The API is not listed by `SYNO.API.Info` on this NAS.
+    #[error("{api} is not available on this NAS")]
+    ApiNotFound { api: String },
+
+    /// The NAS and the library share no version of this API.
+    #[error(
+        "{api}: no common version (NAS supports {min}..={max}, library supports up to {wanted})"
+    )]
+    Unsupported {
+        api: String,
+        min: u32,
+        max: u32,
+        wanted: u32,
+    },
+
+    /// The response could not be decoded.
+    #[error("unexpected response: {0}")]
+    Decode(String),
+}
+
+impl From<reqwest::Error> for DsmError {
+    fn from(e: reqwest::Error) -> Self {
+        // Keep the whole source chain: TLS failures are only visible deep inside it.
+        let mut message = e.to_string();
+        let mut source = std::error::Error::source(&e);
+        while let Some(s) = source {
+            message.push_str(": ");
+            message.push_str(&s.to_string());
+            source = s.source();
+        }
+        DsmError::Network(message)
+    }
+}
