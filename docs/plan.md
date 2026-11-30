@@ -14,71 +14,73 @@ Main surprises: a `sid` used after logout gives error 105 (not 106/119), v7 logi
 the Noise handshake,
 `sort_by=random` breaks `total`, transcode works without the path suffix.
 
-## Next slice: 1, UniFFI spike (proposed, awaiting approval)
+## Next slice: 1, UniFFI spike (proposed, revised after the author's review)
 
 Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
-UniFFI, with workable async, cancellation, callbacks, APK size and build?**
-Time-box: a few sessions. Auth, renewal and `dsm-cli` move to slice 2.
+UniFFI, with workable async, cancellation, callbacks, size and performance?**
 
-Content:
+Two steps with a go/no-go gate between them:
 
-- Workspace: `Cargo.toml`, `rust-toolchain.toml` (one pinned stable version), `deny.toml`, CI
-  (fmt, clippy, tests, cargo-deny).
-- `dsm-core`, discovery only: `SYNO.API.Info` on `query.cgi`, API registry, version clamping,
-  `DsmError`. Built on the real stack (tokio, reqwest + rustls, `webpki-roots`) so that the measured
-  size is representative. No custom TLS trust: the spike targets the NAS by its DDNS name, whose
-  certificate is public. Tests on `fixtures/dsm-7.4.1-90080-Update-2/info_query_all.json` with a
-  mock server.
-- `dsm-ffi`: one object, one async function (`discover(url)` returning a small record), `DsmError`
-  mapped to a Kotlin exception, and one callback interface (`Logger`) called from async code.
-  **This surface is throwaway**: it is outside the FFI stability rule (no CHANGELOG) until the
-  vertical slice defines the real one.
-- `uniffi-bindgen` binary pinned to the same UniFFI version.
-- Fork: the fork's CI checks out dsm-client at a pinned commit, builds the `.so` with cargo-ndk
-  (GitHub runners have the Android SDK and NDK), generates the Kotlin bindings and packages them
-  into the debug APK. A debug-only screen calls `discover`, shows the result and the time taken,
-  and has a cancel button. No release pipeline, nothing published.
+- **1a, plumbing.** Workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`, CI: fmt, clippy,
+  tests, cargo-deny). `dsm-core` discovery (`SYNO.API.Info`, registry, version clamping,
+  `DsmError`) on the real stack. `dsm-ffi`: one async `discover(url)`, errors mapped to Kotlin
+  exceptions, a `Logger` callback called from async code. Fork: its CI builds dsm-client at a pinned
+  commit with cargo-ndk and packages it in the debug APK; a debug screen calls `discover`, shows the
+  result and timing, and can cancel.
+- **1b, the ADR-0001 criterion**, if 1a passes: login with OTP (asked through a callback to the
+  app) and device token (stored through `SecretStore`), `Album.list`, and a stream URL played by
+  ExoPlayer in the fork. Tested on the slice 0 fixtures, then on the real NAS by DDNS name.
+  This pulls the core of the auth work forward; renewal, the 105 policy and `dsm-cli` stay in
+  slice 2.
 
-Exit criteria, recorded here with numbers:
+FFI surface: the stability rule applies from the first line. Version `0.x` (semver allows changes
+before 1.0), every change of the surface listed in `CHANGELOG.md` under "Unreleased", and the
+surface of this slice approved with the slice.
 
-1. `discover` works on the author's phone against the DDNS name.
-2. Cancelling the Kotlin coroutine cancels the Rust future (a log line from `Drop` proves it).
-3. The `Logger` callback is received from a tokio worker thread without crash or deadlock.
-4. APK size delta per ABI (arm64-v8a at least, release build with R8).
-5. The `.so` is aligned for 16 KB pages.
+Measurements, no pass/fail threshold, compared with the fork's current Kotlin/OkHttp path for the
+same calls:
+
+1. APK size per ABI (arm64-v8a at least, release build with R8), with and without dsm-client.
+2. Performance: native library load time, first and later `discover` latency, login and
+   `Album.list` latency in 1b; memory if visible.
+3. Cancellation: cancelling the Kotlin coroutine cancels the Rust future (`Drop` log line).
+4. Callbacks: `Logger` (1a), OTP prompt and `SecretStore` (1b) called from async code without crash
+   or deadlock.
+5. 16 KB page alignment of the `.so` (the author's phone runs Android 17).
 6. Added CI build time.
 
-ADR-0001 would be **rejected** if async or cancellation cannot be made reliable, if callbacks from
-async code are unworkable, or if the APK grows by more than 8 MB per ABI (threshold to confirm).
-Passing the spike does not accept ADR-0001: its own criterion is login, album list and stream URL in
-the apps. Proposal: keep it `proposed` and accept it after the vertical slice; the iOS part waits for
-the second consumer.
+ADR-0001 is rejected if async or cancellation cannot be made reliable or callbacks are unworkable.
+Size and performance are weighed from the measurements. ADR-0001 can be accepted for Android after
+1b (its own criterion: login, album list, stream URL); the iOS part waits for the second consumer.
+
+TLS stack: rustls (see the TLS open question). The spike tries `rustls-platform-verifier`, which
+lets Android's own trust manager decide, and records its integration cost (Kotlin component from a
+Maven repository, Gradle setup reading `Cargo.lock`, a Proguard keep rule, JNI init with an Android
+`Context`). `webpki-roots` is the fallback. No custom trust yet: the NAS is reached by its DDNS name,
+whose certificate is public.
 
 Dependencies to approve (one list):
 
 | Where | Dependency | Why |
 |---|---|---|
-| dsm-core | `tokio` (runtime) | async runtime required by reqwest |
-| dsm-core | `reqwest` (no default features; `rustls-tls-webpki-roots`, `json`) | HTTP client, TLS without OpenSSL |
+| dsm-core | `tokio` | async runtime required by reqwest |
+| dsm-core | `reqwest` (no default features; rustls, `json`) | HTTP client |
+| dsm-core | `rustls-platform-verifier`, fallback `webpki-roots` | certificate trust (OS or Mozilla roots) |
 | dsm-core | `serde`, `serde_json` | DSM JSON envelope |
-| dsm-core | `thiserror` | error type |
-| dsm-core | `url` | endpoint parsing |
-| dsm-ffi, uniffi-bindgen | `uniffi` (with `tokio` support; `cli` for the bindgen binary) | bindings |
+| dsm-core | `thiserror`, `url` | error type, endpoint parsing |
+| dsm-ffi, uniffi-bindgen | `uniffi` (tokio support; `cli` for the bindgen) | bindings |
 | dev | `wiremock` | mock HTTP server for fixture tests |
-| fork | `net.java.dev.jna:jna` (aar) | required at runtime by UniFFI Kotlin bindings |
+| fork | `net.java.dev.jna:jna` (aar), `org.rustls:rustls-platform-verifier` (aar) | runtime of UniFFI bindings; Android part of the verifier |
 | fork CI | cargo-ndk, Rust Android targets | build the `.so` |
 
-Deferred: `rustls-platform-verifier` (changes Android packaging; to check in its docs when TLS
-trust is designed), `sha2` and custom verifiers (pinning), `rcgen` (TLS tests).
-
-Needs from the author: does the phone reach the NAS by its DDNS name; Android version of the phone.
-Local Android builds on the author's machine are optional (they need an NDK, the Rust Android
-targets and cargo-ndk); CI builds first.
+The phone reaches the NAS by its DDNS name, sometimes by QuickConnect (relay: later slice).
+Local Android builds on the author's machine are optional (NDK, Rust Android targets and
+cargo-ndk are missing there); CI builds first.
 
 ## Horizon (one line each, will change)
 
-- Slice 2: `dsm-core` auth and session (login, OTP, device token, renewal, 105 policy) on the
-  fixtures, and `examples/dsm-cli` as the live-test loop on the author's machine.
+- Slice 2: `dsm-core` session hardening (renewal, single-flight re-login, 105 policy, logout,
+  endpoint list) on the fixtures, and `examples/dsm-cli` as the live-test loop.
 - QuickConnect resolution (`dsm-quickconnect`), on captured fixtures.
 - Vertical slice: albums, songs, stream and cover URLs, music playing in the fork.
 - Parity with what the fork uses (playlists, ratings, search, random, transcode); `SynoClient.kt` removed.
@@ -108,7 +110,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | Vertical slice |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (parity slice) |
 | `profil.json` read through File Station by the fork | Parity slice |
-| `webpki-roots` vs `rustls-platform-verifier` (user CAs on Android) | Slice 1 |
+| TLS stack. Not OpenSSL: Android exposes no OpenSSL to apps (its BoringSSL is private), so it would be bundled and patched by us; iOS has none either. Not the OS TLS directly: on Android it lives in Java (Conscrypt), unreachable from Rust without JNI, and `native-tls` falls back to bundled OpenSSL there. rustls: pure Rust, same behaviour everywhere, custom verifiers (pinning, expected-name override) in one place. Open: OS trust through `rustls-platform-verifier` or Mozilla roots through `webpki-roots`. Alternative not retained for now: the app performs HTTP itself through a callback (OS TLS, shared with the player) | Slice 1 measures the verifier's cost |
 | LAN access by IP to a NAS with a valid public certificate (DDNS name): verify the chain against the expected DDNS name instead of pinning a fingerprint? The author's NAS is in this case | Slice 1 (dsm-core TLS) |
 
 ## Research and experiments (pick when a slice needs them)
