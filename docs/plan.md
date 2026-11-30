@@ -45,8 +45,7 @@ added later is asked for):
   `listSongs(album, albumArtist, offset, limit)`; `streamUrl(songId)`.
 
 No version number and no CHANGELOG yet: the fork builds dsm-client at a pinned commit and nothing
-is released. Proposed change to `CLAUDE.md`: the FFI stability rule (approval + CHANGELOG) starts
-with the first release.
+is released. The FFI stability rule of `CLAUDE.md` starts with the first release.
 
 Measurements, recorded here, no pass/fail threshold:
 

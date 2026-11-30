@@ -69,8 +69,9 @@ See `docs/architecture.md` for details.
 - **Never commit generated bindings** (UniFFI output). They are build/CI artifacts.
 - Keep `dsm-core` and `dsm-audiostation` free of UniFFI attributes; all FFI types live in `dsm-ffi`.
 - FFI types are owned only: `String`, `Vec`, `Option`, `HashMap`, numbers, bools, records, enums.
-- Changes to the `dsm-ffi` public surface need explicit approval and a CHANGELOG entry.
-  New record fields get a default value.
+- From the first release on, changes to the `dsm-ffi` public surface need explicit approval and a
+  CHANGELOG entry, and new record fields get a default value. Before that, the surface is approved
+  with the slice that adds it (see `docs/plan.md`).
 - Live tests against a real NAS run only when `DSM_LIVE_TESTS=1`; CI never talks to a real NAS.
 - **Never give Claude NAS credentials.** Captures and live tests run on the author's machine.
   A Claude session running on that machine never reads `.env` or `captures/` (raw responses with
