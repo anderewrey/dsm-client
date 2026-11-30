@@ -14,7 +14,24 @@ Main surprises: a `sid` used after logout gives error 105 (not 106/119), v7 logi
 the Noise handshake,
 `sort_by=random` breaks `total`, transcode works without the path suffix.
 
-## Next step: 1, UniFFI spike (proposed, revised after the author's review)
+## Current step: 1, UniFFI spike (approved 2026-11-30)
+
+Progress:
+
+- 1a in dsm-client: workspace, CI, `dsm-core` discovery (fixture tests), `dsm-ffi` with
+  `DsmClient.discover`, `Logger`, `DsmError`, cancellation proof, Android init for the platform
+  verifier. Done.
+- 1a in the fork: `scripts/build-dsm-client.sh`, Gradle wiring, "DSM spike" debug screen, CI build
+  and measurements. Waiting for the deploy key (dsm-client is private) and the first CI run.
+- 1a on the phone: not run yet.
+
+Notes from 1a:
+
+- reqwest 0.13's default rustls backend already uses `rustls-platform-verifier` and the
+  `aws-lc-rs` crypto provider; `ring` is the alternative if size or the Android build demands it.
+- Generated Kotlin: `suspend fun discover()`, `DsmException` sealed class, JNA direct mapping.
+- The Android verifier needs `jni` 0.22 (Android-only dependency of `dsm-ffi`) for
+  `DsmAndroid.init(context)`.
 
 Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
 UniFFI, with workable async, cancellation, callbacks, size and performance?**
