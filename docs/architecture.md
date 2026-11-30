@@ -77,6 +77,28 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
 - Linux: `.so` + Python bindings, optionally a wheel via maturin.
 - Generated files are never committed.
 
+## Repository layout (target)
+
+```
+Cargo.toml              workspace
+rust-toolchain.toml
+deny.toml
+crates/
+  dsm-core/
+  dsm-quickconnect/
+  dsm-audiostation/
+  dsm-ffi/              + uniffi.toml
+  uniffi-bindgen/
+spec/                   DSM Web API description and sources
+fixtures/               anonymized JSON responses, per DSM version
+tools/capture/          capture + anonymization script
+bindings/kotlin|swift|python/   packaging + smoke tests
+examples/dsm-cli/
+docs/architecture.md
+docs/adr/
+.github/workflows/
+```
+
 ## Testing
 
 - Rust unit tests and fixture-based tests against a mock HTTP server.

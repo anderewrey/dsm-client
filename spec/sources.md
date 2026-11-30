@@ -1,9 +1,17 @@
 # DSM Web API — sources and findings
 
-Research notes, 2026-11-30. Lists where knowledge about the DSM Web API comes from, how much each
-source can be trusted, and what it changes for dsm-client. Nothing here is copied code: projects are
-cited as references only. Every behaviour marked **to verify** must be confirmed by a fixture capture
-or an opt-in live test before the library relies on it.
+Research notes, started 2026-11-30. Lists where knowledge about the DSM Web API comes from, how much
+each source can be trusted, and what it changes for dsm-client. Nothing here is copied code: projects
+are cited as references only.
+
+Every fact carries a status. When evidence arrives, update the status instead of rewriting the text:
+
+- *documented*: stated in official Synology documentation (which can still be outdated).
+- *reported*: seen in community code or reports; source given.
+- *hypothesis*: our inference or plan, not yet observed.
+- *verified*: confirmed by a committed fixture or a live test (name it).
+
+Nothing is *verified* yet. Open questions and the verification backlog live in `docs/plan.md`.
 
 ## 1. Official Synology documentation
 
@@ -21,6 +29,8 @@ The Synology PDFs are copyrighted (personal copy only): link to them, never comm
 
 ### 1.1 What the official login guide states
 
+Status of this section: *documented*.
+
 - Requests: `GET|POST /webapi/<path>?api=<API>&version=<n>&method=<m>[&params]`.
   Response: `{"success": bool, "data": {…}}` or `{"success": false, "error": {"code": n, "errors": [...]}}`.
 - `SYNO.API.Info` (`query.cgi` or `entry.cgi`, version 1, method `query`, `query=all` or a comma list)
@@ -36,6 +46,8 @@ The Synology PDFs are copyrighted (personal copy only): link to them, never comm
 - The guide's examples put the password in a GET query string; dsm-client must use POST form bodies.
 
 ### 1.2 Official error codes
+
+Status: *documented*, except 405 and 411 (*reported*).
 
 Common (all APIs): 100 unknown · 101 missing api/method/version · 102 API does not exist ·
 103 method does not exist · 104 version not supported · 105 no permission · **106 session timeout** ·
@@ -71,8 +83,10 @@ Audio Station client** was found other than Sillon. Closed-source alternatives e
 
 ### 3.1 Authentication (`dsm-core`)
 
+Status: *reported* (N4S4, hacf-fr, Sillon's behaviour) unless marked *hypothesis*.
+
 1. **Device token field differs by Auth version**: `did` (v6) and `device_id` (v7). Read both.
-   One library notes the token is returned only once per `device_name`. **To verify.**
+   One library notes the token is returned only once per `device_name` (*reported*, unconfirmed).
 2. **SynoToken**: requested with `enable_syno_token=yes`. With `format=sid` and `_sid`, the
    Audio Station calls work without it (Sillon's experience). Plan: do not request it; add it only if a
    fixture shows it is needed.
@@ -80,13 +94,13 @@ Audio Station client** was found other than Sillon. Closed-source alternatives e
    cookie (server static key), sends an `ik_message` (`Noise_IK_25519_ChaChaPoly_BLAKE2b`) with
    login, then signs each request with an `X-SYNO-HASH` header. Seen with `session=webui` and
    `format=cookie`. Sillon logs in with Auth v7, `format=sid`, `session=AudioStation` without it.
-   **To verify** on DSM 7.2+: is it optional for API clients? Plan: log in with version 6 by default
+   Open question on DSM 7.2+: is it optional for API clients? Plan: log in with version 6 by default
    (officially recommended), keep v7/Noise out unless proved necessary.
-4. **`SYNO.API.Encryption`** (RSA + AES of login params) only matters over plain HTTP. dsm-client is
-   HTTPS-only: out of scope.
+4. **`SYNO.API.Encryption`** (RSA + AES of login params) only matters over plain HTTP. Out of scope
+   while dsm-client is HTTPS-only (plain HTTP on LAN is an open question in `docs/plan.md`).
 5. **Error 150** (IP mismatch with login IP): a phone moving from Wi-Fi (LAN endpoint) to mobile
    data (DDNS / relay) may invalidate the `sid` if the NAS enforces IP binding. Treat 150 like a session
-   error (re-login once). **To verify** whether it is an opt-in DSM setting.
+   error (re-login once). Open question: is it an opt-in DSM setting?
 6. Session errors that trigger one transparent re-login: 106, 107, 119 (and probably 150).
    On re-login, 403/404/406 surface as `OtpRequired`, never loop.
 7. **`requestFormat: "JSON"`** APIs (on `entry.cgi`) need JSON-encoded parameter values.
@@ -94,7 +108,7 @@ Audio Station client** was found other than Sillon. Closed-source alternatives e
 
 ### 3.2 QuickConnect (`dsm-quickconnect`)
 
-Undocumented. Two flows are visible in the community code (all **to verify** with captures):
+Undocumented. Two flows are visible in the community code. Status: *reported* (N4S4, PimCoumans gist).
 
 1. `POST https://global.quickconnect.to/Serv.php`, JSON array of requests
    `{version: 1, command: "get_server_info", serverID: <id>, id: <service>, stop_when_error,
@@ -108,13 +122,13 @@ Undocumented. Two flows are visible in the community code (all **to verify** wit
    `https://<id>.<relay_region>.quickconnect.to`. Requests through the relay need `Origin`/`Referer`
    set to that URL and a first GET on `pingpong_path` to prime relay cookies.
 
-Plan: build candidates (smartdns LAN/host/external, DDNS/FQDN, external IP, then relay last), probe
+*Hypothesis* (design plan): build candidates (smartdns LAN/host/external, DDNS/FQDN, external IP, then relay last), probe
 them in parallel with an unauthenticated `SYNO.API.Info` query, return them ordered. The relay is
 slow (bandwidth-limited): report which kind of endpoint was chosen so apps can warn or lower quality.
 
 ### 3.3 Audio Station (`dsm-audiostation`)
 
-API inventory from a real NAS (mikespub dump), all on `AudioStation/<name>.cgi` unless noted:
+API inventory from a real NAS (mikespub dump, *reported*), all on `AudioStation/<name>.cgi` unless noted:
 
 | API | Versions | Methods (max version) |
 |---|---|---|
@@ -138,7 +152,7 @@ API inventory from a real NAS (mikespub dump), all on `AudioStation/<name>.cgi` 
 | `MediaServer` | 1 | list |
 | `Pin`, `Tag`, `Browse.Playlist`, `VoiceAssistant.*` | 1 | on `entry.cgi`, **`requestFormat: JSON`** |
 
-Parameters seen in community clients (**to verify** by capture):
+Parameters seen in community clients (*reported*: geloczi, jimrobs, Sillon's behaviour):
 
 - Paging: `offset`, `limit` (`-1` = all), `library` (`personal`, `shared`, `all`), response `total`.
 - `additional`: `song_tag`, `song_audio`, `song_rating`, `avg_rating`; playlists:
@@ -156,14 +170,3 @@ Parameters seen in community clients (**to verify** by capture):
   round-trip saved compared to reading `songs_total` first.
 - Library reindex and tag editing exist (`action=do_reindex` / `load_reindex`, tag editor
   `load` / `apply`). Out of scope for now.
-
-## 4. Verification backlog (for `tools/capture` and live tests)
-
-1. Auth v6 vs v7 with `format=sid`: response fields (`did`, `device_id`), Noise required or not.
-2. OTP flows: 403 → OTP → device token reuse; behaviour of re-login after `sid` expiry with a device token.
-3. Error 150 when switching endpoints (LAN → DDNS → relay) with the same `sid`.
-4. QuickConnect `get_server_info` and `request_tunnel` responses (anonymized: IDs, IPs, hosts).
-5. Relay: cookies and headers needed for API calls and for stream URLs played by a native player.
-6. `Song.list` with `sort_by=random`; playlist append with `offset=-1`.
-7. `Stream` URL variants (`ext` vs path suffix) with ExoPlayer and AVPlayer.
-8. `requestFormat: JSON` encoding on an `entry.cgi` Audio Station API (e.g. `Pin.list`).

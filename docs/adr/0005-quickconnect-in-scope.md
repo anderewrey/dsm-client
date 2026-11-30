@@ -29,3 +29,10 @@ QuickConnect is in scope now, in its own crate `dsm-quickconnect`:
 − Resolution contacts Synology's public servers with the user's QuickConnect ID; apps must
   only trigger it when the user chose QuickConnect.
 − Relay connections are slow; the library must prefer direct endpoints and report which kind was chosen.
+
+## Note (2026-11-30)
+
+What is accepted here is the scope: QuickConnect resolution lives in `dsm-quickconnect`, outside
+`dsm-core`. The protocol details above (direct endpoints first, relay last, probing) are
+hypotheses based on community code until QuickConnect captures confirm them; they are tracked in
+`docs/plan.md` and `spec/sources.md`.

@@ -19,9 +19,16 @@ DSM package covered; others may follow. File Station is added only when a consum
 - Possible second consumer: an existing iOS Audio Station app whose author is discussing
   a shared library. Nothing is agreed yet.
 
-## Status
+## Where things are written
 
-Early design. No code yet. ADR-0001 (Rust + UniFFI) is **proposed**, not accepted.
+- `CLAUDE.md` (this file): scope and rules. Durable.
+- `docs/adr/`: decisions. A `proposed` ADR may be edited until evidence settles it; once
+  `accepted` it is never rewritten, only superseded by a new ADR.
+- `docs/architecture.md`: intended design.
+- `docs/plan.md`: current slice, next slice, open questions, research backlog. Volatile,
+  rewritten freely. Status and next steps live there, not here.
+- `spec/`: facts about the DSM Web API, each with a status (*documented*, *reported*,
+  *hypothesis*, *verified*). Fixtures and tests are the executable spec.
 
 ## Scope
 
@@ -54,28 +61,6 @@ See `docs/architecture.md` for details.
 - `uniffi-bindgen`: tiny binary pinned to the same UniFFI version as the dependency.
 - Bindings: Kotlin (AAR), Swift (XCFramework + Swift Package), Python (wheel).
 
-## Planned repository layout
-
-```
-Cargo.toml              workspace
-rust-toolchain.toml
-deny.toml
-crates/
-  dsm-core/
-  dsm-quickconnect/
-  dsm-audiostation/
-  dsm-ffi/              + uniffi.toml
-  uniffi-bindgen/
-spec/                   DSM Web API description (core.md, audiostation.md)
-fixtures/               anonymized JSON responses, per DSM version
-tools/capture/          capture + anonymization script
-bindings/kotlin|swift|python/   packaging + smoke tests
-examples/dsm-cli/
-docs/architecture.md
-docs/adr/
-.github/workflows/
-```
-
 ## Rules
 
 - **Never commit secrets**: no credentials, `sid`, device tokens, OTP seeds. Use `.env` (git-ignored).
@@ -87,26 +72,26 @@ docs/adr/
 - Changes to the `dsm-ffi` public surface need explicit approval and a CHANGELOG entry.
   New record fields get a default value.
 - Live tests against a real NAS run only when `DSM_LIVE_TESTS=1`; CI never talks to a real NAS.
-- Significant design decisions get an ADR in `docs/adr/` (one file per decision, never rewritten;
-  superseded by a new ADR instead).
+- **Never give Claude NAS credentials.** Captures and live tests run on the author's machine.
+- **Never commit Synology documentation** (copyrighted PDFs): link to it.
+- Significant design decisions get an ADR in `docs/adr/` (one file per decision). An ADR is
+  written when evidence (fixture, live test, spike) settles the question, not before.
+  Accepted ADRs are never rewritten; a new ADR supersedes them.
 
 ## Working agreement for Claude
 
-- Propose a plan and wait for approval before writing code for a new phase.
-- Prefer small, reviewable changes, one concern per commit or PR.
-- Ask before adding dependencies; justify each one.
+- Communicate in French, keeping technical terms in English (handshake, fixture, endpoint, token…).
+  Repository content (code, docs, commits) is in English.
+- Work in slices (see `docs/plan.md`): each slice answers one question and is approved once,
+  dependencies included. Propose the next slice and wait for approval before writing its code.
+- Commit directly on `main`, no PRs. Small commits, one concern each.
+- Ask before adding a dependency outside an approved slice; justify each one.
+- Keep `docs/plan.md` up to date: the plan never lives only in the chat.
+  Open questions go there instead of blocking work.
 - When the DSM API behaviour is uncertain, say so and propose how to verify it
-  (fixture capture or live test) instead of guessing.
+  (fixture capture or live test) instead of guessing. Record facts in `spec/` with their status.
 
 ## Development environment
 
 - WSL2 on Windows 11, AlmaLinux 10. Repository lives in the Linux filesystem (`~/git/anderewrey/dsm-client`).
 - Rust via rustup. Android NDK + cargo-ndk later. iOS builds require macOS (CI runner).
-
-## Next steps (phase 1, to be planned)
-
-1. Cargo workspace skeleton.
-2. `dsm-core`: discovery and login (with OTP and `sid` renewal), tests on fixtures with a mock HTTP server.
-3. `dsm-quickconnect`: ID resolution and endpoint probing, tests on fixtures.
-4. `tools/capture`: capture + anonymization of fixtures from a real NAS (QuickConnect included).
-5. Then `dsm-audiostation` (albums, songs, stream source, cover URL) and the `dsm-ffi` facade with Kotlin bindings.
