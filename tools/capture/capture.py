@@ -519,6 +519,11 @@ def _matches(value, kind, text):
     return value.lower() in text.lower()
 
 
+def _looks_identifying(text):
+    return any(r.search(text) for r in (IPV4_RE, IPV4_DASH_RE, MAC_RE, DDNS_RE)) or (
+        ":" in text and _is_ipv6(text))
+
+
 def find_leaks(documents, secrets):
     """Locate surviving secrets: [(kind, document, json path)]. Never returns the values."""
     secrets = [(v, k) for v, k in secrets if v and len(v) >= 2]
@@ -527,10 +532,13 @@ def find_leaks(documents, secrets):
     def walk(obj, doc, path):
         if isinstance(obj, dict):
             for key, val in obj.items():
-                for value, kind in secrets:
-                    if _matches(value, kind, str(key)):
-                        found.append((kind, doc, path + ".<a key>"))
-                walk(val, doc, f"{path}.{key}" if path else str(key))
+                key = str(key)
+                leaked = [kind for value, kind in secrets if _matches(value, kind, key)]
+                for kind in leaked:
+                    found.append((kind, doc, path + ".<a key>"))
+                # Never print a key that is, or looks like, a secret.
+                shown = "<a key>" if leaked or _looks_identifying(key) else key
+                walk(val, doc, f"{path}.{shown}" if path else shown)
         elif isinstance(obj, list):
             for i, val in enumerate(obj):
                 walk(val, doc, f"{path}[{i}]")
@@ -784,6 +792,7 @@ def main():
 
     (raw_dir / "_profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False))
     write_fixtures(records, profile, secrets, args, raw_dir, host)
+
 
 if __name__ == "__main__":
     try:
