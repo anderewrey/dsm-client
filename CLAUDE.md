@@ -25,7 +25,7 @@ DSM package covered; others may follow. File Station is added only when a consum
 - `docs/adr/`: decisions. A `proposed` ADR may be edited until evidence settles it; once
   `accepted` it is never rewritten, only superseded by a new ADR.
 - `docs/architecture.md`: intended design.
-- `docs/plan.md`: current slice, next slice, open questions, research backlog. Volatile,
+- `docs/plan.md`: current step, next step, open questions, research backlog. Volatile,
   rewritten freely. Status and next steps live there, not here.
 - `spec/`: facts about the DSM Web API, each with a status (*documented*, *reported*,
   *hypothesis*, *verified*). Fixtures and tests are the executable spec.
@@ -71,7 +71,7 @@ See `docs/architecture.md` for details.
 - FFI types are owned only: `String`, `Vec`, `Option`, `HashMap`, numbers, bools, records, enums.
 - From the first release on, changes to the `dsm-ffi` public surface need explicit approval and a
   CHANGELOG entry, and new record fields get a default value. Before that, the surface is approved
-  with the slice that adds it (see `docs/plan.md`).
+  with the step that adds it (see `docs/plan.md`).
 - Live tests against a real NAS run only when `DSM_LIVE_TESTS=1`; CI never talks to a real NAS.
 - **Never give Claude NAS credentials.** Captures and live tests run on the author's machine.
   A Claude session running on that machine never reads `.env` or `captures/` (raw responses with
@@ -86,10 +86,10 @@ See `docs/architecture.md` for details.
 
 - Communicate in French, keeping technical terms in English (handshake, fixture, endpoint, token…).
   Repository content (code, docs, commits) is in English.
-- Work in slices (see `docs/plan.md`): each slice answers one question and is approved once,
-  dependencies included. Propose the next slice and wait for approval before writing its code.
+- Work in steps (see `docs/plan.md`): each step answers one question and is approved once,
+  dependencies included. Propose the next step and wait for approval before writing its code.
 - Commit directly on `main`, no PRs. Small commits, one concern each.
-- Ask before adding a dependency outside an approved slice; justify each one.
+- Ask before adding a dependency outside an approved step; justify each one.
 - Keep `docs/plan.md` up to date: the plan never lives only in the chat.
   Open questions go there instead of blocking work.
 - When the DSM API behaviour is uncertain, say so and propose how to verify it

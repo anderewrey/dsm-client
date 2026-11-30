@@ -1,6 +1,6 @@
 # tools/capture
 
-Captures real DSM Web API responses and writes anonymized fixtures. Slice 0 of `docs/plan.md`:
+Captures real DSM Web API responses and writes anonymized fixtures. Step 0 of `docs/plan.md`:
 the fixtures are the evidence that settles the open questions about DSM's behaviour.
 
 Standalone script, Python 3.9+ standard library only. Independent of the Rust crates.

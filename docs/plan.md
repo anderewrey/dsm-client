@@ -1,12 +1,12 @@
 # Plan
 
-Working document, rewritten freely. Only the current and next slices are detailed. Durable decisions
+Working document, rewritten freely. Only the current and next steps are detailed. Durable decisions
 live in `docs/adr/`, facts about DSM in `spec/` (with their status), scope and rules in `CLAUDE.md`.
 
-Each slice answers one question, is time-boxed, and is approved once (dependencies included).
-Open questions do not block: they wait here until a slice produces the evidence to settle them.
+Each step answers one question, is time-boxed, and is approved once (dependencies included).
+Open questions do not block: they wait here until a step produces the evidence to settle them.
 
-## Done: slice 0, capture (2026-11-30)
+## Done: step 0, capture (2026-11-30)
 
 `tools/capture` captured the author's NAS; anonymized fixtures are committed in
 `fixtures/dsm-7.4.1-90080-Update-2/`, and what they prove is listed in `spec/sources.md` §0.
@@ -14,12 +14,12 @@ Main surprises: a `sid` used after logout gives error 105 (not 106/119), v7 logi
 the Noise handshake,
 `sort_by=random` breaks `total`, transcode works without the path suffix.
 
-## Next slice: 1, UniFFI spike (proposed, revised after the author's review)
+## Next step: 1, UniFFI spike (proposed, revised after the author's review)
 
 Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
 UniFFI, with workable async, cancellation, callbacks, size and performance?**
 
-Two steps with a go/no-go gate between them:
+Two parts, 1a then 1b, with a decision to continue or stop between them:
 
 - **1a, plumbing.** Workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`, CI: fmt, clippy,
   tests, cargo-deny). `dsm-core` discovery (`SYNO.API.Info`, registry, version clamping,
@@ -29,11 +29,11 @@ Two steps with a go/no-go gate between them:
   result and timing, and can cancel.
 - **1b, the ADR-0001 criterion**, if 1a passes: login with OTP (asked through a callback to the
   app) and device token (stored through `SecretStore`), `Album.list`, and a stream URL played by
-  ExoPlayer in the fork. Tested on the slice 0 fixtures, then on the real NAS by DDNS name.
+  ExoPlayer in the fork. Tested on the step 0 fixtures, then on the real NAS by DDNS name.
   This pulls the core of the auth work forward; renewal, the 105 policy and `dsm-cli` stay in
-  slice 2.
+  step 2.
 
-What `dsm-ffi` exposes to Kotlin in this slice (approving the slice approves this list; anything
+What `dsm-ffi` exposes to Kotlin in this step (approving the step approves this list; anything
 added later is asked for):
 
 - 1a: a `DsmClient` object created with the NAS base URL; `discover()` (async) returning a small
@@ -85,16 +85,16 @@ Dependencies to approve (one list):
 | fork | `net.java.dev.jna:jna` (aar), `org.rustls:rustls-platform-verifier` (aar) | runtime of UniFFI bindings; Android part of the verifier |
 | fork CI | cargo-ndk, Rust Android targets | build the `.so` |
 
-The phone reaches the NAS by its DDNS name, sometimes by QuickConnect (relay: later slice).
+The phone reaches the NAS by its DDNS name, sometimes by QuickConnect (relay: later step).
 Local Android builds on the author's machine are optional (NDK, Rust Android targets and
 cargo-ndk are missing there); CI builds first.
 
 ## Horizon (one line each, will change)
 
-- Slice 2: `dsm-core` session hardening (renewal, single-flight re-login, 105 policy, logout,
+- Step 2: `dsm-core` session hardening (renewal, single-flight re-login, 105 policy, logout,
   endpoint list) on the fixtures, and `examples/dsm-cli` as the live-test loop.
 - QuickConnect resolution (`dsm-quickconnect`), on captured fixtures.
-- Vertical slice: albums, songs, stream and cover URLs, music playing in the fork.
+- Playback step: albums, songs, stream and cover URLs, music playing in the fork.
 - Parity with what the fork uses (playlists, ratings, search, random, transcode); `SynoClient.kt` removed.
 - Hardening: stable FFI surface, CHANGELOG, release process, AAR delivery to the fork.
 - Swift / Python bindings if a consumer needs them; File Station only if needed.
@@ -105,27 +105,27 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 | Question | How to settle it |
 |---|---|
-| Media URL contract: `_sid` in URL or cookie, TLS trust in the player, relay headers, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Vertical slice in the fork; then an ADR |
-| Re-login policy for 105 (a `sid` after logout gives 105): one re-login, then report a permission error? What does a `sid` expired by timeout answer? | Slice with auth/session; live test (leave a session idle) |
-| Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Live test in the auth slice |
+| Media URL contract: `_sid` in URL or cookie, TLS trust in the player, relay headers, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Playback step in the fork; then an ADR |
+| Re-login policy for 105 (a `sid` after logout gives 105): one re-login, then report a permission error? What does a `sid` expired by timeout answer? | Step with auth/session; live test (leave a session idle) |
+| Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Live test in the auth step |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
-| Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | Parity slice |
-| Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | Capture in the parity slice |
-| Parameter escaping (`,` → `\,`) still applied on DSM 7? Password with special characters | Live test in slice 1 |
+| Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | Parity step |
+| Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | Capture in the parity step |
+| Parameter escaping (`,` → `\,`) still applied on DSM 7? Password with special characters | Live test in step 1 |
 | Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
-| Session resume across app restarts via `SecretStore` (former ADR-0006 idea) | Vertical slice |
-| Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | Decide in slice 1; more captures if someone has another version |
-| Plain HTTP on LAN (port 5000): allowed or not | Decide in slice 1 |
+| Session resume across app restarts via `SecretStore` (former ADR-0006 idea) | Playback step |
+| Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | Decide in step 1; more captures if someone has another version |
+| Plain HTTP on LAN (port 5000): allowed or not | Decide in step 1 |
 | Error 150 when switching endpoints with the same `sid` | Live test (LAN, then mobile data) |
-| QuickConnect regional variants (`sites` redirect), relay through `request_tunnel` data | QuickConnect slice |
+| QuickConnect regional variants (`sites` redirect), relay through `request_tunnel` data | QuickConnect step |
 | Relay: cookies and headers for API calls and for streams played by ExoPlayer | Live test in the fork |
-| Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | Vertical slice |
-| Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (parity slice) |
-| `profil.json` read through File Station by the fork | Parity slice |
-| ~~TLS stack~~ Decided for slice 1: rustls + `rustls-platform-verifier`. Not OpenSSL: Android exposes none to apps (its BoringSSL is private), so we would bundle and patch it per ABI; iOS has none either. Not `native-tls`: on Android it falls back to bundled OpenSSL, because the OS TLS lives in Java (Conscrypt). rustls is pure Rust, behaves the same everywhere, and custom checks (pinning, expected-name override) are written once; the platform verifier keeps trust decisions with the OS. Not retained for now: the app performing HTTP itself through a callback | Confirmed or revised by slice 1 |
-| LAN access by IP to a NAS with a valid public certificate (DDNS name): verify the chain against the expected DDNS name instead of pinning a fingerprint? The author's NAS is in this case | Slice 1 (dsm-core TLS) |
+| Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | Playback step |
+| Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (parity step) |
+| `profil.json` read through File Station by the fork | Parity step |
+| ~~TLS stack~~ Decided for step 1: rustls + `rustls-platform-verifier`. Not OpenSSL: Android exposes none to apps (its BoringSSL is private), so we would bundle and patch it per ABI; iOS has none either. Not `native-tls`: on Android it falls back to bundled OpenSSL, because the OS TLS lives in Java (Conscrypt). rustls is pure Rust, behaves the same everywhere, and custom checks (pinning, expected-name override) are written once; the platform verifier keeps trust decisions with the OS. Not retained for now: the app performing HTTP itself through a callback | Confirmed or revised by step 1 |
+| LAN access by IP to a NAS with a valid public certificate (DDNS name): verify the chain against the expected DDNS name instead of pinning a fingerprint? The author's NAS is in this case | Step 1 (dsm-core TLS) |
 
-## Research and experiments (pick when a slice needs them)
+## Research and experiments (pick when a step needs them)
 
 - mitmproxy (or HAR export) in front of the current fork and the Audio Station web UI:
   exact call traces as a parity checklist.
