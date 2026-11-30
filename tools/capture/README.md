@@ -18,7 +18,10 @@ python3 tools/capture/capture.py --url https://nas.local:5001 --user alice
   `DSM_TLS_FINGERPRINT` / `--fingerprint`. Every connection is then pinned to it.
 - 2FA: the OTP code is prompted once. The script requests a device token and logs in again with it
   to check that the OTP is skipped.
-- A failed password is **never retried** (DSM auto-blocks IPs after repeated failures).
+- A failed password is **never retried** (DSM auto-blocks IPs after repeated failures). On a blocking
+  login error the script stops logging in but still writes what it captured; `profile.json` says why.
+- `--dsm-version "7.2.2-72806 Update 3"`: names the fixtures directory when `SYNO.DSM.Info` is
+  refused (non-admin account). Without it the script asks.
 - `--quickconnect-id <id>`: also queries Synology's public QuickConnect servers for that ID.
   Only use it if you use QuickConnect.
 - `--redact-library`: also replaces titles, artists, albums and paths in Audio Station responses.

@@ -27,7 +27,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TIMEOUT = 20
-MAX_BODY = 64 * 1024
+MAX_BODY = 64 * 1024  # binary bodies (audio, images): only the first bytes are kept
+MAX_TEXT_BODY = 16 * 1024 * 1024  # JSON / text bodies (SYNO.API.Info query=all is large)
 DEVICE_NAME_DEFAULT = "dsm-client-capture"
 # Auth errors that must stop the run immediately: retrying could get the IP auto-blocked.
 FATAL_AUTH = {
@@ -41,6 +42,10 @@ FATAL_AUTH = {
     410: "password must be changed",
     411: "account locked",
 }
+
+
+class FatalAuth(Exception):
+    """A login error that must stop every further login attempt (no retry)."""
 
 
 def log(msg):
@@ -112,7 +117,9 @@ class Http:
         try:
             conn.request(method, target, body=body, headers=hdrs)
             resp = conn.getresponse()
-            data = resp.read(MAX_BODY + 1)
+            ctype = (resp.getheader("Content-Type") or "").lower()
+            textual = "json" in ctype or ctype.startswith("text/")
+            data = resp.read((MAX_TEXT_BODY if textual else MAX_BODY) + 1)
             return resp.status, resp.getheaders(), data
         finally:
             conn.close()
@@ -136,9 +143,11 @@ def probe_certificate(host, port):
 
 
 def decode_body(headers, data):
-    ctype = dict((k.lower(), v) for k, v in headers).get("content-type", "")
-    truncated = len(data) > MAX_BODY
-    data = data[:MAX_BODY]
+    ctype = dict((k.lower(), v) for k, v in headers).get("content-type", "").lower()
+    textual = "json" in ctype or ctype.startswith("text/")
+    limit = MAX_TEXT_BODY if textual else MAX_BODY
+    truncated = len(data) > limit
+    data = data[:limit]
     if not truncated:
         try:
             return json.loads(data.decode("utf-8"))
@@ -146,7 +155,8 @@ def decode_body(headers, data):
             pass
     if ctype.startswith("text/") and not truncated:
         return {"_text": data.decode("utf-8", "replace")}
-    return {"_binary_bytes_read": len(data), "_truncated": truncated, "_magic": data[:12].hex()}
+    return {"_binary_bytes_read": len(data), "_truncated": truncated, "_magic": data[:12].hex(),
+            "_content_type": ctype}
 
 
 # --------------------------------------------------------------------------- Capture session
@@ -239,7 +249,7 @@ def login(cap, version, label, user, password, state, interactive=True):
             return None
         code = None if body.get("success") else body.get("error", {}).get("code")
     if code in FATAL_AUTH:
-        raise SystemExit(f"Login failed: error {code} ({FATAL_AUTH[code]}). Stopping, no retry.")
+        raise FatalAuth(f"{label}: error {code} ({FATAL_AUTH[code]})")
     if code is not None:
         log(f"  Login v{version} failed with error {code}.")
         return None
@@ -435,8 +445,9 @@ class Anonymizer:
 
     def text(self, s):
         for secret in sorted(self.map, key=len, reverse=True):
-            if secret in s:
-                s = s.replace(secret, self.map[secret])
+            if secret.lower() in s.lower():
+                s = re.sub(re.escape(secret), lambda _m, p=self.map[secret]: p, s,
+                           flags=re.IGNORECASE)
         for word, placeholder in self.words.items():
             s = re.sub(r"(?<![A-Za-z0-9])" + re.escape(word) + r"(?![A-Za-z0-9])",
                        placeholder, s, flags=re.IGNORECASE)
@@ -497,7 +508,8 @@ def _is_ipv6(v):
 def leak_check(serialized, secrets):
     """Return the kinds of known secrets still present in the anonymized output.
 
-    Usernames are checked case-insensitively on word boundaries, other secrets verbatim.
+    Usernames are checked on word boundaries, the password verbatim, everything case-insensitively
+    except the password.
     """
     found = set()
     for value, kind in secrets:
@@ -507,7 +519,10 @@ def leak_check(serialized, secrets):
             pattern = r"(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])"
             if re.search(pattern, serialized, re.IGNORECASE):
                 found.add(kind)
-        elif value in serialized:
+        elif kind == "password":
+            if value in serialized:
+                found.add(kind)
+        elif value.lower() in serialized.lower():
             found.add(kind)
     return sorted(found)
 
@@ -531,6 +546,9 @@ def main():
                     help="also replace titles, artists, albums, paths in Audio Station responses")
     ap.add_argument("--discovery-only", action="store_true", help="no login, only SYNO.API.Info")
     ap.add_argument("--force", action="store_true", help="overwrite an existing fixtures directory")
+    ap.add_argument("--dsm-version", default=None,
+                    help="DSM version to name the fixtures directory, if SYNO.DSM.Info is refused "
+                         "(non-admin account), e.g. '7.2.2-72806 Update 3'")
     args = ap.parse_args()
 
     if not args.url:
@@ -588,34 +606,41 @@ def main():
             raise SystemExit(f"None of the requested Auth versions is supported: {auth}")
 
         main_v = versions[0]
-        log(f"Login v{main_v}")
-        sid = login(cap, main_v, f"auth_v{main_v}_login", user, password, state)
-        if not sid:
-            raise SystemExit("No session; nothing more to capture.")
-        log("DSM and Audio Station")
-        dsm = cap.api_call("dsm_info", "SYNO.DSM.Info", 2, "getinfo", sid)
-        song = capture_audiostation(cap, sid)
-        log("Logout and dead-session behaviour")
-        logout(cap, main_v, f"auth_v{main_v}_logout", sid)
-        capture_after_logout(cap, sid, song)
+        dsm = None
+        try:
+            log(f"Login v{main_v}")
+            sid = login(cap, main_v, f"auth_v{main_v}_login", user, password, state)
+            if sid:
+                log("DSM and Audio Station")
+                dsm = cap.api_call("dsm_info", "SYNO.DSM.Info", 2, "getinfo", sid)
+                song = capture_audiostation(cap, sid)
+                log("Logout and dead-session behaviour")
+                logout(cap, main_v, f"auth_v{main_v}_logout", sid)
+                capture_after_logout(cap, sid, song)
+            else:
+                log("No session: Audio Station captures skipped.")
 
-        for v in versions[1:]:
-            log(f"Login v{v}")
-            other = login(cap, v, f"auth_v{v}_login", user, password, state)
-            if other:
-                logout(cap, v, f"auth_v{v}_logout", other)
-        if state.get("device_token"):
-            log(f"Login v{main_v} again with the device token (OTP should not be asked)")
-            again = login(cap, main_v, f"auth_v{main_v}_login_device_token", user, password,
-                          state, interactive=False)
-            profile["device_token_skips_otp"] = bool(again)
-            if again:
-                logout(cap, main_v, f"auth_v{main_v}_logout_device_token", again)
+            for v in versions[1:]:
+                log(f"Login v{v}")
+                other = login(cap, v, f"auth_v{v}_login", user, password, state)
+                profile[f"auth_v{v}_login_ok"] = bool(other)
+                if other:
+                    logout(cap, v, f"auth_v{v}_logout", other)
+            if state.get("device_token"):
+                log(f"Login v{main_v} again with the device token (OTP should not be asked)")
+                again = login(cap, main_v, f"auth_v{main_v}_login_device_token", user, password,
+                              state, interactive=False)
+                profile["device_token_skips_otp"] = bool(again)
+                if again:
+                    logout(cap, main_v, f"auth_v{main_v}_logout_device_token", again)
+        except FatalAuth as exc:
+            log(f"Login stopped, no retry: {exc}. Writing what was captured so far.")
+            profile["login_stopped"] = str(exc)
 
         profile["otp_enabled"] = state["otp"]
         profile["device_token_field"] = state.get("device_token_field")
         data = (dsm or {}).get("data", {}) if isinstance(dsm, dict) else {}
-        profile["dsm_version"] = data.get("version_string")
+        profile["dsm_version"] = data.get("version_string") or args.dsm_version
         profile["model"] = data.get("model")
         asinfo = cap.records.get("as_info", {}).get("response", {}).get("body", {})
         profile["audiostation_info_keys"] = sorted((asinfo.get("data") or {}).keys()) \
@@ -649,6 +674,9 @@ def main():
         raise SystemExit(f"Anonymization incomplete, found: {', '.join(leaks)}. "
                          f"No fixture written. Raw data is in {raw_dir}.")
 
+    if not profile.get("dsm_version"):
+        profile["dsm_version"] = args.dsm_version or input(
+            "DSM version (Control Panel > Info Center), empty for 'unknown': ").strip() or None
     version = re.sub(r"^DSM\s*", "", profile.get("dsm_version") or "unknown")
     version = re.sub(r"[^A-Za-z0-9.-]+", "-", version).strip("-")
     out_dir = REPO_ROOT / "fixtures" / f"dsm-{version}"
