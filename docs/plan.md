@@ -33,30 +33,43 @@ Two steps with a go/no-go gate between them:
   This pulls the core of the auth work forward; renewal, the 105 policy and `dsm-cli` stay in
   slice 2.
 
-FFI surface: the stability rule applies from the first line. Version `0.x` (semver allows changes
-before 1.0), every change of the surface listed in `CHANGELOG.md` under "Unreleased", and the
-surface of this slice approved with the slice.
+What `dsm-ffi` exposes to Kotlin in this slice (approving the slice approves this list; anything
+added later is asked for):
 
-Measurements, no pass/fail threshold, compared with the fork's current Kotlin/OkHttp path for the
-same calls:
+- 1a: a `DsmClient` object created with the NAS base URL; `discover()` (async) returning a small
+  summary (number of APIs, highest Auth version, Audio Station present); a `Logger` interface the
+  app implements; a `DsmError` enum, thrown as a Kotlin exception.
+- 1b: `login(account, password, deviceName, otpCode?)` (async), which throws `OtpRequired` when an
+  OTP is needed so the app asks the user and calls again; a `SecretStore` interface the app
+  implements (get, set, remove) to keep the device token; `listAlbums(offset, limit)`;
+  `listSongs(album, albumArtist, offset, limit)`; `streamUrl(songId)`.
 
-1. APK size per ABI (arm64-v8a at least, release build with R8), with and without dsm-client.
+No version number and no CHANGELOG yet: the fork builds dsm-client at a pinned commit and nothing
+is released. Proposed change to `CLAUDE.md`: the FFI stability rule (approval + CHANGELOG) starts
+with the first release.
+
+Measurements, recorded here, no pass/fail threshold:
+
+1. APK size per ABI (arm64-v8a at least, release build with R8), before and after adding dsm-client.
 2. Performance: native library load time, first and later `discover` latency, login and
    `Album.list` latency in 1b; memory if visible.
 3. Cancellation: cancelling the Kotlin coroutine cancels the Rust future (`Drop` log line).
 4. Callbacks: `Logger` (1a), OTP prompt and `SecretStore` (1b) called from async code without crash
    or deadlock.
-5. 16 KB page alignment of the `.so` (the author's phone runs Android 17).
+5. 16 KB page alignment of the `.so`. Since Android 15, devices may use 16 KB memory pages instead of
+   4 KB; a native library not built for that fails to load on them, and Google Play requires it.
+   It is a linker setting to check, not a design question.
 6. Added CI build time.
 
 ADR-0001 is rejected if async or cancellation cannot be made reliable or callbacks are unworkable.
 Size and performance are weighed from the measurements. ADR-0001 can be accepted for Android after
 1b (its own criterion: login, album list, stream URL); the iOS part waits for the second consumer.
 
-TLS stack: rustls (see the TLS open question). The spike tries `rustls-platform-verifier`, which
-lets Android's own trust manager decide, and records its integration cost (Kotlin component from a
-Maven repository, Gradle setup reading `Cargo.lock`, a Proguard keep rule, JNI init with an Android
-`Context`). `webpki-roots` is the fallback. No custom trust yet: the NAS is reached by its DDNS name,
+TLS: **rustls with `rustls-platform-verifier`** (decision; reasons in the open questions table).
+The connection uses rustls; whether a certificate is trusted is decided by Android's own trust
+manager, as for any Android app. Its integration cost is recorded (Kotlin component from a Maven
+repository, Gradle setup reading `Cargo.lock`, a Proguard keep rule, JNI init with an Android
+`Context`). Only if that integration fails: `webpki-roots` (Mozilla roots built in). No custom trust yet: the NAS is reached by its DDNS name,
 whose certificate is public.
 
 Dependencies to approve (one list):
@@ -110,7 +123,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | Vertical slice |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (parity slice) |
 | `profil.json` read through File Station by the fork | Parity slice |
-| TLS stack. Not OpenSSL: Android exposes no OpenSSL to apps (its BoringSSL is private), so it would be bundled and patched by us; iOS has none either. Not the OS TLS directly: on Android it lives in Java (Conscrypt), unreachable from Rust without JNI, and `native-tls` falls back to bundled OpenSSL there. rustls: pure Rust, same behaviour everywhere, custom verifiers (pinning, expected-name override) in one place. Open: OS trust through `rustls-platform-verifier` or Mozilla roots through `webpki-roots`. Alternative not retained for now: the app performs HTTP itself through a callback (OS TLS, shared with the player) | Slice 1 measures the verifier's cost |
+| ~~TLS stack~~ Decided for slice 1: rustls + `rustls-platform-verifier`. Not OpenSSL: Android exposes none to apps (its BoringSSL is private), so we would bundle and patch it per ABI; iOS has none either. Not `native-tls`: on Android it falls back to bundled OpenSSL, because the OS TLS lives in Java (Conscrypt). rustls is pure Rust, behaves the same everywhere, and custom checks (pinning, expected-name override) are written once; the platform verifier keeps trust decisions with the OS. Not retained for now: the app performing HTTP itself through a callback | Confirmed or revised by slice 1 |
 | LAN access by IP to a NAS with a valid public certificate (DDNS name): verify the chain against the expected DDNS name instead of pinning a fingerprint? The author's NAS is in this case | Slice 1 (dsm-core TLS) |
 
 ## Research and experiments (pick when a slice needs them)
