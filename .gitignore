@@ -30,3 +30,6 @@ rustc-ice-*.txt
 
 # Windows download metadata (files copied from Windows into WSL)
 *:Zone.Identifier
+
+# Raw captures from a real NAS (tools/capture): never commit, delete after review
+captures/

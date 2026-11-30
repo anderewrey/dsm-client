@@ -1,0 +1,58 @@
+# tools/capture
+
+Captures real DSM Web API responses and writes anonymized fixtures. Slice 0 of `docs/plan.md`:
+the fixtures are the evidence that settles the open questions about DSM's behaviour.
+
+Standalone script, Python 3.9+ standard library only. Independent of the Rust crates.
+Run it on your own machine: NAS credentials never leave it.
+
+## Run
+
+```sh
+cp .env.example .env        # optional: DSM_URL, DSM_USER, DSM_PASSWORD, DSM_TLS_FINGERPRINT…
+python3 tools/capture/capture.py --url https://nas.local:5001 --user alice
+```
+
+- The password is read from `DSM_PASSWORD` or prompted (never passed on the command line).
+- Self-signed certificate: the SHA-256 fingerprint is shown and you confirm it, or set
+  `DSM_TLS_FINGERPRINT` / `--fingerprint`. Every connection is then pinned to it.
+- 2FA: the OTP code is prompted once. The script requests a device token and logs in again with it
+  to check that the OTP is skipped.
+- A failed password is **never retried** (DSM auto-blocks IPs after repeated failures).
+- `--quickconnect-id <id>`: also queries Synology's public QuickConnect servers for that ID.
+  Only use it if you use QuickConnect.
+- `--redact-library`: also replaces titles, artists, albums and paths in Audio Station responses.
+- `--discovery-only`: no login, only `SYNO.API.Info`.
+
+The account needs Audio Station access. Use a test account if you can.
+
+## What it captures
+
+| Fixture | Question it answers |
+|---|---|
+| `info_query_all`, `info_query_entry` | API inventory and versions; `query.cgi` vs `entry.cgi` |
+| `auth_v6_login[_otp]`, `auth_v7_login` | Login fields per version (`did` / `device_id`), OTP flow |
+| `auth_v6_login_device_token` | Does the device token skip the OTP? |
+| `dsm_info` | DSM version and model (for the profile) |
+| `as_info`, `as_album_list`, `as_song_list`, `as_playlist_list` | Response shapes |
+| `as_song_list_random` | Is `sort_by=random` honoured? |
+| `as_pin_list` | `requestFormat: JSON` parameter encoding |
+| `as_stream`, `as_stream_path_suffix`, `as_stream_transcode_mp3`, `as_cover_song` | Stream and cover headers (only the first bytes are read; no audio is stored) |
+| `expired_album_list`, `expired_stream` | What a dead `sid` returns, for API calls and for streams |
+| `qc_get_server_info_*`, `qc_request_tunnel` | QuickConnect directory and relay responses |
+| `profile.json` | NAS profile: versions, certificate kind, 2FA, Noise API presence, QuickConnect |
+
+Each fixture holds the request (path, parameters) and the response (status, headers, body).
+
+## Output and review
+
+- `captures/<timestamp>/`: raw responses (password and OTP removed, everything else as received).
+  Git-ignored. **Delete after review.**
+- `fixtures/dsm-<version>/`: anonymized fixtures. `sid`, device tokens, SynoToken, serial numbers,
+  cookies, the account name, the NAS hostname, IP and MAC addresses, DDNS names and the QuickConnect ID
+  are replaced by placeholders (`REDACTED-SID-1`, `192.0.2.1`, `nas1.example.com`, `user1`…).
+  The account name is replaced everywhere it appears as a word, including in song metadata.
+- Before writing, the script checks that no known secret remains; if one does, it writes nothing.
+
+The check only knows the secrets it saw. **Read the fixtures before committing them**
+(`git diff`, and `grep -ri` for your name, your domain, your street…), then commit them.

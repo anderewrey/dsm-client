@@ -1,0 +1,671 @@
+#!/usr/bin/env python3
+"""Capture DSM Web API responses from a real NAS and write anonymized fixtures.
+
+Standalone (Python 3.9+ standard library only), independent of the dsm-client crates.
+Run it on your own machine; never hand NAS credentials to anyone else.
+
+    python3 tools/capture/capture.py --url https://nas.local:5001 --user alice
+
+Raw responses go to captures/<timestamp>/ (git-ignored, delete them after review).
+Anonymized fixtures go to fixtures/dsm-<version>/. Review them before committing.
+See tools/capture/README.md.
+"""
+
+import argparse
+import datetime
+import getpass
+import hashlib
+import http.client
+import ipaddress
+import json
+import os
+import re
+import ssl
+import sys
+import urllib.parse
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TIMEOUT = 20
+MAX_BODY = 64 * 1024
+DEVICE_NAME_DEFAULT = "dsm-client-capture"
+# Auth errors that must stop the run immediately: retrying could get the IP auto-blocked.
+FATAL_AUTH = {
+    400: "bad account or password",
+    401: "account disabled",
+    402: "permission denied",
+    406: "2FA is enforced but not set up for this account",
+    407: "this IP is blocked by the NAS",
+    408: "password expired",
+    409: "password expired",
+    410: "password must be changed",
+    411: "account locked",
+}
+
+
+def log(msg):
+    print(msg, file=sys.stderr)
+
+
+def load_env():
+    """Read KEY=VALUE lines from .env in the current directory or the repository root."""
+    for path in (Path.cwd() / ".env", REPO_ROOT / ".env"):
+        if path.is_file():
+            for line in path.read_text().splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+            return
+
+
+def fingerprint(der):
+    digest = hashlib.sha256(der).hexdigest().upper()
+    return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
+
+
+def norm_fp(fp):
+    return fp.replace(":", "").replace(" ", "").upper()
+
+
+# --------------------------------------------------------------------------- HTTP
+
+
+class Http:
+    """Minimal HTTPS client: system trust, or a pinned leaf certificate fingerprint."""
+
+    def __init__(self, host, port, pinned_fp=None):
+        self.host = host
+        self.port = port
+        self.pinned_fp = pinned_fp
+
+    def _connect(self):
+        if self.pinned_fp:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        else:
+            ctx = ssl.create_default_context()
+        conn = http.client.HTTPSConnection(self.host, self.port, timeout=TIMEOUT, context=ctx)
+        conn.connect()
+        if self.pinned_fp:
+            got = fingerprint(conn.sock.getpeercert(binary_form=True))
+            if norm_fp(got) != norm_fp(self.pinned_fp):
+                conn.close()
+                raise SystemExit(f"Certificate fingerprint changed: got {got}. Aborting.")
+        return conn
+
+    def request(self, method, path, params=None, body_params=None, headers=None, json_body=None):
+        query = urllib.parse.urlencode(params or {})
+        target = path + ("?" + query if query else "")
+        hdrs = {"User-Agent": "dsm-client-capture/0", "Accept": "*/*"}
+        hdrs.update(headers or {})
+        body = None
+        if body_params is not None:
+            body = urllib.parse.urlencode(body_params)
+            hdrs["Content-Type"] = "application/x-www-form-urlencoded"
+        elif json_body is not None:
+            body = json.dumps(json_body)
+            hdrs["Content-Type"] = "application/json"
+        conn = self._connect()
+        try:
+            conn.request(method, target, body=body, headers=hdrs)
+            resp = conn.getresponse()
+            data = resp.read(MAX_BODY + 1)
+            return resp.status, resp.getheaders(), data
+        finally:
+            conn.close()
+
+
+def probe_certificate(host, port):
+    """Return (trusted_by_system, fingerprint of the leaf certificate)."""
+    try:
+        ctx = ssl.create_default_context()
+        with ssl.create_connection((host, port), timeout=TIMEOUT) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host) as tls:
+                return True, fingerprint(tls.getpeercert(binary_form=True))
+    except ssl.SSLCertVerificationError:
+        pass
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    with ssl.create_connection((host, port), timeout=TIMEOUT) as sock:
+        with ctx.wrap_socket(sock, server_hostname=host) as tls:
+            return False, fingerprint(tls.getpeercert(binary_form=True))
+
+
+def decode_body(headers, data):
+    ctype = dict((k.lower(), v) for k, v in headers).get("content-type", "")
+    truncated = len(data) > MAX_BODY
+    data = data[:MAX_BODY]
+    if not truncated:
+        try:
+            return json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            pass
+    if ctype.startswith("text/") and not truncated:
+        return {"_text": data.decode("utf-8", "replace")}
+    return {"_binary_bytes_read": len(data), "_truncated": truncated, "_magic": data[:12].hex()}
+
+
+# --------------------------------------------------------------------------- Capture session
+
+
+class Capture:
+    def __init__(self, http, raw_dir):
+        self.http = http
+        self.raw_dir = raw_dir
+        self.records = {}  # label -> record
+        self.apis = {}
+
+    def call(self, label, method, path, params=None, body_params=None, headers=None, json_body=None):
+        try:
+            status, resp_headers, data = self.http.request(
+                method, path, params, body_params, headers, json_body)
+        except (OSError, http.client.HTTPException) as exc:
+            log(f"  {label}: network error {exc!r}")
+            self._save(label, method, path, params, body_params, None, [], {"_error": repr(exc)})
+            return None, None
+        body = decode_body(resp_headers, data)
+        self._save(label, method, path, params, body_params, status, resp_headers, body)
+        summary = f"HTTP {status}"
+        if isinstance(body, dict) and "success" in body:
+            summary += " success" if body["success"] else f" error {body.get('error', {}).get('code')}"
+        log(f"  {label}: {summary}")
+        return status, body
+
+    def _save(self, label, method, path, params, body_params, status, headers, body):
+        def scrub(p):
+            if p is None:
+                return None
+            return {k: ("<redacted>" if k in ("passwd", "otp_code") else v) for k, v in p.items()}
+
+        record = {
+            "request": {"method": method, "path": path, "query": scrub(params),
+                        "form": scrub(body_params)},
+            "response": {"status": status, "headers": [[k, v] for k, v in headers], "body": body},
+        }
+        self.records[label] = record
+        self.raw_dir.mkdir(parents=True, exist_ok=True)
+        (self.raw_dir / f"{label}.json").write_text(json.dumps(record, indent=2, ensure_ascii=False))
+
+    # -- API helpers
+
+    def version(self, api, wanted):
+        info = self.apis.get(api)
+        if not info:
+            return None
+        return max(info["minVersion"], min(wanted, info["maxVersion"]))
+
+    def path(self, api):
+        return "/webapi/" + self.apis[api]["path"]
+
+    def api_call(self, label, api, wanted, method, sid, **params):
+        v = self.version(api, wanted)
+        if v is None:
+            log(f"  {label}: {api} not present on this NAS, skipped")
+            return None
+        if self.apis[api].get("requestFormat") == "JSON":
+            params = {k: json.dumps(val) for k, val in params.items()}
+        query = {"api": api, "version": v, "method": method, **params}
+        if sid:
+            query["_sid"] = sid
+        return self.call(label, "GET", self.path(api), params=query)[1]
+
+
+def login(cap, version, label, user, password, state, interactive=True):
+    """Log in with SYNO.API.Auth. Returns the sid or None. Never retries a failed password."""
+    form = {"api": "SYNO.API.Auth", "version": version, "method": "login", "account": user,
+            "passwd": password, "session": "AudioStation", "format": "sid"}
+    if state.get("device_token"):
+        form["device_name"] = state["device_name"]
+        form["device_id"] = state["device_token"]
+    _, body = cap.call(label, "POST", cap.path("SYNO.API.Auth"), body_params=form)
+    if body is None:
+        return None
+    code = None if body.get("success") else body.get("error", {}).get("code")
+    if code in (403, 404) and interactive:
+        state["otp"] = True
+        log(f"  OTP {'required' if code == 403 else 'rejected'} (error {code}).")
+        otp = input("  Enter the current OTP code (empty to skip): ").strip()
+        if not otp:
+            return None
+        form.update({"otp_code": otp, "enable_device_token": "yes",
+                     "device_name": state["device_name"]})
+        form.pop("device_id", None)
+        _, body = cap.call(label + "_otp", "POST", cap.path("SYNO.API.Auth"), body_params=form)
+        if body is None:
+            return None
+        code = None if body.get("success") else body.get("error", {}).get("code")
+    if code in FATAL_AUTH:
+        raise SystemExit(f"Login failed: error {code} ({FATAL_AUTH[code]}). Stopping, no retry.")
+    if code is not None:
+        log(f"  Login v{version} failed with error {code}.")
+        return None
+    data = body.get("data", {})
+    for field in ("did", "device_id"):
+        if data.get(field):
+            state["device_token"] = data[field]
+            state["device_token_field"] = field
+    return data.get("sid")
+
+
+def logout(cap, version, label, sid):
+    cap.call(label, "GET", cap.path("SYNO.API.Auth"),
+             params={"api": "SYNO.API.Auth", "version": version, "method": "logout",
+                     "session": "AudioStation", "_sid": sid})
+
+
+def first_song_id(body):
+    try:
+        return body["data"]["songs"][0]["id"]
+    except (KeyError, IndexError, TypeError):
+        return None
+
+
+def capture_audiostation(cap, sid):
+    cap.api_call("as_info", "SYNO.AudioStation.Info", 6, "getinfo", sid)
+    cap.api_call("as_album_list", "SYNO.AudioStation.Album", 3, "list", sid,
+                 offset=0, limit=3, library="all", additional="avg_rating",
+                 sort_by="name", sort_direction="ASC")
+    songs = cap.api_call("as_song_list", "SYNO.AudioStation.Song", 3, "list", sid,
+                         offset=0, limit=3, library="all",
+                         additional="song_tag,song_audio,song_rating")
+    cap.api_call("as_song_list_random", "SYNO.AudioStation.Song", 3, "list", sid,
+                 offset=0, limit=3, library="all", sort_by="random")
+    cap.api_call("as_playlist_list", "SYNO.AudioStation.Playlist", 3, "list", sid,
+                 offset=0, limit=3, library="all")
+    cap.api_call("as_pin_list", "SYNO.AudioStation.Pin", 1, "list", sid, offset=0, limit=3)
+    song = first_song_id(songs)
+    if not song or "SYNO.AudioStation.Stream" not in cap.apis:
+        log("  No song or no Stream API: stream captures skipped.")
+        return None
+    stream_v = cap.version("SYNO.AudioStation.Stream", 2)
+    stream_path = cap.path("SYNO.AudioStation.Stream")
+    base = {"api": "SYNO.AudioStation.Stream", "version": stream_v, "id": song, "_sid": sid}
+    rng = {"Range": "bytes=0-65535"}
+    cap.call("as_stream", "GET", stream_path, params={**base, "method": "stream"}, headers=rng)
+    cap.call("as_stream_path_suffix", "GET", stream_path + "/0.mp3",
+             params={**base, "method": "stream"}, headers=rng)
+    cap.call("as_stream_transcode_mp3", "GET", stream_path,
+             params={**base, "method": "transcode", "format": "mp3"}, headers=rng)
+    cap.api_call("as_cover_song", "SYNO.AudioStation.Cover", 3, "getsongcover", sid, id=song)
+    return song
+
+
+def capture_after_logout(cap, old_sid, song):
+    """What does DSM answer to an API call and a stream with a dead sid?"""
+    cap.api_call("expired_album_list", "SYNO.AudioStation.Album", 3, "list", old_sid,
+                 offset=0, limit=1, library="all")
+    if song and "SYNO.AudioStation.Stream" in cap.apis:
+        cap.call("expired_stream", "GET", cap.path("SYNO.AudioStation.Stream"),
+                 params={"api": "SYNO.AudioStation.Stream",
+                         "version": cap.version("SYNO.AudioStation.Stream", 2),
+                         "method": "stream", "id": song, "_sid": old_sid},
+                 headers={"Range": "bytes=0-65535"})
+
+
+def capture_quickconnect(raw_dir, qc_id):
+    """Directory lookup and relay tunnel request on Synology's public QuickConnect servers."""
+    cap = Capture(Http("global.quickconnect.to", 443), raw_dir)
+
+    def server_info(target):
+        cap.http = Http(target, 443)
+        return cap.call(f"qc_get_server_info_{len([k for k in cap.records if 'server_info' in k])}",
+                        "POST", "/Serv.php", json_body=[
+                            {"version": 1, "command": "get_server_info", "stop_when_error": False,
+                             "stop_when_success": False, "id": service, "serverID": qc_id,
+                             "is_gofile": False, "path": ""}
+                            for service in ("dsm_portal_https", "dsm_portal")])[1]
+
+    body = server_info("global.quickconnect.to")
+    items = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    sites = [s for item in items if isinstance(item, dict) for s in item.get("sites", [])]
+    if sites and not any(isinstance(i, dict) and i.get("errno") == 0 for i in items):
+        body = server_info(sites[0])
+        items = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    control = next((i.get("env", {}).get("control_host") for i in items
+                    if isinstance(i, dict) and i.get("env", {}).get("control_host")), None)
+    if control:
+        cap.http = Http(control, 443)
+        cap.call("qc_request_tunnel", "POST", "/Serv.php", json_body={
+            "version": 1, "command": "request_tunnel", "stop_when_error": False,
+            "stop_when_success": True, "id": "dsm_portal_https", "serverID": qc_id,
+            "is_gofile": False, "path": ""})
+    errno = next((i.get("errno") for i in items if isinstance(i, dict) and "errno" in i), None)
+    return cap.records, {"tried": True, "directory_errno": errno,
+                         "control_host_found": bool(control)}
+
+
+# --------------------------------------------------------------------------- Anonymization
+
+IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+IPV4_DASH_RE = re.compile(r"(?<![\d-])\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}(?![\d-])")
+IPV6_RE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![0-9A-Fa-f:])")
+MAC_RE = re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f:-])")
+DDNS_RE = re.compile(r"\b[A-Za-z0-9.-]+\.(?:synology\.me|myds\.me|diskstation\.me|i234\.me|"
+                     r"myddns\.me|myftp\.biz|synology-ds\.de|dscloud\.(?:biz|me|mobi)|"
+                     r"dsmynas\.(?:com|net|org)|familyds\.(?:com|net|org)|"
+                     r"direct\.quickconnect\.(?:to|cn))\b", re.IGNORECASE)
+KEEP_IPS = {"0.0.0.0", "127.0.0.1", "255.255.255.0", "255.255.255.255", "::", "::1"}
+
+# Keys whose values are always secrets or identifying, wherever they appear.
+SECRET_KEYS = {
+    "sid": "sid", "_sid": "sid", "did": "token", "device_id": "token", "synotoken": "token",
+    "SynoToken": "token", "serial": "serial", "serial_number": "serial", "sn": "serial",
+    "serverID": "qcid", "server_id": "qcid", "ddns": "host", "fqdn": "host", "hostname": "host",
+    "host": "host", "server_name": "host", "external_ip": "ip", "ip": "ip", "mac": "mac",
+    "account": "user", "username": "user", "user": "user", "owner": "user",
+}
+LIBRARY_KEYS = {"title", "album", "artist", "album_artist", "composer", "genre", "name", "path",
+                "comment", "display_artist", "lyrics", "filename"}
+
+
+class Anonymizer:
+    def __init__(self, redact_library=False):
+        self.map = {}
+        self.counts = {}
+        self.redact_library = redact_library
+        self.words = {}  # secrets replaced on word boundaries (usernames)
+        self.kinds = {}  # secret -> kind, for the leak check
+        self.library = {}  # exact library value -> placeholder
+        self.placeholders = set()
+
+    def _placeholder(self, kind, value):
+        placeholder = self._make_placeholder(kind, value)
+        self.placeholders.add(placeholder)
+        return placeholder
+
+    def _make_placeholder(self, kind, value):
+        n = self.counts[kind] = self.counts.get(kind, 0) + 1
+        if kind == "ip":
+            try:
+                ip = ipaddress.ip_address(value)
+                return f"2001:db8::{n:x}" if ip.version == 6 else f"192.0.2.{n}"
+            except ValueError:
+                kind = "host"
+        return {
+            "sid": f"REDACTED-SID-{n}", "token": f"REDACTED-TOKEN-{n}",
+            "serial": f"REDACTED-SERIAL-{n}", "qcid": f"example-qc-{n}",
+            "host": f"nas{n}.example.com", "mac": f"02:00:00:00:00:{n:02x}",
+            "user": f"user{n}", "ipdash": f"192-0-2-{n}",
+        }.get(kind, f"REDACTED-{kind.upper()}-{n}")
+
+    def add(self, value, kind):
+        if (not isinstance(value, str) or not value or value in KEEP_IPS
+                or value.startswith("<") or value in self.placeholders):
+            return
+        if kind == "host":
+            try:
+                ipaddress.ip_address(value)
+                kind = "ip"
+            except ValueError:
+                pass
+        if kind == "user":
+            if len(value) >= 2 and value not in self.words:
+                self.words[value] = self._placeholder("user", value)
+            return
+        if value not in self.map:
+            self.map[value] = self._placeholder(kind, value)
+            self.kinds[value] = kind
+
+    def collect(self, obj):
+        """First pass: learn secrets from well-known keys."""
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                kind = SECRET_KEYS.get(k)
+                if kind:
+                    for item in (v if isinstance(v, list) else [v]):
+                        self.add(item, kind)
+                self.collect(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                self.collect(v)
+
+    def _sub_regex(self, regex, text, kind, validate=None):
+        def repl(m):
+            value = m.group(0)
+            if (value in KEEP_IPS or value in self.placeholders
+                    or (validate and not validate(value))):
+                return value
+            self.add(value, kind)
+            return self.map.get(value, value)
+        return regex.sub(repl, text)
+
+    def text(self, s):
+        for secret in sorted(self.map, key=len, reverse=True):
+            if secret in s:
+                s = s.replace(secret, self.map[secret])
+        for word, placeholder in self.words.items():
+            s = re.sub(r"(?<![A-Za-z0-9])" + re.escape(word) + r"(?![A-Za-z0-9])",
+                       placeholder, s, flags=re.IGNORECASE)
+        s = self._sub_regex(DDNS_RE, s, "host")
+        s = self._sub_regex(MAC_RE, s, "mac")
+        s = self._sub_regex(IPV4_RE, s, "ip", _is_ip)
+        s = self._sub_regex(IPV6_RE, s, "ip", _is_ipv6)
+        s = self._sub_regex(IPV4_DASH_RE, s, "ipdash", lambda v: _is_ip(v.replace("-", ".")))
+        return s
+
+    def apply(self, obj, key=None, library=False):
+        if isinstance(obj, dict):
+            return {k: self.apply(v, k, library) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [self.apply(v, key, library) for v in obj]
+        if isinstance(obj, str):
+            if library and self.redact_library and key in LIBRARY_KEYS and obj:
+                if obj not in self.library:
+                    self.library[obj] = self._placeholder("lib_" + key, obj)
+                return self.library[obj]
+            return self.text(obj)
+        return obj
+
+    def headers(self, headers):
+        out = []
+        for k, v in headers:
+            if k.lower() == "set-cookie":
+                name = v.split("=", 1)[0]
+                v = f"{name}=REDACTED; " + "; ".join(p.strip() for p in v.split(";")[1:]
+                                                     if not p.strip().lower().startswith("domain"))
+            out.append([k, self.text(v)])
+        return out
+
+    def record(self, label, rec):
+        rec = json.loads(json.dumps(rec))
+        library = label.startswith("as_")
+        rec["request"] = self.apply(rec["request"])
+        rec["response"]["headers"] = self.headers(rec["response"]["headers"])
+        rec["response"]["body"] = self.apply(rec["response"]["body"], library=library)
+        return rec
+
+
+def _is_ip(v):
+    try:
+        ipaddress.ip_address(v)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_ipv6(v):
+    try:
+        return ipaddress.ip_address(v).version == 6
+    except ValueError:
+        return False
+
+
+def leak_check(serialized, secrets):
+    """Return the kinds of known secrets still present in the anonymized output.
+
+    Usernames are checked case-insensitively on word boundaries, other secrets verbatim.
+    """
+    found = set()
+    for value, kind in secrets:
+        if not value or len(value) < 2:
+            continue
+        if kind == "user":
+            pattern = r"(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])"
+            if re.search(pattern, serialized, re.IGNORECASE):
+                found.add(kind)
+        elif value in serialized:
+            found.add(kind)
+    return sorted(found)
+
+
+# --------------------------------------------------------------------------- Main
+
+
+def main():
+    load_env()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("--url", default=os.environ.get("DSM_URL"),
+                    help="DSM base URL, e.g. https://nas.local:5001 (env DSM_URL)")
+    ap.add_argument("--user", default=os.environ.get("DSM_USER"), help="DSM account (env DSM_USER)")
+    ap.add_argument("--fingerprint", default=os.environ.get("DSM_TLS_FINGERPRINT") or None,
+                    help="SHA-256 fingerprint to pin for a self-signed certificate")
+    ap.add_argument("--auth-versions", default="6,7",
+                    help="SYNO.API.Auth versions to try, first one is used for the calls (6,7)")
+    ap.add_argument("--quickconnect-id", default=os.environ.get("DSM_QUICKCONNECT_ID") or None,
+                    help="also capture QuickConnect directory responses for this ID")
+    ap.add_argument("--redact-library", action="store_true",
+                    help="also replace titles, artists, albums, paths in Audio Station responses")
+    ap.add_argument("--discovery-only", action="store_true", help="no login, only SYNO.API.Info")
+    ap.add_argument("--force", action="store_true", help="overwrite an existing fixtures directory")
+    args = ap.parse_args()
+
+    if not args.url:
+        ap.error("--url (or DSM_URL in .env) is required")
+    url = urllib.parse.urlsplit(args.url)
+    if url.scheme != "https" or not url.hostname:
+        ap.error("--url must be https://host[:port]")
+    host, port = url.hostname, url.port or 5001
+
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    raw_dir = REPO_ROOT / "captures" / stamp
+    profile = {"captured_on": stamp[:8]}
+
+    # TLS
+    trusted, fp = probe_certificate(host, port)
+    profile["certificate"] = "publicly trusted" if trusted else "self-signed or private CA"
+    pinned = None
+    if not trusted:
+        log(f"The NAS certificate is not trusted by this system.\nSHA-256: {fp}")
+        if args.fingerprint and norm_fp(args.fingerprint) == norm_fp(fp):
+            log("It matches the pinned fingerprint.")
+        elif args.fingerprint:
+            raise SystemExit("It does NOT match --fingerprint / DSM_TLS_FINGERPRINT. Aborting.")
+        elif input("Trust this certificate for this run? [y/N] ").strip().lower() != "y":
+            raise SystemExit("Aborted.")
+        pinned = fp
+    cap = Capture(Http(host, port, pinned), raw_dir)
+    secrets = [(host, "host")]
+
+    # Discovery
+    log("Discovery")
+    _, info = cap.call("info_query_all", "GET", "/webapi/query.cgi",
+                       params={"api": "SYNO.API.Info", "version": 1, "method": "query",
+                               "query": "all"})
+    cap.call("info_query_entry", "GET", "/webapi/entry.cgi",
+             params={"api": "SYNO.API.Info", "version": 1, "method": "query",
+                     "query": "SYNO.API.Auth,SYNO.AudioStation.Info"})
+    if not (isinstance(info, dict) and info.get("success")):
+        raise SystemExit("SYNO.API.Info failed; is this a DSM HTTPS port?")
+    cap.apis = info["data"]
+    auth = cap.apis.get("SYNO.API.Auth", {})
+    profile["auth_versions"] = [auth.get("minVersion"), auth.get("maxVersion")]
+    profile["noise_ui_config_api_present"] = "SYNO.API.Auth.UIConfig" in cap.apis
+    profile["audiostation_apis"] = sorted(a for a in cap.apis if a.startswith("SYNO.AudioStation"))
+
+    state = {"device_name": os.environ.get("DSM_DEVICE_NAME") or DEVICE_NAME_DEFAULT, "otp": False}
+    if not args.discovery_only:
+        user = args.user or input("DSM account: ").strip()
+        password = os.environ.get("DSM_PASSWORD") or getpass.getpass("DSM password: ")
+        secrets += [(user, "user"), (password, "password")]
+        versions = [int(v) for v in args.auth_versions.split(",") if v.strip()]
+        versions = [v for v in versions
+                    if auth.get("minVersion", 1) <= v <= auth.get("maxVersion", 0)]
+        if not versions:
+            raise SystemExit(f"None of the requested Auth versions is supported: {auth}")
+
+        main_v = versions[0]
+        log(f"Login v{main_v}")
+        sid = login(cap, main_v, f"auth_v{main_v}_login", user, password, state)
+        if not sid:
+            raise SystemExit("No session; nothing more to capture.")
+        log("DSM and Audio Station")
+        dsm = cap.api_call("dsm_info", "SYNO.DSM.Info", 2, "getinfo", sid)
+        song = capture_audiostation(cap, sid)
+        log("Logout and dead-session behaviour")
+        logout(cap, main_v, f"auth_v{main_v}_logout", sid)
+        capture_after_logout(cap, sid, song)
+
+        for v in versions[1:]:
+            log(f"Login v{v}")
+            other = login(cap, v, f"auth_v{v}_login", user, password, state)
+            if other:
+                logout(cap, v, f"auth_v{v}_logout", other)
+        if state.get("device_token"):
+            log(f"Login v{main_v} again with the device token (OTP should not be asked)")
+            again = login(cap, main_v, f"auth_v{main_v}_login_device_token", user, password,
+                          state, interactive=False)
+            profile["device_token_skips_otp"] = bool(again)
+            if again:
+                logout(cap, main_v, f"auth_v{main_v}_logout_device_token", again)
+
+        profile["otp_enabled"] = state["otp"]
+        profile["device_token_field"] = state.get("device_token_field")
+        data = (dsm or {}).get("data", {}) if isinstance(dsm, dict) else {}
+        profile["dsm_version"] = data.get("version_string")
+        profile["model"] = data.get("model")
+        asinfo = cap.records.get("as_info", {}).get("response", {}).get("body", {})
+        profile["audiostation_info_keys"] = sorted((asinfo.get("data") or {}).keys()) \
+            if isinstance(asinfo, dict) else []
+
+    records = dict(cap.records)
+    if args.quickconnect_id:
+        log("QuickConnect")
+        secrets.append((args.quickconnect_id, "qcid"))
+        qc_records, profile["quickconnect"] = capture_quickconnect(raw_dir, args.quickconnect_id)
+        records.update(qc_records)
+    else:
+        profile["quickconnect"] = {"tried": False}
+
+    # Anonymize
+    anon = Anonymizer(redact_library=args.redact_library)
+    anon.add(host, "host")
+    if args.quickconnect_id:
+        anon.add(args.quickconnect_id, "qcid")
+    for value, kind in secrets:
+        if kind == "user":
+            anon.add(value, "user")
+    for rec in records.values():
+        anon.collect(rec)
+    fixtures = {label: anon.record(label, rec) for label, rec in records.items()}
+    profile = anon.apply(profile)
+    serialized = json.dumps([fixtures, profile], ensure_ascii=False)
+    secrets += [(v, k) for v, k in anon.kinds.items() if len(v) >= 4]
+    leaks = leak_check(serialized, secrets)
+    if leaks:
+        raise SystemExit(f"Anonymization incomplete, found: {', '.join(leaks)}. "
+                         f"No fixture written. Raw data is in {raw_dir}.")
+
+    version = re.sub(r"^DSM\s*", "", profile.get("dsm_version") or "unknown")
+    version = re.sub(r"[^A-Za-z0-9.-]+", "-", version).strip("-")
+    out_dir = REPO_ROOT / "fixtures" / f"dsm-{version}"
+    if out_dir.exists() and not args.force:
+        raise SystemExit(f"{out_dir} exists; use --force to overwrite. Raw data is in {raw_dir}.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for label, rec in fixtures.items():
+        (out_dir / f"{label}.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+    (out_dir / "profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
+
+    log(f"\nFixtures: {out_dir}\nRaw (git-ignored, delete after review): {raw_dir}")
+    log("Review every fixture before committing it (git diff, grep for anything personal).")
+    print(json.dumps(profile, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

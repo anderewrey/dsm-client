@@ -17,6 +17,9 @@ Question: **what does the author's DSM really answer?**
 - Writes raw responses to `captures/` (git-ignored) and anonymized fixtures to `fixtures/`,
   plus a NAS profile. The author reviews the fixtures before committing them.
 
+Status: script ready (`tools/capture/README.md`), smoke-tested against a mock DSM. Waiting for the
+author's run on the real NAS.
+
 Done when: anonymized fixtures and the NAS profile are committed, and the facts they settle are
 marked *verified* in `spec/sources.md`.
 
