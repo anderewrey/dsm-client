@@ -1,0 +1,61 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/cover.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Cover",
+      "version": 3,
+      "method": "getsongcover",
+      "id": "music_2560",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:53 GMT"
+      ],
+      [
+        "Content-Type",
+        "image/jpeg"
+      ],
+      [
+        "Content-Length",
+        "33375"
+      ],
+      [
+        "Last-Modified",
+        "Fri, 27 Nov 2026 00:49:02 GMT"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "Cache-control",
+        "max-age=300"
+      ],
+      [
+        "ETag",
+        "\"6b08d37e-825f\""
+      ],
+      [
+        "Accept-Ranges",
+        "bytes"
+      ]
+    ],
+    "body": {
+      "_binary_bytes_read": 33375,
+      "_truncated": false,
+      "_magic": "ffd8ffe000104a4649460001",
+      "_content_type": "image/jpeg"
+    }
+  }
+}

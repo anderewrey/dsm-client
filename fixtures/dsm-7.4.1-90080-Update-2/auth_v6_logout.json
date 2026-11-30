@@ -1,0 +1,66 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/entry.cgi",
+    "query": {
+      "api": "SYNO.API.Auth",
+      "version": 6,
+      "method": "logout",
+      "session": "AudioStation",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:54 GMT"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "Set-Cookie",
+        "id=REDACTED; path=/; expires=Thu, 01-Jan-1970 00:00:01 GMT"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "Cache-Control",
+        "max-age=0, no-cache, no-store, must-revalidate"
+      ],
+      [
+        "Pragma",
+        "no-cache"
+      ],
+      [
+        "Expires",
+        "0"
+      ]
+    ],
+    "body": {
+      "success": true
+    }
+  }
+}

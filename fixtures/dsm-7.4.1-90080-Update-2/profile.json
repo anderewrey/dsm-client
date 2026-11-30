@@ -1,0 +1,73 @@
+{
+  "captured_on": "20261130",
+  "reconstructed_from_raw": true,
+  "certificate": "publicly trusted chain, name does not match the address used (e.g. LAN IP)",
+  "auth_versions": [
+    1,
+    7
+  ],
+  "noise_ui_config_api_present": true,
+  "audiostation_apis": [
+    "SYNO.AudioStation.Album",
+    "SYNO.AudioStation.Artist",
+    "SYNO.AudioStation.Browse.Playlist",
+    "SYNO.AudioStation.Composer",
+    "SYNO.AudioStation.Cover",
+    "SYNO.AudioStation.Download",
+    "SYNO.AudioStation.Folder",
+    "SYNO.AudioStation.Genre",
+    "SYNO.AudioStation.Info",
+    "SYNO.AudioStation.Lyrics",
+    "SYNO.AudioStation.LyricsSearch",
+    "SYNO.AudioStation.MediaServer",
+    "SYNO.AudioStation.Pin",
+    "SYNO.AudioStation.Playlist",
+    "SYNO.AudioStation.Proxy",
+    "SYNO.AudioStation.Radio",
+    "SYNO.AudioStation.RemotePlayer",
+    "SYNO.AudioStation.RemotePlayerStatus",
+    "SYNO.AudioStation.Search",
+    "SYNO.AudioStation.Song",
+    "SYNO.AudioStation.Stream",
+    "SYNO.AudioStation.Tag",
+    "SYNO.AudioStation.VoiceAssistant.Browse",
+    "SYNO.AudioStation.VoiceAssistant.Challenge",
+    "SYNO.AudioStation.VoiceAssistant.Info",
+    "SYNO.AudioStation.VoiceAssistant.Stream",
+    "SYNO.AudioStation.WebPlayer"
+  ],
+  "otp_enabled": true,
+  "device_token_field_by_auth_version": {
+    "v6": "did",
+    "v7": "device_id"
+  },
+  "device_token_skips_otp": true,
+  "dsm_version": "DSM 7.4.1-90080 Update 2",
+  "model": "DS220+",
+  "audiostation_info_keys": [
+    "ame_status",
+    "browse_personal_library",
+    "dsd_decode_capability",
+    "enable_equalizer",
+    "enable_personal_library",
+    "enable_user_home",
+    "has_music_share",
+    "is_manager",
+    "playing_queue_max",
+    "privilege",
+    "remote_controller",
+    "same_subnet",
+    "serial_number",
+    "settings",
+    "sid",
+    "support_bluetooth",
+    "support_usb",
+    "support_virtual_library",
+    "transcode_capability",
+    "version",
+    "version_string"
+  ],
+  "quickconnect": {
+    "tried": true
+  }
+}

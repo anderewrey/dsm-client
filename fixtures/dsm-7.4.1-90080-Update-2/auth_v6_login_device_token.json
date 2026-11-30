@@ -1,0 +1,83 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/webapi/entry.cgi",
+    "query": null,
+    "form": {
+      "api": "SYNO.API.Auth",
+      "version": 6,
+      "method": "login",
+      "account": "user1",
+      "passwd": "<redacted>",
+      "session": "AudioStation",
+      "format": "sid",
+      "device_name": "dsm-client-dev",
+      "device_id": "REDACTED-TOKEN-2"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:57 GMT"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "P3P",
+        "CP=\"IDC DSP COR ADM DEVi TAIi PSA PSD IVAi IVDi CONi HIS OUR IND CNT\""
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "Cache-Control",
+        "max-age=0, no-cache, no-store, must-revalidate"
+      ],
+      [
+        "Pragma",
+        "no-cache"
+      ],
+      [
+        "Expires",
+        "0"
+      ]
+    ],
+    "body": {
+      "data": {
+        "did": "REDACTED-TOKEN-2",
+        "is_portal_port": false,
+        "sid": "REDACTED-SID-2"
+      },
+      "success": true
+    }
+  }
+}

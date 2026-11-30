@@ -1,0 +1,85 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/playlist.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Playlist",
+      "version": 3,
+      "method": "list",
+      "offset": 0,
+      "limit": 3,
+      "library": "all",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:51 GMT"
+      ],
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "P3P",
+        "CP=\"IDC DSP COR ADM DEVi TAIi PSA PSD IVAi IVDi CONi HIS OUR IND CNT\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "offset": 0,
+        "playlists": [
+          {
+            "id": "playlist_personal_normal/__SYNO_AUDIO_SHARED_SONGS__",
+            "library": "personal",
+            "name": "REDACTED-LIB_NAME-4",
+            "sharing_status": "none",
+            "type": "normal"
+          },
+          {
+            "id": "playlist_shared_normal/3",
+            "library": "shared",
+            "name": "REDACTED-LIB_NAME-5",
+            "path": "REDACTED-LIB_PATH-1",
+            "sharing_status": "none",
+            "type": "normal"
+          },
+          {
+            "id": "playlist_shared_normal/4",
+            "library": "shared",
+            "name": "REDACTED-LIB_NAME-6",
+            "path": "REDACTED-LIB_PATH-2",
+            "sharing_status": "none",
+            "type": "normal"
+          }
+        ],
+        "total": 15
+      },
+      "success": true
+    }
+  }
+}

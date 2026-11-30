@@ -1,0 +1,98 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/Serv.php",
+    "query": null,
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:51:02 GMT"
+      ],
+      [
+        "Content-Type",
+        "text/plain; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "1338"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Server",
+        "nginx"
+      ],
+      [
+        "X-Qc-Client-Ip",
+        "192.0.2.3"
+      ]
+    ],
+    "body": {
+      "command": "request_tunnel",
+      "env": {
+        "control_host": "usc.quickconnect.to",
+        "relay_region": "us5"
+      },
+      "errno": 0,
+      "server": {
+        "ddns": "nas1.example.com",
+        "ds_state": "CONNECTED",
+        "external": {
+          "ip": "192.0.2.1",
+          "ipv6": "::"
+        },
+        "fqdn": "NULL",
+        "gateway": "192.0.2.4",
+        "interface": [
+          {
+            "ip": "192.0.2.2",
+            "ipv6": [],
+            "mask": "255.255.255.0",
+            "name": "ovs_eth0"
+          }
+        ],
+        "ipv6_tunnel": [],
+        "is_bsm": false,
+        "pingpong_path": "/webman/pingpong.cgi?action=cors&quickconnect=true",
+        "redirect_prefix": "",
+        "serverID": "example-qc-2",
+        "tcp_punch_port": 0,
+        "udp_punch_port": 46570
+      },
+      "service": {
+        "port": 8192,
+        "ext_port": 8192,
+        "pingpong": "CONNECTED",
+        "pingpong_desc": [
+          "nas1.example.com:8192",
+          "nas1.example.com:8192",
+          "192.0.2.1:8192"
+        ],
+        "relay_ip": "192.0.2.5",
+        "relay_ipv6": "2001:db8::6",
+        "relay_dualstack": "synr-us5.nas3.example.com",
+        "relay_dn": "synr-us5.nas3.example.com",
+        "relay_port": 16448,
+        "vpn_ip": "192.0.2.7",
+        "https_ip": "192.0.2.5",
+        "https_port": 443
+      },
+      "smartdns": {
+        "host": "nas3.example.com",
+        "external": "nas4.example.com",
+        "externalv6": "nas5.example.com",
+        "lan": [
+          "nas6.example.com"
+        ],
+        "hole_punch": "nas7.example.com"
+      },
+      "version": 1
+    }
+  }
+}

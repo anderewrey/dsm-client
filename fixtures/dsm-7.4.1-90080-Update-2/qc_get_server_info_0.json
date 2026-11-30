@@ -1,0 +1,103 @@
+{
+  "request": {
+    "method": "POST",
+    "path": "/Serv.php",
+    "query": null,
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:58 GMT"
+      ],
+      [
+        "Content-Type",
+        "text/plain; charset=utf-8"
+      ],
+      [
+        "Content-Length",
+        "1260"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Server",
+        "nginx"
+      ],
+      [
+        "X-Qc-Client-Ip",
+        "192.0.2.3"
+      ]
+    ],
+    "body": [
+      {
+        "command": "get_server_info",
+        "env": {
+          "control_host": "usc.quickconnect.to",
+          "relay_region": "us"
+        },
+        "errno": 0,
+        "server": {
+          "ddns": "nas1.example.com",
+          "ds_state": "CONNECTED",
+          "external": {
+            "ip": "192.0.2.1",
+            "ipv6": "::"
+          },
+          "fqdn": "NULL",
+          "gateway": "192.0.2.4",
+          "interface": [
+            {
+              "ip": "192.0.2.2",
+              "ipv6": [],
+              "mask": "255.255.255.0",
+              "name": "ovs_eth0"
+            }
+          ],
+          "ipv6_tunnel": [],
+          "is_bsm": false,
+          "pingpong_path": "/webman/pingpong.cgi?action=cors&quickconnect=true",
+          "redirect_prefix": "",
+          "serverID": "example-qc-2",
+          "tcp_punch_port": 0,
+          "udp_punch_port": 46570
+        },
+        "service": {
+          "port": 8192,
+          "ext_port": 8192,
+          "pingpong": "CONNECTED",
+          "pingpong_desc": [
+            "nas1.example.com:8192",
+            "nas1.example.com:8192",
+            "192.0.2.1:8192"
+          ]
+        },
+        "smartdns": {
+          "host": "nas3.example.com",
+          "external": "nas4.example.com",
+          "externalv6": "nas5.example.com",
+          "lan": [
+            "nas6.example.com"
+          ],
+          "hole_punch": "nas7.example.com"
+        },
+        "version": 1
+      },
+      {
+        "command": "get_server_info",
+        "errinfo": "get_server_info.go:202[Service not found.]",
+        "errno": 4,
+        "errstrkeys": [
+          "check-item-permission",
+          "check-item-permission-v7"
+        ],
+        "suberrno": 3,
+        "version": 1
+      }
+    ]
+  }
+}

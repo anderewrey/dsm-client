@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/stream.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Stream",
+      "version": 2,
+      "id": "music_2560",
+      "_sid": "REDACTED-SID-1",
+      "method": "transcode",
+      "format": "mp3"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 206,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:53 GMT"
+      ],
+      [
+        "Content-Type",
+        "audio/mpeg"
+      ],
+      [
+        "Content-Length",
+        "65536"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "Content-Range",
+        "bytes 0-65535/5376000"
+      ]
+    ],
+    "body": {
+      "_binary_bytes_read": 65536,
+      "_truncated": false,
+      "_magic": "494433040000000000235453",
+      "_content_type": "audio/mpeg"
+    }
+  }
+}

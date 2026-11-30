@@ -1,0 +1,81 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/song.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Song",
+      "version": 3,
+      "method": "list",
+      "offset": 0,
+      "limit": 3,
+      "library": "all",
+      "sort_by": "random",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:51 GMT"
+      ],
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "P3P",
+        "CP=\"IDC DSP COR ADM DEVi TAIi PSA PSD IVAi IVDi CONi HIS OUR IND CNT\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "offset": 0,
+        "songs": [
+          {
+            "id": "music_909",
+            "path": "REDACTED-LIB_PATH-6",
+            "title": "REDACTED-LIB_TITLE-4",
+            "type": "file"
+          },
+          {
+            "id": "music_4598",
+            "path": "REDACTED-LIB_PATH-7",
+            "title": "REDACTED-LIB_TITLE-5",
+            "type": "file"
+          },
+          {
+            "id": "music_2180",
+            "path": "REDACTED-LIB_PATH-8",
+            "title": "REDACTED-LIB_TITLE-6",
+            "type": "file"
+          }
+        ],
+        "total": 3
+      },
+      "success": true
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/entry.cgi",
+    "query": {
+      "api": "SYNO.DSM.Info",
+      "version": 2,
+      "method": "getinfo",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:49 GMT"
+      ],
+      [
+        "Content-Type",
+        "application/json; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "Cache-Control",
+        "max-age=0, no-cache, no-store, must-revalidate"
+      ],
+      [
+        "Pragma",
+        "no-cache"
+      ],
+      [
+        "Expires",
+        "0"
+      ]
+    ],
+    "body": {
+      "data": {
+        "codepage": "fre",
+        "model": "DS220+",
+        "ram": 2048,
+        "serial": "REDACTED-SERIAL-1",
+        "temperature": 38,
+        "temperature_warn": false,
+        "time": "Mon Nov 30 11:50:49 2026",
+        "uptime": 789853,
+        "version": "90080",
+        "version_string": "DSM 7.4.1-90080 Update 2"
+      },
+      "success": true
+    }
+  }
+}

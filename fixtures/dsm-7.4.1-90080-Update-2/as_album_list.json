@@ -1,0 +1,101 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/album.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Album",
+      "version": 3,
+      "method": "list",
+      "offset": 0,
+      "limit": 3,
+      "library": "all",
+      "additional": "avg_rating",
+      "sort_by": "name",
+      "sort_direction": "ASC",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:50 GMT"
+      ],
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "P3P",
+        "CP=\"IDC DSP COR ADM DEVi TAIi PSA PSD IVAi IVDi CONi HIS OUR IND CNT\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "albums": [
+          {
+            "additional": {
+              "avg_rating": {
+                "rating": 0
+              }
+            },
+            "album_artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+            "artist": "",
+            "display_artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+            "name": "REDACTED-LIB_NAME-1",
+            "year": 2001
+          },
+          {
+            "additional": {
+              "avg_rating": {
+                "rating": 0
+              }
+            },
+            "album_artist": "REDACTED-LIB_ALBUM_ARTIST-2",
+            "artist": "",
+            "display_artist": "REDACTED-LIB_ALBUM_ARTIST-2",
+            "name": "REDACTED-LIB_NAME-2",
+            "year": 0
+          },
+          {
+            "additional": {
+              "avg_rating": {
+                "rating": 0
+              }
+            },
+            "album_artist": "REDACTED-LIB_ALBUM_ARTIST-3",
+            "artist": "",
+            "display_artist": "REDACTED-LIB_ALBUM_ARTIST-3",
+            "name": "REDACTED-LIB_NAME-3",
+            "year": 2011
+          }
+        ],
+        "offset": 0,
+        "total": 720
+      },
+      "success": true
+    }
+  }
+}

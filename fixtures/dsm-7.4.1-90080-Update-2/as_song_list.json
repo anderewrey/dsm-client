@@ -1,0 +1,156 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/song.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Song",
+      "version": 3,
+      "method": "list",
+      "offset": 0,
+      "limit": 3,
+      "library": "all",
+      "additional": "song_tag,song_audio,song_rating",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Date",
+        "Mon, 30 Nov 2026 15:50:51 GMT"
+      ],
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ],
+      [
+        "Transfer-Encoding",
+        "chunked"
+      ],
+      [
+        "Connection",
+        "keep-alive"
+      ],
+      [
+        "Keep-Alive",
+        "timeout=20"
+      ],
+      [
+        "X-Content-Type-Options",
+        "nosniff"
+      ],
+      [
+        "X-XSS-Protection",
+        "1; mode=block"
+      ],
+      [
+        "P3P",
+        "CP=\"IDC DSP COR ADM DEVi TAIi PSA PSD IVAi IVDi CONi HIS OUR IND CNT\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "offset": 0,
+        "songs": [
+          {
+            "additional": {
+              "song_audio": {
+                "bitrate": 192000,
+                "channel": 2,
+                "codec": "mp3",
+                "container": "mp3",
+                "duration": 336,
+                "filesize": 8137409,
+                "frequency": 44100
+              },
+              "song_rating": {
+                "rating": 0
+              },
+              "song_tag": {
+                "album": "REDACTED-LIB_NAME-1",
+                "album_artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "comment": "REDACTED-LIB_COMMENT-1",
+                "composer": "REDACTED-LIB_COMPOSER-1",
+                "disc": 1,
+                "genre": "REDACTED-LIB_GENRE-1",
+                "track": 1,
+                "year": 2001
+              }
+            },
+            "id": "music_2560",
+            "path": "REDACTED-LIB_PATH-3",
+            "title": "REDACTED-LIB_TITLE-1",
+            "type": "file"
+          },
+          {
+            "additional": {
+              "song_audio": {
+                "bitrate": 192000,
+                "channel": 2,
+                "codec": "mp3",
+                "container": "mp3",
+                "duration": 277,
+                "filesize": 6724297,
+                "frequency": 44100
+              },
+              "song_rating": {
+                "rating": 0
+              },
+              "song_tag": {
+                "album": "REDACTED-LIB_NAME-1",
+                "album_artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "comment": "REDACTED-LIB_COMMENT-1",
+                "composer": "REDACTED-LIB_COMPOSER-1",
+                "disc": 1,
+                "genre": "REDACTED-LIB_GENRE-1",
+                "track": 2,
+                "year": 2001
+              }
+            },
+            "id": "music_2561",
+            "path": "REDACTED-LIB_PATH-4",
+            "title": "REDACTED-LIB_TITLE-2",
+            "type": "file"
+          },
+          {
+            "additional": {
+              "song_audio": {
+                "bitrate": 192000,
+                "channel": 2,
+                "codec": "mp3",
+                "container": "mp3",
+                "duration": 262,
+                "filesize": 6363146,
+                "frequency": 44100
+              },
+              "song_rating": {
+                "rating": 0
+              },
+              "song_tag": {
+                "album": "REDACTED-LIB_NAME-1",
+                "album_artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "comment": "REDACTED-LIB_COMMENT-1",
+                "composer": "REDACTED-LIB_COMPOSER-1",
+                "disc": 1,
+                "genre": "REDACTED-LIB_GENRE-1",
+                "track": 3,
+                "year": 2001
+              }
+            },
+            "id": "music_2562",
+            "path": "REDACTED-LIB_PATH-5",
+            "title": "REDACTED-LIB_TITLE-3",
+            "type": "file"
+          }
+        ],
+        "total": 7642
+      },
+      "success": true
+    }
+  }
+}
