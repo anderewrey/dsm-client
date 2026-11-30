@@ -77,6 +77,8 @@ targets and cargo-ndk); CI builds first.
 
 ## Horizon (one line each, will change)
 
+- Slice 2: `dsm-core` auth and session (login, OTP, device token, renewal, 105 policy) on the
+  fixtures, and `examples/dsm-cli` as the live-test loop on the author's machine.
 - QuickConnect resolution (`dsm-quickconnect`), on captured fixtures.
 - Vertical slice: albums, songs, stream and cover URLs, music playing in the fork.
 - Parity with what the fork uses (playlists, ratings, search, random, transcode); `SynoClient.kt` removed.
