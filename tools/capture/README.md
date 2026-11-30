@@ -54,7 +54,12 @@ Each fixture holds the request (path, parameters) and the response (status, head
 - `fixtures/dsm-<version>/`: anonymized fixtures. `sid`, device tokens, SynoToken, serial numbers,
   cookies, the account name, the NAS hostname, IP and MAC addresses, DDNS names and the QuickConnect ID
   are replaced by placeholders (`REDACTED-SID-1`, `192.0.2.1`, `nas1.example.com`, `user1`…).
-  The account name is replaced everywhere it appears as a word, including in song metadata.
+  The account name is replaced everywhere it appears as a word, including in song metadata,
+  unless it is a common DSM word (`music`, `admin`, `video`…): it would then corrupt protocol tokens
+  (`music_123` ids, `has_music_share`), so it is only replaced as a whole value and in
+  `/homes/<name>` paths. JWTs and QuickConnect `smartdns` names are replaced as a whole.
+- Library content (titles, artists, paths, playlist names) is kept unless `--redact-library` is
+  given. Use it if the fixtures will be public and you do not want to publish your collection.
 - Before writing, the script checks that no known secret remains. If one does, it writes nothing
   and lists where each one is (kind, fixture, JSON path; never the value).
 - `--from-raw captures/<timestamp>`: re-runs the anonymization on an earlier raw capture without

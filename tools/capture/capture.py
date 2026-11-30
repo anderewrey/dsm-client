@@ -266,7 +266,7 @@ def login(cap, version, label, user, password, state, interactive=True):
     for field in ("did", "device_id"):
         if data.get(field):
             state["device_token"] = data[field]
-            state["device_token_field"] = field
+            state.setdefault("device_token_fields", {})[f"v{version}"] = field
     return data.get("sid")
 
 
@@ -360,7 +360,9 @@ def capture_quickconnect(raw_dir, qc_id):
 # --------------------------------------------------------------------------- Anonymization
 
 IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
-IPV4_DASH_RE = re.compile(r"(?<![\d-])\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}(?![\d-])")
+# Dashed IPv4, also at the end of a label (syn4-<id>-a-b-c-d.example): not inside a longer run.
+IPV4_DASH_RE = re.compile(r"(?<!\d)(?<!\d-)\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}(?!\d)(?!-\d)")
+JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*")
 IPV6_RE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![0-9A-Fa-f:])")
 MAC_RE = re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}(?![0-9A-Fa-f:-])")
 DDNS_RE = re.compile(r"\b[A-Za-z0-9.-]+\.(?:synology\.me|myds\.me|diskstation\.me|i234\.me|"
@@ -368,6 +370,12 @@ DDNS_RE = re.compile(r"\b[A-Za-z0-9.-]+\.(?:synology\.me|myds\.me|diskstation\.m
                      r"dsmynas\.(?:com|net|org)|familyds\.(?:com|net|org)|"
                      r"direct\.quickconnect\.(?:to|cn))\b", re.IGNORECASE)
 # Placeholder values DSM uses for empty fields: never secrets, must not be learned as such.
+# Account names that are also common DSM words (shares, id prefixes, key names): replacing them
+# on every word boundary corrupts protocol tokens (music_123, has_music_share). They are replaced
+# only as whole values and in /homes/<name> paths.
+COMMON_WORDS = {"music", "video", "photo", "photos", "admin", "guest", "media", "audio", "web",
+                "home", "homes", "public", "user", "users", "root", "test", "share", "data",
+                "nas", "library", "download", "docker", "backup", "surveillance"}
 NOT_SECRETS = {"null", "none", "n/a", "na", "unknown", "true", "false", "-", "0"}
 KEEP_IPS = {"0.0.0.0", "127.0.0.1", "255.255.255.0", "255.255.255.255", "::", "::1"}
 
@@ -377,8 +385,10 @@ SECRET_KEYS = {
     "SynoToken": "token", "serial": "serial", "serial_number": "serial", "sn": "serial",
     "serverID": "qcid", "server_id": "qcid", "ddns": "host", "fqdn": "host", "hostname": "host",
     "host": "host", "server_name": "host", "external_ip": "ip", "ip": "ip", "mac": "mac",
-    "account": "user", "username": "user", "user": "user", "owner": "user",
+    "account": "user", "username": "user", "user": "user", "owner": "user", "token": "token",
 }
+# Keys whose whole subtree is identifying (QuickConnect smartdns names encode IPs and IDs).
+SECRET_SUBTREES = {"smartdns": "host"}
 LIBRARY_KEYS = {"title", "album", "artist", "album_artist", "composer", "genre", "name", "path",
                 "comment", "display_artist", "lyrics", "filename"}
 
@@ -389,6 +399,7 @@ class Anonymizer:
         self.counts = {}
         self.redact_library = redact_library
         self.words = {}  # secrets replaced on word boundaries (usernames)
+        self.exact_users = {}  # lowercased common-word account names -> placeholder
         self.kinds = {}  # secret -> kind, for the leak check
         self.library = {}  # exact library value -> placeholder
         self.placeholders = set()
@@ -425,7 +436,10 @@ class Anonymizer:
             except ValueError:
                 pass
         if kind == "user":
-            if len(value) >= 2 and value not in self.words:
+            if value.lower() in COMMON_WORDS:
+                if value.lower() not in self.exact_users:
+                    self.exact_users[value.lower()] = self._placeholder("user", value)
+            elif len(value) >= 2 and value not in self.words:
                 self.words[value] = self._placeholder("user", value)
             return
         if value not in self.map:
@@ -440,6 +454,9 @@ class Anonymizer:
                 if kind:
                     for item in (v if isinstance(v, list) else [v]):
                         self.add(item, kind)
+                if k in SECRET_SUBTREES:
+                    for item in _strings(v):
+                        self.add(item, SECRET_SUBTREES[k])
                 self.collect(v)
         elif isinstance(obj, list):
             for v in obj:
@@ -456,6 +473,12 @@ class Anonymizer:
         return regex.sub(repl, text)
 
     def text(self, s):
+        s = self._sub_regex(JWT_RE, s, "jwt")  # first: may embed the account name in base64
+        if s.lower() in self.exact_users:
+            return self.exact_users[s.lower()]
+        for name, placeholder in self.exact_users.items():
+            s = re.sub(r"(/homes/)" + re.escape(name) + r"(?=/|$)",
+                       lambda m, p=placeholder: m.group(1) + p, s, flags=re.IGNORECASE)
         for secret in sorted(self.map, key=len, reverse=True):
             if secret.lower() in s.lower():
                 s = re.sub(re.escape(secret), lambda _m, p=self.map[secret]: p, s,
@@ -519,7 +542,23 @@ def _is_ipv6(v):
         return False
 
 
+def _strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from _strings(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _strings(v)
+
+
 def _matches(value, kind, text):
+    if kind == "jwt":
+        return JWT_RE.search(text) is not None
+    if kind == "user_common":
+        return text.lower() == value.lower() or re.search(
+            r"/homes/" + re.escape(value) + r"(/|$)", text, re.IGNORECASE) is not None
     if kind == "user":
         return re.search(r"(?<![A-Za-z0-9])" + re.escape(value) + r"(?![A-Za-z0-9])",
                          text, re.IGNORECASE) is not None
@@ -535,7 +574,7 @@ def _looks_identifying(text):
 
 def find_leaks(documents, secrets):
     """Locate surviving secrets: [(kind, document, json path)]. Never returns the values."""
-    secrets = [(v, k) for v, k in secrets if v and len(v) >= 2]
+    secrets = [(v, k) for v, k in secrets if k == "jwt" or (v and len(v) >= 2)]
     found = []
 
     def walk(obj, doc, path):
@@ -571,10 +610,6 @@ def profile_from_raw(raw_dir, records):
     apis = body("info_query_all").get("data") or {}
     auth = apis.get("SYNO.API.Auth", {})
     dsm = body("dsm_info").get("data") or {}
-    login_data = {}
-    for label in sorted(records):
-        if label.startswith("auth_v") and "_login" in label:
-            login_data.update(body(label).get("data") or {})
     asinfo = body("as_info").get("data") or {}
     main_v = next((label.split("_")[1] for label in sorted(records)
                    if label.endswith("_login_device_token")), None)
@@ -586,7 +621,10 @@ def profile_from_raw(raw_dir, records):
         "noise_ui_config_api_present": "SYNO.API.Auth.UIConfig" in apis,
         "audiostation_apis": sorted(a for a in apis if a.startswith("SYNO.AudioStation")),
         "otp_enabled": any(label.endswith("_login_otp") for label in records),
-        "device_token_field": next((f for f in ("did", "device_id") if login_data.get(f)), None),
+        "device_token_field_by_auth_version": {
+            label.split("_")[1]: f for label in sorted(records)
+            if label.startswith("auth_v") and "_login" in label
+            for f in ("did", "device_id") if (body(label).get("data") or {}).get(f)},
         "device_token_skips_otp": bool(body(f"auth_{main_v}_login_device_token").get("success"))
         if main_v else None,
         "dsm_version": dsm.get("version_string"),
@@ -605,6 +643,11 @@ def write_fixtures(records, profile, secrets, args, raw_dir, host):
     for value, kind in secrets:
         if kind == "user":
             anon.add(value, "user")
+            if value.lower() in COMMON_WORDS:
+                log(f"Note: the account name is a common DSM word. It is replaced only as a whole "
+                    f"value and in /homes/ paths; check free text (playlist names…) yourself.")
+    secrets = [(v, "user_common" if k == "user" and v.lower() in COMMON_WORDS else k)
+               for v, k in secrets] + [("", "jwt")]
     for rec in records.values():
         anon.collect(rec)
     fixtures = {label: anon.record(label, rec) for label, rec in records.items()}
@@ -786,7 +829,7 @@ def main():
             profile["login_stopped"] = str(exc)
 
         profile["otp_enabled"] = state["otp"]
-        profile["device_token_field"] = state.get("device_token_field")
+        profile["device_token_field_by_auth_version"] = state.get("device_token_fields", {})
         data = (dsm or {}).get("data", {}) if isinstance(dsm, dict) else {}
         profile["dsm_version"] = data.get("version_string") or args.dsm_version
         profile["model"] = data.get("model")
