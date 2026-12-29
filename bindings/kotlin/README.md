@@ -11,7 +11,7 @@ Until packaging exists (an AAR), an app includes, at build time:
    Generate from the library as built, then strip it (`llvm-strip --strip-unneeded`): the metadata
    UniFFI needs is in the symbol table.
 3. `src/main/kotlin/io/github/anderewrey/dsmclient/DsmAndroid.kt` from this directory.
-4. Runtime dependencies: `net.java.dev.jna:jna` (aar) and `rustls:rustls-platform-verifier`
+4. Runtime dependencies: `net.java.dev.jna:jna` (aar) and `org.rustls:rustls-platform-verifier`
    (the Android part of the certificate verifier, at the version locked in `Cargo.lock`, from
    `https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/`).
 5. Proguard/R8 keep rules: `-keep class com.sun.jna.** { *; }`,
