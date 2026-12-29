@@ -22,7 +22,8 @@ Progress:
   `DsmClient.discover`, `Logger`, `DsmError`, cancellation proof, Android init for the platform
   verifier. Done.
 - 1a in the fork: `scripts/build-dsm-client.sh`, Gradle wiring, "DSM spike" debug screen, CI build
-  and measurements. Waiting for the deploy key (dsm-client is private) and the first CI run.
+  and measurements. dsm-client is public since 2026-12-29, no deploy key needed. The library builds
+  for arm64-v8a and x86_64; getting the app itself to build is in progress.
 - 1a on the phone: not run yet.
 
 Notes from 1a:
@@ -32,6 +33,18 @@ Notes from 1a:
 - Generated Kotlin: `suspend fun discover()`, `DsmException` sealed class, JNA direct mapping.
 - The Android verifier needs `jni` 0.22 (Android-only dependency of `dsm-ffi`) for
   `DsmAndroid.init(context)`.
+
+- Checked from a real Kotlin program on Linux (JVM, 2026-12-29, not Android): `discover` on the
+  captured fixture, cancellation from a coroutine drops the Rust future (3 ms), logger callback,
+  typed exceptions, 50 concurrent clients.
+- UniFFI limits met: an error field cannot be called `message` (clashes with `Throwable`), and
+  bindings must be generated before the library is stripped.
+- **Rust futures are polled on the caller's thread**, not on a tokio worker: called from the Android
+  main dispatcher, JSON decoding and logger callbacks run on the UI thread. To settle before 1b:
+  spawn on the tokio runtime inside `dsm-ffi` (keeping cancellation), or require apps to call from a
+  background dispatcher. The first is safer for every consumer.
+- The fork compiling Rust is slow (about 4 min cold, 45 s with a warm cache). A prebuilt AAR published
+  by dsm-client's CI would remove Rust and the NDK from the app build.
 
 Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
 UniFFI, with workable async, cancellation, callbacks, size and performance?**
