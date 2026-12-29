@@ -24,5 +24,6 @@ wiremock = "0.6"
 opt-level = "z"
 lto = true
 codegen-units = 1
-strip = true
+# UniFFI reads its metadata from the symbol table: strip the .so only after generating the bindings.
+strip = "debuginfo"
 panic = "unwind"

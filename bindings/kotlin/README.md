@@ -8,6 +8,8 @@ Until packaging exists (an AAR), an app includes, at build time:
 1. `libdsm_ffi.so` per ABI, built with `cargo ndk` from `crates/dsm-ffi` (release profile).
 2. The generated Kotlin file:
    `cargo run -p uniffi-bindgen -- generate --library <path to libdsm_ffi.so> --language kotlin --out-dir <dir>`
+   Generate from the library as built, then strip it (`llvm-strip --strip-unneeded`): the metadata
+   UniFFI needs is in the symbol table.
 3. `src/main/kotlin/io/github/anderewrey/dsmclient/DsmAndroid.kt` from this directory.
 4. Runtime dependencies: `net.java.dev.jna:jna` (aar) and `rustls:rustls-platform-verifier`
    (the Android part of the certificate verifier, at the version locked in `Cargo.lock`, from
