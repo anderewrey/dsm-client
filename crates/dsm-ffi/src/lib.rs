@@ -48,12 +48,13 @@ impl dsm_core::Logger for LoggerAdapter {
 
 // --------------------------------------------------------------------------------------- Errors
 
+// Fields must not be called `message`: it clashes with Throwable.message in Kotlin.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum DsmError {
-    #[error("invalid URL: {message}")]
-    InvalidUrl { message: String },
-    #[error("network error: {message}")]
-    Network { message: String },
+    #[error("invalid URL: {detail}")]
+    InvalidUrl { detail: String },
+    #[error("network error: {detail}")]
+    Network { detail: String },
     #[error("HTTP status {status}")]
     HttpStatus { status: u16 },
     #[error("{api} returned error {code}")]
@@ -67,16 +68,16 @@ pub enum DsmError {
         max: u32,
         wanted: u32,
     },
-    #[error("unexpected response: {message}")]
-    Decode { message: String },
+    #[error("unexpected response: {detail}")]
+    Decode { detail: String },
 }
 
 impl From<dsm_core::DsmError> for DsmError {
     fn from(e: dsm_core::DsmError) -> Self {
         use dsm_core::DsmError as E;
         match e {
-            E::InvalidUrl(message) => DsmError::InvalidUrl { message },
-            E::Network(message) => DsmError::Network { message },
+            E::InvalidUrl(detail) => DsmError::InvalidUrl { detail },
+            E::Network(detail) => DsmError::Network { detail },
             E::HttpStatus(status) => DsmError::HttpStatus { status },
             E::Api { api, code } => DsmError::Api { api, code },
             E::ApiNotFound { api } => DsmError::ApiNotFound { api },
@@ -91,7 +92,7 @@ impl From<dsm_core::DsmError> for DsmError {
                 max,
                 wanted,
             },
-            E::Decode(message) => DsmError::Decode { message },
+            E::Decode(detail) => DsmError::Decode { detail },
         }
     }
 }
