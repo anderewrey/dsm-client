@@ -115,7 +115,8 @@ pub async fn list_albums(
     })
 }
 
-/// Songs of one album, in track order.
+/// Songs of one album. Each page is in disc and track order; ask for the whole album at once to have
+/// all of it in order.
 pub async fn list_songs(
     client: &Client,
     album: &str,
@@ -124,7 +125,7 @@ pub async fn list_songs(
     limit: u32,
 ) -> Result<Page<Song>, DsmError> {
     let (offset, limit) = (offset.to_string(), limit.to_string());
-    let list: SongList = client
+    let mut list: SongList = client
         .call(
             SONG,
             3,
@@ -136,11 +137,10 @@ pub async fn list_songs(
                 ("limit", &limit),
                 ("library", "all"),
                 ("additional", "song_tag,song_audio"),
-                ("sort_by", "track"),
-                ("sort_direction", "ASC"),
             ],
         )
         .await?;
+    list.songs.sort_by_key(|s| (s.tag().disc, s.tag().track));
     Ok(Page {
         total: list.total,
         offset: list.offset,

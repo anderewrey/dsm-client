@@ -67,8 +67,13 @@ impl Request {
     }
 }
 
+/// Decodes parameters without treating `+` as a space, as DSM seems to (see `spec/sources.md`):
+/// a client must send spaces as `%20`.
 fn params(encoded: &[u8]) -> HashMap<String, String> {
-    url::form_urlencoded::parse(encoded).into_owned().collect()
+    let strict = String::from_utf8_lossy(encoded).replace('+', "%2B");
+    url::form_urlencoded::parse(strict.as_bytes())
+        .into_owned()
+        .collect()
 }
 
 /// One HTTP answer.

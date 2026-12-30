@@ -12,7 +12,7 @@ publish = false
 dsm-audiostation = { path = "crates/dsm-audiostation" }
 dsm-core = { path = "crates/dsm-core" }
 mock-nas = { path = "crates/mock-nas" }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form", "query"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "query"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

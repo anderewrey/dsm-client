@@ -90,7 +90,11 @@ impl Client {
         let version = registry.version_for(auth::API, auth::VERSION)?.to_string();
         let url = self.endpoint(&registry.require(auth::API)?.path)?;
         self.log(LogLevel::Debug, || format!("login: POST {url}"));
-        let request = self.http.post(url).form(&credentials.form(&version));
+        let request = self
+            .http
+            .post(url)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(encode(credentials.form(&version)));
         let data: LoginData = self
             .send(auth::API, request)
             .await
@@ -141,12 +145,15 @@ impl Client {
         };
         let version = registry.version_for(api, supported)?;
         let mut url = self.endpoint(&registry.require(api)?.path)?;
-        url.query_pairs_mut()
-            .append_pair("api", api)
-            .append_pair("version", &version.to_string())
-            .append_pair("method", method)
-            .extend_pairs(params)
-            .append_pair("_sid", sid.expose());
+        let version = version.to_string();
+        let common = [("api", api), ("version", &version), ("method", method)];
+        let session = [("_sid", sid.expose())];
+        url.set_query(Some(&encode(
+            common
+                .into_iter()
+                .chain(params.iter().copied())
+                .chain(session),
+        )));
         Ok(url)
     }
 
@@ -182,4 +189,14 @@ impl Client {
         }
         envelope::decode(api, &response.bytes().await?)
     }
+}
+
+/// Encodes parameters for a query or a form, with spaces as `%20`: DSM does not read the usual `+`
+/// as a space.
+fn encode<'a>(params: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(params)
+        .finish()
+        // A literal `+` is already `%2B` here.
+        .replace('+', "%20")
 }

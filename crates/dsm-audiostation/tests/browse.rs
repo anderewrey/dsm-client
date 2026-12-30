@@ -34,7 +34,7 @@ async fn albums_then_songs() {
     assert_eq!(albums.items[0].year, 2001);
     assert!(!albums.items[0].album_artist.is_empty());
 
-    let songs = list_songs(&client, "A & B", "Émile/Zoé", 0, 50)
+    let songs = list_songs(&client, "A & B + C", "Émile/Zoé", 0, 50)
         .await
         .unwrap();
     let song = &songs.items[0];
@@ -45,7 +45,12 @@ async fn albums_then_songs() {
 
     let requests = requests.lock().unwrap();
     let sent = requests.last().unwrap();
-    assert_eq!(sent.param("album"), "A & B");
+    assert_eq!(sent.param("album"), "A & B + C");
+    assert!(
+        sent.raw_query.contains("album=A%20%26%20B%20%2B%20C&"),
+        "{}",
+        sent.raw_query
+    );
     assert_eq!(sent.param("album_artist"), "Émile/Zoé");
 }
 

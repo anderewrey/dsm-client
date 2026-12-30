@@ -239,7 +239,8 @@ impl DsmClient {
         .await
     }
 
-    /// Songs of one album, in track order. An album is identified by its name and album artist.
+    /// Songs of one album, identified by its name and album artist. Each page is in disc and track
+    /// order; ask for the whole album at once to have all of it in order.
     pub async fn list_songs(
         &self,
         album: String,

@@ -318,6 +318,9 @@ Parameters seen in community clients (*reported*: geloczi, jimrobs, Sillon's beh
 - Sort: `sort_by` (`title`, `album`, `album_artist`, `year`, `track`, `song_rating`, **`random`**;
   albums: `name`, `album_artist`, `year`, `time`), `sort_direction`.
   A server-side `random` sort would make random sampling a cheap primitive.
+- Spaces in parameters: send `%20`, not `+` (*reported*: py-synologydsm-api had to switch; Sillon sends
+  `%20`). Consistent with a live test on 2026-12-30 where `Song.list` filtered with `+` found no song
+  for existing albums; the cause is not isolated yet.
 - Filters: `album`, `album_artist`, `artist`, `genre`, `composer`, `filter`/`keyword`, `title`.
 - Covers: `getcover` with `album_name` + `album_artist_name`, `getsongcover` with `id`.
 - Stream: `method=stream` (original) or `transcode` with `format=mp3|wav`, `bitrate` (bit/s),
