@@ -144,11 +144,15 @@ Musicolet scan):
 - Musicolet (free, closed source, local files) accepts our folder and finds the songs, but opens each one. 1316 songs took
   22 min, two at a time, 2 s and 0.4 MB asked for each, so about 2 h 10 for the whole collection; the author stopped it.
   With less read ahead (v16), 0.5 s each: about 1 h. It shows the id of the chosen folder as a path. A stopped scan starts
-  over. Not known yet: playback, titles, and whether a scan after a finished one opens the songs again.
+  over. Not known yet: whether each song shows its own title.
   From the trace of its calls (v19, 2026-12-30, 85 songs in 47 s):
   - It lists a folder with the id, name, type and modified date, not the size, and looks for a `.nomedia` file. So the date
     is the only sign of a changed file it has, and ours is empty. DSM gives none in the Audio Station answers captured;
-    File Station would. Worth it only if a second scan opens unchanged songs again: not seen yet.
+    File Station would. Not needed for speed: a second scan, when it started again, listed the 85 songs and read none of
+    them again. The other side, not tried: it may not notice a song whose tags were changed.
+  - It plays: three songs in turn were read from their start, each held open until the next one (8 to 10 s).
+  - It opens songs again to show them, for their cover it seems, and the song being played 7 or 8 times within 2 s. Each
+    opening downloads the same blocks again. Sharing them between openings would save that, for Fermata too.
   - It opens every song to read its start (the tags), its end, then about 32 KB at four places further on.
   - It asks `findDocumentPath` for the chosen folder within itself, is refused, and goes on: the answer would only repeat
     the id it has. Not worth adding.
