@@ -16,7 +16,8 @@ Audio Station Web API is not officially documented.
   Synology's relay, and finds it again when the phone changes network.
 - Logs in, asks for an OTP once per device, and keeps the device known afterwards.
 - Renews the session by itself when DSM ends it, and takes it up again after a restart of the app.
-- Lists albums and the songs of an album, and gives the URL of a song to the app's own player.
+- Browses the library by folder or by album, with the path and tags of each song, and gives the URL of a song to the
+  app's own player.
 
 It does not play audio, store secrets on disk by itself, or sync a catalog: those belong to the app
 (see [`docs/adr/`](docs/adr)).
@@ -53,6 +54,7 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 
 ## Known limits
 
+- **No covers, search or playlists yet**, and no list of every song at once: go through the folders or the albums.
 - **HTTPS with a certificate the system trusts, only.** Plain HTTP and self-signed certificates are refused.
   So is a valid certificate reached by the LAN IP: use the name it was issued for, or QuickConnect, which gives the
   LAN address a name of its own.

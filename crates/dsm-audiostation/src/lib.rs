@@ -10,11 +10,12 @@ use dsm_core::{Client, DsmError};
 use serde::Deserialize;
 
 const ALBUM: &str = "SYNO.AudioStation.Album";
+const FOLDER: &str = "SYNO.AudioStation.Folder";
 const SONG: &str = "SYNO.AudioStation.Song";
 const STREAM: &str = "SYNO.AudioStation.Stream";
 
 /// The APIs used here, to be given to [`Client::new`].
-pub const APIS: &[&str] = &[ALBUM, SONG, STREAM];
+pub const APIS: &[&str] = &[ALBUM, FOLDER, SONG, STREAM];
 
 /// Part of a list, with the size of the whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +40,11 @@ pub struct Album {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Song {
     pub id: String,
+    /// The file's name without its extension when the file has no title.
     pub title: String,
+    /// On the NAS, from the shared folder: `/music/…/name.mp3`.
+    #[serde(default)]
+    pub path: String,
     #[serde(default)]
     additional: Additional,
 }
@@ -67,6 +72,8 @@ pub struct SongAudio {
     /// Seconds.
     pub duration: u32,
     pub codec: String,
+    /// Bytes.
+    pub filesize: u64,
 }
 
 impl Song {
@@ -77,6 +84,33 @@ impl Song {
     pub fn audio(&self) -> &SongAudio {
         &self.additional.song_audio
     }
+}
+
+/// A folder of the library.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Folder {
+    pub id: String,
+    #[serde(rename = "title")]
+    pub name: String,
+    #[serde(default)]
+    pub path: String,
+}
+
+/// What a folder holds: other folders first, then songs.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "type")]
+pub enum FolderItem {
+    #[serde(rename = "folder")]
+    Folder(Folder),
+    #[serde(rename = "file")]
+    Song(Song),
+}
+
+#[derive(Deserialize)]
+struct FolderList {
+    total: u32,
+    offset: u32,
+    items: Vec<FolderItem>,
 }
 
 #[derive(Deserialize)]
@@ -151,6 +185,32 @@ pub async fn list_songs(
         total: list.total,
         offset: list.offset,
         items: list.songs,
+    })
+}
+
+/// Folders and songs directly in a folder, by title. Without `folder_id`, those at the top of the library.
+/// `total` counts both.
+pub async fn list_folder(
+    client: &Client,
+    folder_id: Option<&str>,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<FolderItem>, DsmError> {
+    let (offset, limit) = (offset.to_string(), limit.to_string());
+    let mut params = vec![
+        ("offset", offset.as_str()),
+        ("limit", &limit),
+        ("library", "all"),
+        ("additional", "song_tag,song_audio"),
+        ("sort_by", "title"),
+        ("sort_direction", "ASC"),
+    ];
+    params.extend(folder_id.map(|id| ("id", id)));
+    let list: FolderList = client.call(FOLDER, 3, "list", &params).await?;
+    Ok(Page {
+        total: list.total,
+        offset: list.offset,
+        items: list.items,
     })
 }
 

@@ -3,7 +3,7 @@
 
 //! Browsing and streaming against a fake DSM replaying the captured fixtures.
 
-use dsm_audiostation::{list_albums, list_songs, stream_url};
+use dsm_audiostation::{FolderItem, list_albums, list_folder, list_songs, stream_url};
 use dsm_core::{Client, Credentials, DsmError, SecondFactor, Secret};
 use mock_nas::{Cert, FakeDsm, MockNas, Request};
 use std::sync::{Arc, Mutex};
@@ -55,6 +55,70 @@ async fn albums_then_songs() {
         sent.raw_query
     );
     assert_eq!(sent.param("album_artist"), "Émile/Zoé");
+}
+
+#[tokio::test]
+async fn folders_then_songs() {
+    let (_nas, client, requests) = logged_in().await;
+
+    let root = list_folder(&client, None, 0, 3).await.unwrap();
+    assert_eq!((root.total, root.offset, root.items.len()), (93, 0, 3));
+    let FolderItem::Folder(folder) = &root.items[1] else {
+        panic!("not a folder: {:?}", root.items[1]);
+    };
+    assert_eq!(folder.id, "dir_485");
+    assert!(folder.path.ends_with(&folder.name));
+    let sent = requests.lock().unwrap().last().unwrap().clone();
+    assert!(!sent.query.contains_key("id"));
+
+    let inside = list_folder(&client, Some(&folder.id), 0, 3).await.unwrap();
+    let songs: Vec<_> = inside
+        .items
+        .iter()
+        .map(|item| match item {
+            FolderItem::Song(song) => song,
+            other => panic!("not a song: {other:?}"),
+        })
+        .collect();
+    assert_eq!(songs[0].id, "music_2520");
+    assert_eq!(songs[0].audio().filesize, 5469330);
+    assert!(songs[0].path.starts_with(&format!("{}/", folder.path)));
+    // Each song of a mixed folder keeps its own tags.
+    assert_ne!(songs[0].tag().album, songs[2].tag().album);
+}
+
+#[tokio::test]
+async fn a_folder_page_by_page() {
+    let (_nas, client, _) = logged_in().await;
+    let page = async |id, offset| list_folder(&client, Some(id), offset, 3).await.unwrap();
+
+    // The folders come first.
+    let items = page("dir_514", 11).await.items;
+    assert!(matches!(
+        items[..],
+        [FolderItem::Folder(_), FolderItem::Song(_)]
+    ));
+
+    let (first, second, past) = (
+        page("dir_393", 0).await,
+        page("dir_393", 3).await,
+        page("dir_393", 4).await,
+    );
+    assert_eq!((first.items.len(), second.items.len()), (3, 1));
+    assert_eq!((past.total, past.items.len()), (4, 0));
+}
+
+#[tokio::test]
+async fn an_unknown_folder_is_not_an_ended_session() {
+    let (nas, client, requests) = logged_in().await;
+    let _nas = nas;
+    let before = requests.lock().unwrap().len();
+    let error = list_folder(&client, Some("dir_1"), 0, 3).await.unwrap_err();
+    assert!(
+        matches!(error, DsmError::Api { code: 401, .. }),
+        "{error:?}"
+    );
+    assert_eq!(requests.lock().unwrap().len(), before + 1);
 }
 
 #[tokio::test]

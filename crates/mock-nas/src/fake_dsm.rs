@@ -142,6 +142,18 @@ impl FakeDsm {
             }
             ("/webapi/AudioStation/info.cgi", "getinfo") => fixture("as_info"),
             ("/webapi/AudioStation/album.cgi", "list") => fixture("as_album_list"),
+            ("/webapi/AudioStation/folder.cgi", "list") => {
+                fixture(match (request.param("id"), request.param("offset")) {
+                    ("", "0") => "as_folder_root",
+                    ("dir_393", "0") => "as_folder_plain",
+                    ("dir_393", "3") => "as_folder_page_2",
+                    ("dir_393", _) => "as_folder_past_end",
+                    ("dir_485", "0") => "as_folder_various",
+                    ("dir_514", "0") => "as_folder_mixed",
+                    ("dir_514", _) => "as_folder_mixed_boundary",
+                    _ => "as_folder_unknown_id",
+                })
+            }
             ("/webapi/AudioStation/song.cgi", "list") => fixture("as_song_list"),
             ("/webapi/AudioStation/stream.cgi", "stream") => Reply {
                 content_type: "audio/mpeg".to_owned(),

@@ -16,7 +16,7 @@ mod library;
 mod runtime;
 mod secrets;
 
-pub use library::{Album, AlbumPage, Song, SongPage};
+pub use library::{Album, AlbumPage, Folder, FolderPage, Song, SongPage};
 pub use secrets::{SecretStore, SecretStoreError};
 
 use dsm_core::Nas;
@@ -355,6 +355,21 @@ impl DsmClient {
         self.run("list_songs", |client| async move {
             let page =
                 dsm_audiostation::list_songs(&client, &album, &album_artist, offset, limit).await?;
+            Ok(page.into())
+        })
+        .await
+    }
+
+    /// What is directly in a folder, by title. Without `folder_id`, the folders at the top of the library.
+    pub async fn list_folder(
+        &self,
+        folder_id: Option<String>,
+        offset: u32,
+        limit: u32,
+    ) -> Result<FolderPage, DsmError> {
+        self.run("list_folder", |client| async move {
+            let page =
+                dsm_audiostation::list_folder(&client, folder_id.as_deref(), offset, limit).await?;
             Ok(page.into())
         })
         .await

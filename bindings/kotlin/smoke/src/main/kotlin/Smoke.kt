@@ -76,6 +76,9 @@ fun main() = runBlocking {
         ok("route", dsm.route() == Route.DIRECT)
         dsm.networkChanged()
         ok("albums", albums.total == 720u && albums.albums.size == 3)
+        val folder = dsm.listFolder("dir_514", 11u, 3u)
+        ok("folders", dsm.listFolder(null, 0u, 3u).folders.size == 3 && folder.folders.size == 1)
+        ok("a song of a folder", folder.songs.single().run { path.startsWith("/music/") && fileSize == 3107331uL })
         ok("a record", albums.albums[0] is Album && albums.albums[1].year == null)
     }
     DsmClient(url, store, lines).use { dsm ->

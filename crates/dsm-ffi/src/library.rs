@@ -24,6 +24,7 @@ pub struct AlbumPage {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Song {
     pub id: String,
+    /// The file's name without its extension when the file has no title.
     pub title: String,
     pub artist: String,
     pub album: String,
@@ -33,6 +34,29 @@ pub struct Song {
     pub duration_seconds: u32,
     /// As DSM names it, e.g. `mp3` or `flac`.
     pub codec: String,
+    /// On the NAS, from the shared folder: `/music/…/name.mp3`. Tags may be wrong or missing, this is not.
+    pub path: String,
+    /// Bytes. `None` if DSM does not know.
+    pub file_size: Option<u64>,
+}
+
+/// A folder of the library.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+/// Part of what a folder holds. DSM lists the folders first, then the songs, in one sequence: the next page
+/// starts at `offset` + the folders and songs of this one.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FolderPage {
+    /// Number of folders and songs directly in the folder, not in this page.
+    pub total: u32,
+    pub offset: u32,
+    pub folders: Vec<Folder>,
+    pub songs: Vec<Song>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -71,7 +95,31 @@ impl From<audio::Song> for Song {
             track: known(tag.track),
             duration_seconds: audio.duration,
             codec: audio.codec,
+            path: s.path,
+            file_size: (audio.filesize != 0).then_some(audio.filesize),
         }
+    }
+}
+
+impl From<audio::Page<audio::FolderItem>> for FolderPage {
+    fn from(p: audio::Page<audio::FolderItem>) -> Self {
+        let mut page = FolderPage {
+            total: p.total,
+            offset: p.offset,
+            folders: Vec::new(),
+            songs: Vec::new(),
+        };
+        for item in p.items {
+            match item {
+                audio::FolderItem::Folder(f) => page.folders.push(Folder {
+                    id: f.id,
+                    name: f.name,
+                    path: f.path,
+                }),
+                audio::FolderItem::Song(s) => page.songs.push(s.into()),
+            }
+        }
+        page
     }
 }
 

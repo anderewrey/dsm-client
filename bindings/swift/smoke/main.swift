@@ -81,6 +81,7 @@ ok("albums", try await first.listAlbums(offset: 0, limit: 3).total == 720)
 
 let second = try DsmClient(nas: url, secrets: store, logger: lines)
 ok("resume after a restart", try await second.resume())
+ok("a folder", try await first.listFolder(folderId: "dir_514", offset: 11, limit: 3).songs.first?.fileSize == 3107331)
 let before = try second.streamUrl(songId: "music_1")
 _ = try await second.listSongs(album: "end session 105", albumArtist: "", offset: 0, limit: 1)
 ok("session ended and renewed", try await second.listAlbums(offset: 0, limit: 1).total == 720)
