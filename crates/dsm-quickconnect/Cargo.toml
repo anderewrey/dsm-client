@@ -1,0 +1,20 @@
+[package]
+name = "dsm-quickconnect"
+description = "Resolves a Synology QuickConnect ID into the addresses of the NAS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+dsm-core.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+mock-nas.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

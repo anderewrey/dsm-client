@@ -59,6 +59,7 @@ pub struct Request {
     pub query: HashMap<String, String>,
     /// Parameters of a form body.
     pub form: HashMap<String, String>,
+    pub body: Vec<u8>,
 }
 
 impl Request {
@@ -176,13 +177,15 @@ impl MockNas {
                         let handler = handler.clone();
                         async move {
                             let (head, body) = request.into_parts();
-                            let body = body.collect().await.map(|b| b.to_bytes());
+                            let body = body.collect().await.map(|b| b.to_bytes().to_vec());
+                            let body = body.unwrap_or_default();
                             let raw_query = head.uri.query().unwrap_or("").to_owned();
                             let reply = handler(&Request {
                                 method: head.method.to_string(),
                                 path: head.uri.path().to_owned(),
                                 query: params(raw_query.as_bytes()),
-                                form: params(&body.unwrap_or_default()),
+                                form: params(&body),
+                                body,
                                 raw_query,
                             });
                             tokio::time::sleep(reply.delay).await;

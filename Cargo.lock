@@ -419,12 +419,25 @@ version = "0.0.0"
 dependencies = [
  "dsm-audiostation",
  "dsm-core",
+ "dsm-quickconnect",
  "jni",
  "mock-nas",
  "rustls-platform-verifier",
  "thiserror",
  "tokio",
  "uniffi",
+]
+
+[[package]]
+name = "dsm-quickconnect"
+version = "0.0.0"
+dependencies = [
+ "dsm-core",
+ "mock-nas",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
