@@ -1,0 +1,37 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/folder.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Folder",
+      "version": "3",
+      "method": "getinfo",
+      "id": "dir_393",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "items": [
+          {
+            "id": "dir_393",
+            "is_personal": false,
+            "path": "/music/REDACTED-LIB_DIR-4/REDACTED-LIB_DIR-5/REDACTED-LIB_DIR-6",
+            "title": "REDACTED-LIB_DIR-6",
+            "type": "folder"
+          }
+        ]
+      },
+      "success": true
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/folder.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Folder",
+      "version": "3",
+      "method": "list",
+      "library": "all",
+      "additional": "song_tag,song_audio,song_rating",
+      "sort_by": "title",
+      "sort_direction": "ASC",
+      "offset": "0",
+      "limit": "3",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "folder_total": 93,
+        "id": "dir_356",
+        "items": [
+          {
+            "id": "dir_484",
+            "is_personal": false,
+            "path": "/music/REDACTED-LIB_DIR-1",
+            "title": "REDACTED-LIB_DIR-1",
+            "type": "folder"
+          },
+          {
+            "id": "dir_485",
+            "is_personal": false,
+            "path": "/music/REDACTED-LIB_DIR-2",
+            "title": "REDACTED-LIB_DIR-2",
+            "type": "folder"
+          },
+          {
+            "id": "dir_486",
+            "is_personal": false,
+            "path": "/music/REDACTED-LIB_DIR-3",
+            "title": "REDACTED-LIB_DIR-3",
+            "type": "folder"
+          }
+        ],
+        "offset": 0,
+        "total": 93
+      },
+      "success": true
+    }
+  }
+}

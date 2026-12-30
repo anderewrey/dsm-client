@@ -1,0 +1,35 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/folder.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Folder",
+      "version": "3",
+      "method": "list",
+      "id": "dir_999999999",
+      "library": "all",
+      "additional": "song_tag,song_audio,song_rating",
+      "sort_by": "title",
+      "sort_direction": "ASC",
+      "offset": "0",
+      "limit": "3",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ]
+    ],
+    "body": {
+      "error": {
+        "code": 401
+      },
+      "success": false
+    }
+  }
+}

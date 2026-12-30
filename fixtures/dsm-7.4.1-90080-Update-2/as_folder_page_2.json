@@ -1,0 +1,71 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/folder.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Folder",
+      "version": "3",
+      "method": "list",
+      "id": "dir_393",
+      "library": "all",
+      "additional": "song_tag,song_audio,song_rating",
+      "sort_by": "title",
+      "sort_direction": "ASC",
+      "offset": "3",
+      "limit": "3",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "Content-Type",
+        "text/plain; charset=\"UTF-8\""
+      ]
+    ],
+    "body": {
+      "data": {
+        "folder_total": 0,
+        "id": "dir_393",
+        "items": [
+          {
+            "additional": {
+              "song_audio": {
+                "bitrate": 204000,
+                "channel": 2,
+                "codec": "mp3",
+                "container": "mp3",
+                "duration": 295,
+                "filesize": 7555072,
+                "frequency": 44100
+              },
+              "song_rating": {
+                "rating": 0
+              },
+              "song_tag": {
+                "album": "REDACTED-LIB_ALBUM-1",
+                "album_artist": "REDACTED-LIB_ALBUM_ARTIST-1",
+                "artist": "REDACTED-LIB_ARTIST-1",
+                "comment": "",
+                "composer": "",
+                "disc": 0,
+                "genre": "REDACTED-LIB_GENRE-1",
+                "track": 3,
+                "year": 2003
+              }
+            },
+            "id": "music_408",
+            "path": "/music/REDACTED-LIB_DIR-4/REDACTED-LIB_DIR-5/REDACTED-LIB_DIR-6/REDACTED-LIB_FILE-8.mp3",
+            "title": "REDACTED-LIB_TITLE-4",
+            "type": "file"
+          }
+        ],
+        "offset": 3,
+        "total": 4
+      },
+      "success": true
+    }
+  }
+}

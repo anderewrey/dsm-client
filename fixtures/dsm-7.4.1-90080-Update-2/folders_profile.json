@@ -1,0 +1,41 @@
+{
+  "captured_on": "20261230",
+  "mode": "folders",
+  "captured_from": "the test app",
+  "song_listing": {
+    "total": 7642,
+    "received": 7642,
+    "distinct_ids": 7642,
+    "with_path": 7642,
+    "folders_with_songs": 605,
+    "page_size": 1000,
+    "seconds_per_page": [
+      0.781,
+      0.806,
+      0.832,
+      0.805,
+      0.826,
+      0.795,
+      0.775,
+      0.565
+    ],
+    "bytes": 3818937
+  },
+  "folders": {
+    "plain": {
+      "candidates": 506,
+      "captured": true,
+      "songs_match_song_listing": true
+    },
+    "various": {
+      "candidates": 21,
+      "captured": true,
+      "songs_match_song_listing": true
+    },
+    "mixed": {
+      "candidates": 11,
+      "captured": true,
+      "songs_match_song_listing": true
+    }
+  }
+}

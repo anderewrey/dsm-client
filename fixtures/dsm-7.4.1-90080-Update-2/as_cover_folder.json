@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "GET",
+    "path": "/webapi/AudioStation/cover.cgi",
+    "query": {
+      "api": "SYNO.AudioStation.Cover",
+      "version": "3",
+      "method": "getfoldercover",
+      "id": "dir_393",
+      "_sid": "REDACTED-SID-1"
+    },
+    "form": null
+  },
+  "response": {
+    "status": 404,
+    "headers": [
+      [
+        "Content-Type",
+        "text/html"
+      ]
+    ],
+    "body": {
+      "_binary_bytes_read": 11939
+    }
+  }
+}

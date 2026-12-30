@@ -59,6 +59,18 @@ Audio Station:
 - Transcode to mp3: 206 **without** the `/0.mp3` suffix, no `Accept-Ranges`, `Content-Range` on an
   estimated size. (`as_stream_transcode_mp3`)
 - `Cover.getsongcover`: 200 `image/jpeg`. (`as_cover_song`)
+- `Folder.list` with `id=dir_<n>`, or without `id` for the root: `{folder_total, id, items, offset, total}`, folders
+  first, then songs, `total` counting both. An item is a folder (`dir_<n>`, `type` `folder`, `title`, `path`) or a song
+  (`music_<n>`, `type` `file`, with the `additional` of `Song.list`). Past the end: an empty list. The root is a folder
+  with an id of its own, which holds what is in `/music`. (`as_folder_root`, `as_folder_plain`, `as_folder_various`,
+  `as_folder_mixed*`, `as_folder_page_2`, `as_folder_past_end`)
+- An unknown folder id: HTTP 200, error 401. (`as_folder_unknown_id`)
+- Some songs have as `title` the name of their file without its extension; probably those without a title tag.
+  (`as_folder_various`)
+- `Song.list` without a filter gives every song with its path: 7642 songs in pages of 1000, 0.8 s and 0.5 MB each, all
+  ids distinct. Songs listed by folder and by path agree in the three folders compared. (`folders_profile`)
+- `Cover.getfoldercover` answered HTTP 404 with an HTML page for the one folder tried. Not known: whether that is how DSM
+  says that a folder has no cover. (`as_cover_folder`)
 
 QuickConnect:
 - `get_server_info` with two services answers a list: `dsm_portal_https` errno 0,
@@ -346,11 +358,7 @@ Parameters seen in community clients (*reported*: geloczi, jimrobs, Sillon's beh
 - Paging: `offset`, `limit` (`-1` = all), `library` (`personal`, `shared`, `all`), response `total`.
 - `additional`: `song_tag`, `song_audio`, `song_rating`, `avg_rating`; playlists:
   `songs`, `songs_total`, `songs_song_tag`, `songs_song_audio`.
-- `Folder.list` (*reported*: StreamMusic, g-amp; the test app browsed the author's folders and played songs with
-  it on 2026-12-30, but no fixture yet): `id=dir_<n>`, left out for the
-  root, with the paging and `additional` of `Song.list`. Response `{folder_total, id, items, offset, total}`; an item
-  is a folder (`id` `dir_<n>`, `type` `folder`) or a song (`id` `music_<n>`, `type` `file`), both with `path` and
-  `title`. `Cover.getfoldercover` takes `id=dir_<n>`.
+- `Folder.list`: see §0. `Cover.getfoldercover` takes `id=dir_<n>` (*reported*).
 - Sort: `sort_by` (`title`, `album`, `album_artist`, `year`, `track`, `song_rating`, **`random`**;
   albums: `name`, `album_artist`, `year`, `time`), `sort_direction`.
   A server-side `random` sort would make random sampling a cheap primitive.
