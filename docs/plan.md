@@ -127,7 +127,8 @@ No new dependency. Search, playlists and album covers wait.
 Decided with it: ADR-0009, proposed. Next, to be decided by the author: whether the small app that holds the provider
 leaves the fork for a repository of its own.
 
-Players, from their sources (2026-12-30; foobar2000 from its forum; only Fermata was tried with our provider):
+Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
+Musicolet scan):
 
 - [Fermata](https://github.com/AndreyPavlenko/Fermata) (GPL-3.0, active) is the first choice. It is made for folders,
   remembers the last song of each, opens any folder of the system picker, and lists a folder only when it is opened. It
@@ -140,6 +141,8 @@ Players, from their sources (2026-12-30; foobar2000 from its forum; only Fermata
   browsing one without a scan. Whether its folder view shows titles or file names is not known.
 - [Resonus](https://github.com/juananzzz/resonus) (GPL-3.0) lists such folders, but keeps only the entries whose
   document id ends with an audio extension, which the ids of our provider do not. It also makes each folder an album.
+- Musicolet (free, closed source, local files) accepts our folder and finds the songs, but opens each one: about 1.7 s per
+  song, so hours for the whole collection. Not known yet: playback, titles, and whether the next scan opens them again.
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
@@ -148,6 +151,10 @@ Players, from their sources (2026-12-30; foobar2000 from its forum; only Fermata
 - More of Audio Station: search, album covers, playlists, ratings, random, transcode. Each is tried in the test app of
   the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
   `SynoClient.kt` is not a goal.
+- Listening offline, once the player is chosen (asked by the author, 2026-12-30). It belongs to the small app that holds
+  the provider: it keeps songs on the phone, those played and the folders marked for it, and the player sees the same
+  folder. It also keeps the list of folders and songs, and shows all of it offline, so that no player takes the missing
+  songs for deleted ones. dsm-client does not change (ADR-0002).
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
