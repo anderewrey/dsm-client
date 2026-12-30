@@ -95,7 +95,9 @@ test app keeps one store per text typed), a wrong OTP refused then a good one ac
 1. Phone: Wi-Fi cut during a song, 5 s, then skips of 60 s: how long until the music is back? It was 4.1 s without the
    signal.
 2. Phone: does Bitwarden offer the account and the password? Does the keyboard offer the code Bitwarden copied?
-3. CI: the Swift job must pass once with these changes. GitHub often has no macOS machine and cancels it after 15 min.
+
+The whole CI passes with these changes, Swift included (`05c71b2`). GitHub often has no macOS machine: the Swift job is
+then cancelled after 15 min, which says nothing of the code.
 
 ## Next step, proposed and not approved: 4, covers and search
 
