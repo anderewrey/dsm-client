@@ -185,8 +185,8 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 The fork `anderewrey/sillon` pins a dsm-client commit in `dsm-client.properties`; its CI builds the APK "Sillon TEST".
 `scripts/fetch-apk.sh` there waits for that build, downloads the APK and checks that it is signed with the usual key,
-so that it installs over the previous one. Each APK gets a new name (`sillon-test-v13-…`; the last one is v13). The
-author tests, then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a
+so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v16-…`; the
+last one is v16), and downloads from the run's page as an `.apk`, without a zip. The author tests, then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a
 repository. The original project, `Inobody92/sillon`, is never touched.
 
 ## Research and experiments (pick when a step needs them)
