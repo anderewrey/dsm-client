@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 import io.github.anderewrey.dsmclient.Album
 import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.DsmException

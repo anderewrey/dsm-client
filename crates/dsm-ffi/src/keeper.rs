@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! What the library keeps to open sessions without the user: in memory while the app runs, and in
 //! the app's `SecretStore` if the user asked to be remembered.
 

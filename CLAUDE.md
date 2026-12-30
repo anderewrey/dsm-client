@@ -79,6 +79,8 @@ See `docs/architecture.md` for details.
   A Claude session running on that machine never reads `.env` or `captures/` (raw responses with
   real `sid` and device tokens), never prints their values, and only reviews anonymized fixtures.
   The OTP is typed by the author into the running script, not passed through Claude.
+- Every source file starts with its two SPDX lines (`2026 anderewrey`, `LGPL-3.0-or-later`); CI runs
+  `tools/check-spdx.sh`. New dependencies must have a licence compatible with it (`cargo deny check`).
 - **Never commit Synology documentation** (copyrighted PDFs): link to it.
 - Significant design decisions get an ADR in `docs/adr/` (one file per decision). An ADR is
   written when evidence (fixture, live test, spike) settles the question, not before.

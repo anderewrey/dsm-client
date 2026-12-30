@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! What happens when DSM ends a session.
 
 use std::sync::atomic::{AtomicUsize, Ordering};

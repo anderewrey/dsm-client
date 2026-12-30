@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Login and session against a fake DSM that checks what it receives.
 
 use std::sync::{Arc, Mutex};

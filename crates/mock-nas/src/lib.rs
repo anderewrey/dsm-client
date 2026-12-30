@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! A mock DSM NAS for tests. It only speaks HTTPS, like dsm-client.
 //!
 //! It creates a throwaway certificate authority per process and makes the platform trust it

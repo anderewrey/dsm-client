@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! The tokio runtime owned by the library.
 //!
 //! UniFFI polls an async function on the thread of the foreign caller. Apps call from their UI

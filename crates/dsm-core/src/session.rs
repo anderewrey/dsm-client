@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! The session: opening it, noticing that DSM ended it, renewing it, closing it.
 //!
 //! DSM has no renewal: a new session is a new login, without OTP thanks to the device token. DSM

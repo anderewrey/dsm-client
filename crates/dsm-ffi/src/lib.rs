@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! dsm-ffi: the only crate exposed to apps, through UniFFI.
 //!
 //! Thin facade over `dsm-core`: it converts types and nothing else. Every item here is part of

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Browsing and streaming against a fake DSM replaying the captured fixtures.
 
 use dsm_audiostation::{list_albums, list_songs, stream_url};

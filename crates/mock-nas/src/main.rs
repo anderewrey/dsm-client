@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Runs the mock for tests written in other languages. Prints the base URL, then the CA file to
 //! pass to the client process as `SSL_CERT_FILE`, and serves until killed.
 //!

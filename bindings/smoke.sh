@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 anderewrey
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
 # Generates the bindings of one language, compiles them, and runs them against mock-nas over HTTPS.
 # Usage: bindings/smoke.sh kotlin|swift
 #   kotlin: Linux, needs a JDK and Gradle.

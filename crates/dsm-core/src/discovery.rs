@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! API discovery through `SYNO.API.Info`.
 
 use std::collections::HashMap;

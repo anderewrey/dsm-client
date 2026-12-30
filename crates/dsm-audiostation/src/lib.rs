@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Audio Station as typed calls. Thin and stateless: the session lives in [`dsm_core::Client`].
 //!
 //! Shapes come from the captured fixtures `as_*`; filters and sort keys are *reported* by other

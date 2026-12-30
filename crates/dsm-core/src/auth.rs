@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Login with `SYNO.API.Auth`, as observed on DSM 7.4.1 (fixtures `auth_v6_*`).
 
 use serde::Deserialize;

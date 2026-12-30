@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! The facade as an app sees it, minus the foreign language.
 
 use std::sync::{Arc, Mutex};

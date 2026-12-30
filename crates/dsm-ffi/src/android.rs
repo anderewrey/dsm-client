@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Android-only initialization.
 //!
 //! Certificate trust is decided by Android's own trust manager (`rustls-platform-verifier`).

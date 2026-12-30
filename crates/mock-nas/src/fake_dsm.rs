@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! A stateful DSM: it checks the password, the OTP, the device token and the session, and answers
 //! with the captured fixtures. Tests can close sessions behind the client's back.
 

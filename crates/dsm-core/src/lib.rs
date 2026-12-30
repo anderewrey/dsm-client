@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! dsm-core: transport, discovery and session for the Synology DSM Web API.
 //!
 //! Unofficial; not affiliated with Synology. Pure Rust, no FFI concerns: the app-facing

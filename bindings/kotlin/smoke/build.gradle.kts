@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 // Compiles the generated bindings and runs them on the JVM. Started by bindings/smoke.sh.
 plugins {
     kotlin("jvm") version "2.2.20"
