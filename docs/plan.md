@@ -32,7 +32,11 @@ Sillon fork ("Sillon TEST" app). What it taught:
   commit; a zip attached to a GitHub release is the next option if that becomes a burden.
 - Not confirmed: the order of the songs in an album, the delay between the tap and the sound.
 
-## Next step: 2, a session that lasts (proposed, waiting for the author's approval)
+## Current step: 2, a session that lasts (approved 2026-12-30, option A in 2b)
+
+Progress: 2a, 2b and `checkSession()` are written in dsm-client and tested with `mock-nas`, from Rust and from
+Kotlin. The probe for 105 is `AudioStation.Info` `getinfo`, not yet confirmed on the real NAS with an account
+limited to Audio Station. Next: the Swift job, then the test screen in the fork and the tests on the phone.
 
 Question: **can an app use dsm-client for days without the user noticing that DSM sessions end?**
 
@@ -59,7 +63,7 @@ Today a session ends silently: calls fail, and a player receives 200 + JSON inst
 - Where: `dsm-core` detects the end of a session and replays; what to log in with comes from a small trait
   implemented by `dsm-ffi`, which owns the `SecretStore` and the threads where it may block.
 
-### 2b. Staying logged in after a restart (decision for the author)
+### 2b. Staying logged in after a restart (A chosen by the author)
 
 Renewal needs the password. Three choices, all through the app's `SecretStore` (Android Keystore on Android);
 the library itself writes nothing (ADR-0004):
