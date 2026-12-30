@@ -36,6 +36,8 @@ Discovery and login:
   Not proven: that API calls work with a v7 `sid` without Noise or without the `synotoken`
   (the capture logged out right away).
 - Logout answers success and expires the `id` cookie. (`auth_v*_logout*`)
+- Live test on the phone, 2026-12-30: a session closed by a raw `logout` answers 105 to `Song.list` and to
+  `Info.getinfo`; with a live session `Info.getinfo` works. It can tell a closed session from a refusal.
 - **A `sid` used after logout answers HTTP 200, `text/plain`, error 105**, not 106 or 119, for an
   API call and for `stream.cgi`. (`expired_album_list`, `expired_stream`) Not captured: a `sid`
   expired by timeout, or an unknown `sid`; those may still answer 106 or 119.

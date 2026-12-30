@@ -39,7 +39,10 @@ Kotlin. The probe for 105 is `AudioStation.Info` `getinfo`, not yet confirmed on
 limited to Audio Station. The test screen is ready in the fork (automatic resume, "Kill session", "Log out").
 **On the phone (2026-12-30)**, the author reports that all three tests pass on the real NAS: resume after a
 restart without typing anything, and a session closed behind the library's back followed by an album, then by a
-song. The code the NAS answered was not noted: the test screen now has a log to share, which will show it.
+song. The log of the test screen confirms it: twice "session renewed after code 105", and the probe
+(`AudioStation.Info`) tells the closed session apart as intended. A renewal costs about 1.1 to 1.5 s, almost all
+of it the login. Taking up a live session at start takes 1.6 s, of which 1.1 s to list 982 APIs: asking only for
+the ones used, or remembering them, would shorten it (not planned yet).
 Left: a session ended by DSM itself (criterion 3), log out (criterion 4).
 
 **iOS (2026-12-30, GitHub macOS runner)**: dsm-client builds for iOS device and simulator, with
