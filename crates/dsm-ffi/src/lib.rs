@@ -7,6 +7,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod keeper;
 mod library;
 mod runtime;
 mod secrets;
@@ -14,7 +15,7 @@ mod secrets;
 pub use library::{Album, AlbumPage, Song, SongPage};
 pub use secrets::{SecretStore, SecretStoreError};
 
-use dsm_core::{Credentials, SecondFactor};
+use keeper::Keeper;
 
 uniffi::setup_scaffolding!();
 
@@ -77,9 +78,12 @@ pub enum DsmError {
     /// The OTP code was refused: ask for a new one.
     #[error("the OTP code was refused")]
     OtpRejected,
-    /// No session, or DSM ended it: call `login`.
+    /// No session, and nothing to open one with: call `login`.
     #[error("login required")]
     LoginRequired,
+    /// The session is fine, but the account may not use this API.
+    #[error("the account may not use {api}")]
+    PermissionDenied { api: String },
     #[error("{api} returned error {code}")]
     Api { api: String, code: i64 },
     #[error("{api} is not available on this NAS")]
@@ -106,6 +110,7 @@ impl From<dsm_core::DsmError> for DsmError {
             E::OtpRequired => DsmError::OtpRequired,
             E::OtpRejected => DsmError::OtpRejected,
             E::LoginRequired => DsmError::LoginRequired,
+            E::PermissionDenied { api } => DsmError::PermissionDenied { api },
             E::Api { api, code } => DsmError::Api { api, code },
             E::ApiNotFound { api } => DsmError::ApiNotFound { api },
             E::Unsupported {
@@ -137,19 +142,22 @@ pub struct DiscoverySummary {
     pub audio_station_api_count: u32,
 }
 
-/// A client for one NAS endpoint. It holds the session in memory; nothing is written to disk
-/// except the device token, by the app, through [`SecretStore`].
+/// A client for one NAS endpoint.
+///
+/// DSM ends sessions when it wants to. The client then logs in again by itself and repeats the
+/// call; the app only sees `LoginRequired`, `InvalidCredentials` or `OtpRequired` when the user has
+/// something to do. A refused password is never tried again.
 #[derive(uniffi::Object)]
 pub struct DsmClient {
-    inner: Arc<dsm_core::Client>,
-    secrets: Option<Arc<dyn SecretStore>>,
+    inner: dsm_core::Client,
+    keeper: Arc<Keeper>,
     logger: Option<Arc<dyn Logger>>,
 }
 
 #[uniffi::export]
 impl DsmClient {
     /// `base_url`: `https://host[:port]`. No network access happens here. Without `secrets`, DSM
-    /// asks for an OTP at every login.
+    /// asks for an OTP at every login and nothing survives a restart of the app.
     #[uniffi::constructor]
     pub fn new(
         base_url: String,
@@ -159,10 +167,11 @@ impl DsmClient {
         let core_logger = logger
             .clone()
             .map(|l| Arc::new(LoggerAdapter(l)) as Arc<dyn dsm_core::Logger>);
-        let inner = Arc::new(dsm_core::Client::new(&base_url, core_logger)?);
+        let keeper = Arc::new(Keeper::new(secrets, logger.clone()));
+        let inner = dsm_core::Client::new(&base_url, Some(keeper.clone()), core_logger)?;
         Ok(Arc::new(Self {
             inner,
-            secrets,
+            keeper,
             logger,
         }))
     }
@@ -186,45 +195,83 @@ impl DsmClient {
     /// DSM then gives goes to the [`SecretStore`] and replaces the code at the next logins.
     ///
     /// `device_name` is what DSM shows in its list of trusted devices; keep it constant.
+    ///
+    /// With `remember`, the password and the session also go to the [`SecretStore`], so that
+    /// [`resume`](Self::resume) works after a restart of the app. Without it, they stay in memory.
     pub async fn login(
         &self,
         account: String,
         password: String,
         device_name: String,
         otp_code: Option<String>,
+        remember: bool,
     ) -> Result<(), DsmError> {
-        let tokens =
-            secrets::DeviceTokens::new(self.secrets.clone(), self.logger.clone(), &account);
-        let password = dsm_core::Secret::new(password);
+        let login = keeper::Login {
+            account,
+            password: dsm_core::Secret::new(password),
+            device_name,
+        };
         let otp_code = otp_code.map(dsm_core::Secret::new);
+        let keeper = self.keeper.clone();
         self.run("login", |client| async move {
-            let second_factor = match otp_code {
-                Some(code) => SecondFactor::Otp(code),
-                None => match tokens.load().await {
-                    Some(token) => SecondFactor::DeviceToken(token),
-                    None => SecondFactor::None,
-                },
-            };
-            let used_token = matches!(second_factor, SecondFactor::DeviceToken(_));
-            let result = client
-                .login(&Credentials {
-                    account,
-                    password,
-                    device_name,
-                    second_factor,
-                })
-                .await;
-            match result {
-                Ok(Some(token)) => tokens.save(token).await,
-                Ok(None) => {}
+            let credentials = keeper.credentials_for(&login, otp_code).await;
+            match client.login(&credentials).await {
+                Ok(session) => {
+                    keeper.logged_in(login, &session, remember).await;
+                    Ok(())
+                }
                 Err(e) => {
-                    // DSM no longer accepts the token (revoked, or issued for another name).
-                    if used_token && matches!(e, dsm_core::DsmError::OtpRequired) {
-                        tokens.forget().await;
-                    }
-                    return Err(e.into());
+                    keeper.login_failed(&credentials, &e).await;
+                    Err(e.into())
                 }
             }
+        })
+        .await
+    }
+
+    /// Takes up the login remembered in the [`SecretStore`], after a restart of the app. Returns
+    /// `false` if there is none: show the login screen. Fails like `login` if DSM no longer
+    /// accepts it, and with `Network` if the NAS cannot be reached: then call it again later.
+    pub async fn resume(&self) -> Result<bool, DsmError> {
+        let keeper = self.keeper.clone();
+        self.run("resume", |client| async move {
+            let Some((login, sid)) = keeper.remembered().await else {
+                return Ok(false);
+            };
+            match sid {
+                Some(sid) => client.resume(sid).await?,
+                None => {
+                    let credentials = keeper.credentials_for(&login, None).await;
+                    match client.login(&credentials).await {
+                        Ok(session) => keeper.logged_in(login, &session, true).await,
+                        Err(e) => {
+                            keeper.login_failed(&credentials, &e).await;
+                            return Err(e.into());
+                        }
+                    }
+                }
+            }
+            Ok(true)
+        })
+        .await
+    }
+
+    /// Checks the session with a cheap call and renews it if DSM ended it. For a player that fails
+    /// in the middle of a song: call this, then ask for a new `stream_url`.
+    pub async fn check_session(&self) -> Result<(), DsmError> {
+        self.run("check_session", |client| async move {
+            Ok(client.check_session().await?)
+        })
+        .await
+    }
+
+    /// Closes the session and forgets the password. This device stays known to DSM: no OTP at the
+    /// next login. Works without network too, but DSM then keeps the session open for a while.
+    pub async fn logout(&self) -> Result<(), DsmError> {
+        let keeper = self.keeper.clone();
+        self.run("logout", |client| async move {
+            keeper.forget_login().await;
+            client.logout().await;
             Ok(())
         })
         .await
@@ -268,7 +315,7 @@ impl DsmClient {
     async fn run<T, W, F>(&self, name: &'static str, work: W) -> Result<T, DsmError>
     where
         T: Send + 'static,
-        W: FnOnce(Arc<dsm_core::Client>) -> F,
+        W: FnOnce(dsm_core::Client) -> F,
         F: Future<Output = Result<T, DsmError>> + Send + 'static,
     {
         let guard = CancelGuard::new(name, self.logger.clone());

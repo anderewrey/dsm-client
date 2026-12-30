@@ -1,7 +1,7 @@
 //! The single error type of dsm-core.
 
 /// Everything that can go wrong while talking to DSM.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum DsmError {
     /// The base URL given by the app cannot be used.
     #[error("invalid URL: {0}")]
@@ -31,6 +31,10 @@ pub enum DsmError {
     #[error("login required")]
     LoginRequired,
 
+    /// The session is fine, but the account may not use this API.
+    #[error("the account may not use {api}")]
+    PermissionDenied { api: String },
+
     /// DSM answered `success: false`. Codes are only meaningful together with the API name:
     /// the same number means different things in different API namespaces.
     #[error("{api} returned error {code}")]
@@ -54,6 +58,16 @@ pub enum DsmError {
     /// The response could not be decoded.
     #[error("unexpected response: {0}")]
     Decode(String),
+}
+
+impl DsmError {
+    /// True when DSM received the login and said no, whatever the reason.
+    pub(crate) fn is_login_refusal(&self) -> bool {
+        matches!(
+            self,
+            Self::InvalidCredentials | Self::OtpRequired | Self::OtpRejected | Self::Api { .. }
+        )
+    }
 }
 
 impl From<reqwest::Error> for DsmError {

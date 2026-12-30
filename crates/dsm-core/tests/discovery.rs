@@ -4,7 +4,7 @@ use dsm_core::{Client, DsmError};
 use mock_nas::{Cert, DSM_741, MockNas, Reply};
 
 async fn discover_error(url: &str) -> DsmError {
-    Client::new(url, None)
+    Client::new(url, None, None)
         .unwrap()
         .discover()
         .await
@@ -23,7 +23,7 @@ async fn discovers_the_captured_nas() {
     })
     .await;
 
-    let apis = Client::new(&nas.url(), None)
+    let apis = Client::new(&nas.url(), None, None)
         .unwrap()
         .discover()
         .await
@@ -47,7 +47,7 @@ async fn base_url_with_a_path_prefix() {
         _ => Reply::status(404),
     })
     .await;
-    let client = Client::new(&format!("{}/prefix", nas.url()), None).unwrap();
+    let client = Client::new(&format!("{}/prefix", nas.url()), None, None).unwrap();
     assert_eq!(client.discover().await.unwrap().len(), 987);
 }
 
@@ -106,7 +106,7 @@ async fn network_errors_do_not_contain_the_url() {
 fn only_https_urls_are_accepted() {
     for url in ["nas.local:5001", "ftp://nas", "https://", "http://nas:5000"] {
         assert!(
-            matches!(Client::new(url, None), Err(DsmError::InvalidUrl(_))),
+            matches!(Client::new(url, None, None), Err(DsmError::InvalidUrl(_))),
             "{url}"
         );
     }

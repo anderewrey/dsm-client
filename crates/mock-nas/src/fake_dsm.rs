@@ -1,14 +1,24 @@
 //! A stateful DSM: it checks the password, the OTP, the device token and the session, and answers
-//! with the captured fixtures.
+//! with the captured fixtures. Tests can close sessions behind the client's back.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::{Cert, DSM_741, MockNas, Reply, Request};
 
-#[derive(Default)]
 struct State {
+    /// Open sessions.
     sids: Vec<String>,
+    opened: u32,
     logins: Vec<Request>,
+    password: String,
+    device_token: String,
+    /// What DSM answers to a session that is not open.
+    closed_code: u32,
+    /// APIs the account may not use.
+    denied: Vec<String>,
+    login_delay: Duration,
+    logins_down: bool,
 }
 
 pub struct FakeDsm {
@@ -20,14 +30,24 @@ impl FakeDsm {
     /// Contains characters that must survive form encoding.
     pub const PASSWORD: &str = "p&ss=w+rd %é";
     pub const OTP: &str = "123456";
-    /// The device token and session ids are those of the fixtures.
+    /// The device token of the fixtures.
     pub const DEVICE_TOKEN: &str = "REDACTED-TOKEN-2";
     pub const DEVICE_NAME: &str = "test-phone";
 
     #[allow(clippy::new_without_default)]
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            state: Mutex::default(),
+            state: Mutex::new(State {
+                sids: Vec::new(),
+                opened: 0,
+                logins: Vec::new(),
+                password: Self::PASSWORD.to_owned(),
+                device_token: Self::DEVICE_TOKEN.to_owned(),
+                closed_code: 105,
+                denied: Vec::new(),
+                login_delay: Duration::ZERO,
+                logins_down: false,
+            }),
         })
     }
 
@@ -39,14 +59,49 @@ impl FakeDsm {
         (nas, dsm)
     }
 
-    /// Login requests received so far.
-    pub fn logins(&self) -> Vec<Request> {
-        self.state.lock().unwrap().logins.clone()
+    fn with<T>(&self, f: impl FnOnce(&mut State) -> T) -> T {
+        f(&mut self.state.lock().unwrap())
     }
 
-    /// Ends every session, as a NAS restart would.
-    pub fn end_sessions(&self) {
-        self.state.lock().unwrap().sids.clear();
+    /// Login requests received so far.
+    pub fn logins(&self) -> Vec<Request> {
+        self.with(|s| s.logins.clone())
+    }
+
+    /// Ids of the sessions still open.
+    pub fn sessions(&self) -> Vec<String> {
+        self.with(|s| s.sids.clone())
+    }
+
+    /// Closes every session; calls that use one then get `code`.
+    pub fn end_sessions(&self, code: u32) {
+        self.with(|s| {
+            s.sids.clear();
+            s.closed_code = code;
+        });
+    }
+
+    pub fn change_password(&self) {
+        self.with(|s| s.password = "another one".to_owned());
+    }
+
+    /// What removing the device from DSM's trusted devices does.
+    pub fn revoke_device(&self) {
+        self.with(|s| s.device_token = "none".to_owned());
+    }
+
+    /// Refuses an API to the account, with the same code as a closed session.
+    pub fn deny(&self, api: &str) {
+        self.with(|s| s.denied.push(api.to_owned()));
+    }
+
+    pub fn delay_logins(&self, delay: Duration) {
+        self.with(|s| s.login_delay = delay);
+    }
+
+    /// Makes logins fail with HTTP 503, as while the NAS restarts.
+    pub fn logins_down(&self, down: bool) {
+        self.with(|s| s.logins_down = down);
     }
 
     pub fn reply(&self, request: &Request) -> Reply {
@@ -54,14 +109,27 @@ impl FakeDsm {
         if request.path == "/webapi/query.cgi" {
             return fixture("info_query_all");
         }
-        if request.param("api") == "SYNO.API.Auth" {
+        let (api, method) = (request.param("api"), request.param("method"));
+        if (api, method) == ("SYNO.API.Auth", "login") {
             return self.login(request);
         }
-        let sid = request.param("_sid").to_owned();
-        if !self.state.lock().unwrap().sids.contains(&sid) {
-            return fixture("expired_album_list");
+        let sid = request.param("_sid");
+        let (open, denied, code) = self.with(|s| {
+            let open = s.sids.iter().any(|s| s == sid);
+            (open, s.denied.iter().any(|a| a == api), s.closed_code)
+        });
+        if !open {
+            return error(code);
         }
-        match (request.path.as_str(), request.param("method")) {
+        if denied {
+            return error(105);
+        }
+        match (request.path.as_str(), method) {
+            ("/webapi/entry.cgi", "logout") => {
+                self.with(|s| s.sids.retain(|s| s != sid));
+                fixture("auth_v6_logout")
+            }
+            ("/webapi/AudioStation/info.cgi", "getinfo") => fixture("as_info"),
             ("/webapi/AudioStation/album.cgi", "list") => fixture("as_album_list"),
             ("/webapi/AudioStation/song.cgi", "list") => fixture("as_song_list"),
             ("/webapi/AudioStation/stream.cgi", "stream") => Reply {
@@ -69,29 +137,47 @@ impl FakeDsm {
                 body: b"ID3 not really music".to_vec(),
                 ..Reply::status(200)
             },
-            _ => Reply::json(r#"{"error":{"code":103},"success":false}"#),
+            _ => error(103),
         }
     }
 
     fn login(&self, request: &Request) -> Reply {
-        let error =
-            |code| Reply::json(&format!(r#"{{"error":{{"code":{code}}},"success":false}}"#));
-        self.state.lock().unwrap().logins.push(request.clone());
+        let (password, device_token, delay) = self.with(|s| {
+            s.logins.push(request.clone());
+            (s.password.clone(), s.device_token.clone(), s.login_delay)
+        });
+        if self.with(|s| s.logins_down) {
+            return Reply::status(503);
+        }
         if request.method != "POST" || request.path != "/webapi/entry.cgi" {
             return error(103);
         }
-        if request.param("account") != Self::ACCOUNT || request.param("passwd") != Self::PASSWORD {
-            return error(400);
+        if request.param("account") != Self::ACCOUNT || request.param("passwd") != password {
+            return error(400).after(delay);
         }
-        let known_device = request.param("device_id") == Self::DEVICE_TOKEN
+        let known_device = request.param("device_id") == device_token
             && request.param("device_name") == Self::DEVICE_NAME;
-        let (name, sid) = match request.param("otp_code") {
-            Self::OTP => ("auth_v6_login_otp", "REDACTED-SID-1"),
-            "" if known_device => ("auth_v6_login_device_token", "REDACTED-SID-2"),
-            "" => return Reply::fixture(DSM_741, "auth_v6_login"),
-            _ => return error(404),
+        let name = match request.param("otp_code") {
+            Self::OTP => "auth_v6_login_otp",
+            "" if known_device => "auth_v6_login_device_token",
+            "" => return Reply::fixture(DSM_741, "auth_v6_login").after(delay),
+            _ => return error(404).after(delay),
         };
-        self.state.lock().unwrap().sids.push(sid.to_owned());
-        Reply::fixture(DSM_741, name)
+        let sid = self.with(|s| {
+            s.opened += 1;
+            let sid = format!("SID-{}", s.opened);
+            s.sids.push(sid.clone());
+            sid
+        });
+        // The fixture, with a session id of its own.
+        let mut reply = Reply::fixture(DSM_741, name).after(delay);
+        let mut body: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
+        body["data"]["sid"] = sid.into();
+        reply.body = serde_json::to_vec(&body).unwrap();
+        reply
     }
+}
+
+fn error(code: u32) -> Reply {
+    Reply::json(&format!(r#"{{"error":{{"code":{code}}},"success":false}}"#))
 }

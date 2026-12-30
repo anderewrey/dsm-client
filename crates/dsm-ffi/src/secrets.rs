@@ -1,4 +1,4 @@
-//! Secrets kept by the app (ADR-0004), today the device token only.
+//! Secrets kept by the app (ADR-0004).
 
 use std::sync::Arc;
 
@@ -30,42 +30,31 @@ pub trait SecretStore: Send + Sync {
     fn remove(&self, key: String) -> Result<(), SecretStoreError>;
 }
 
-/// The device token of one account.
-pub(crate) struct DeviceTokens {
+/// The app's store as the library uses it: absent or failing, it only means "nothing kept".
+pub(crate) struct Vault {
     store: Option<Arc<dyn SecretStore>>,
     logger: Option<Arc<dyn Logger>>,
-    key: String,
 }
 
-impl DeviceTokens {
-    pub fn new(
-        store: Option<Arc<dyn SecretStore>>,
-        logger: Option<Arc<dyn Logger>>,
-        account: &str,
-    ) -> Self {
-        Self {
-            store,
-            logger,
-            key: format!("device-token/{account}"),
-        }
+impl Vault {
+    pub fn new(store: Option<Arc<dyn SecretStore>>, logger: Option<Arc<dyn Logger>>) -> Self {
+        Self { store, logger }
     }
 
-    pub async fn load(&self) -> Option<Secret> {
-        let key = self.key.clone();
-        let token = self.with_store("get", move |store| store.get(key)).await;
-        token.flatten().map(Secret::new)
+    pub async fn get(&self, key: &str) -> Option<Secret> {
+        let key = key.to_owned();
+        let value = self.with_store("get", move |store| store.get(key)).await;
+        value.flatten().map(Secret::new)
     }
 
-    pub async fn save(&self, token: Secret) {
-        let key = self.key.clone();
-        self.with_store("set", move |store| {
-            store.set(key, token.expose().to_owned())
-        })
-        .await;
+    pub async fn set(&self, key: &str, value: &Secret) {
+        let (key, value) = (key.to_owned(), value.expose().to_owned());
+        self.with_store("set", move |store| store.set(key, value))
+            .await;
     }
 
-    pub async fn forget(&self) {
-        let key = self.key.clone();
+    pub async fn remove(&self, key: &str) {
+        let key = key.to_owned();
         self.with_store("remove", move |store| store.remove(key))
             .await;
     }

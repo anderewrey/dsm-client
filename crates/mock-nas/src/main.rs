@@ -2,6 +2,7 @@
 //! pass to the client process as `SSL_CERT_FILE`, and serves until killed.
 //!
 //! `/` is a [`FakeDsm`] (account, password and OTP are its constants), `/slow` the same after 10 s.
+//! Asking for the songs of the album `end session <code>` closes the session just after the answer.
 
 use std::time::Duration;
 
@@ -11,6 +12,11 @@ use mock_nas::{Cert, FakeDsm, MockNas, Request, trusted_ca_file};
 async fn main() {
     let dsm = FakeDsm::new();
     let nas = MockNas::start(Cert::Trusted, move |request| {
+        if let Some(code) = request.param("album").strip_prefix("end session ") {
+            let reply = dsm.reply(request);
+            dsm.end_sessions(code.parse().unwrap());
+            return reply;
+        }
         match request.path.strip_prefix("/slow") {
             None => dsm.reply(request),
             Some(path) => dsm

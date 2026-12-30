@@ -5,6 +5,8 @@ use serde::Deserialize;
 use crate::DsmError;
 
 pub(crate) const API: &str = "SYNO.API.Auth";
+/// The session name DSM ties the session to.
+pub(crate) const SESSION: &str = "AudioStation";
 /// v6 is the version Synology recommends. v7 is only verified up to the login itself.
 pub(crate) const VERSION: u32 = 6;
 
@@ -58,7 +60,7 @@ impl Credentials {
             ("method", "login"),
             ("account", &self.account),
             ("passwd", self.password.expose()),
-            ("session", "AudioStation"),
+            ("session", SESSION),
             ("format", "sid"),
         ];
         match &self.second_factor {

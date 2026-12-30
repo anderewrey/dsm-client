@@ -18,7 +18,8 @@ use hyper::body::{Bytes, Incoming};
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use rcgen::{
-    BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair, KeyUsagePurpose,
+    BasicConstraints, CertificateParams, CertifiedIssuer, DnType, ExtendedKeyUsagePurpose, IsCa,
+    KeyPair, KeyUsagePurpose,
 };
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
@@ -226,6 +227,7 @@ fn ca() -> &'static (CertifiedIssuer<'static, KeyPair>, PathBuf) {
     static CA: OnceLock<(CertifiedIssuer<'static, KeyPair>, PathBuf)> = OnceLock::new();
     CA.get_or_init(|| {
         let mut params = CertificateParams::default();
+        set_validity(&mut params);
         params
             .distinguished_name
             .push(DnType::CommonName, "mock-nas test CA");
@@ -241,6 +243,14 @@ fn ca() -> &'static (CertifiedIssuer<'static, KeyPair>, PathBuf) {
     })
 }
 
+/// Two years around today: Apple platforms refuse server certificates valid for more than 825 days.
+fn set_validity(params: &mut CertificateParams) {
+    let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_secs();
+    let year = 1970 + (now / 31_556_952) as i32;
+    params.not_before = rcgen::date_time_ymd(year - 1, 7, 1);
+    params.not_after = rcgen::date_time_ymd(year + 1, 7, 1);
+}
+
 fn server_config(cert: Cert) -> ServerConfig {
     let (ca, _) = ca();
     let name = if cert == Cert::WrongName {
@@ -249,6 +259,8 @@ fn server_config(cert: Cert) -> ServerConfig {
         "localhost"
     };
     let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
+    set_validity(&mut params);
+    params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     if cert == Cert::Expired {
         params.not_before = rcgen::date_time_ymd(2020, 1, 1);
         params.not_after = rcgen::date_time_ymd(2021, 1, 1);

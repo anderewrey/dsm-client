@@ -9,9 +9,11 @@ mod discovery;
 mod envelope;
 mod error;
 mod log;
+mod session;
 
 pub use auth::{Credentials, SecondFactor, Secret};
 pub use client::Client;
 pub use discovery::{ApiInfo, ApiRegistry};
 pub use error::DsmError;
 pub use log::{LogLevel, Logger};
+pub use session::{Session, SessionKeeper, Work};

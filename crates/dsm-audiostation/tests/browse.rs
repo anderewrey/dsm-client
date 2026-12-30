@@ -13,7 +13,7 @@ async fn logged_in() -> (MockNas, Client, Arc<Mutex<Vec<Request>>>) {
         dsm.reply(request)
     })
     .await;
-    let client = Client::new(&nas.url(), None).unwrap();
+    let client = Client::new(&nas.url(), None, None).unwrap();
     let credentials = Credentials {
         account: FakeDsm::ACCOUNT.to_owned(),
         password: Secret::new(FakeDsm::PASSWORD),
@@ -61,7 +61,7 @@ async fn stream_url_is_the_captured_request() {
         stream_url(&client, "music_2560").unwrap(),
         format!(
             "{}/webapi/AudioStation/stream.cgi?api=SYNO.AudioStation.Stream&version=2\
-             &method=stream&id=music_2560&_sid=REDACTED-SID-1",
+             &method=stream&id=music_2560&_sid=SID-1",
             nas.url()
         )
     );
@@ -70,7 +70,7 @@ async fn stream_url_is_the_captured_request() {
 #[tokio::test]
 async fn nothing_works_without_a_session() {
     let (nas, _dsm) = FakeDsm::start().await;
-    let client = Client::new(&nas.url(), None).unwrap();
+    let client = Client::new(&nas.url(), None, None).unwrap();
     client.discover().await.unwrap();
     let required = |e| matches!(e, DsmError::LoginRequired);
     assert!(required(list_albums(&client, 0, 1).await.unwrap_err()));

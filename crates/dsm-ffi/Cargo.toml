@@ -14,7 +14,7 @@ name = "dsm_ffi"
 dsm-audiostation.workspace = true
 dsm-core.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
 uniffi.workspace = true
 
 [dev-dependencies]
