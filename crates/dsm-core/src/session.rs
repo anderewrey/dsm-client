@@ -144,7 +144,11 @@ impl Client {
     ) -> Result<T, DsmError> {
         let nas = self.connection().await?;
         let at = |nas| self.call_at(nas, sid, api, supported, method, params);
-        match at(nas.clone()).await {
+        let first = tokio::select! {
+            result = at(nas.clone()) => result,
+            nas = self.better_than(&nas) => return at(nas).await,
+        };
+        match first {
             // Safe to repeat: these calls only read.
             Err(e) if e.is_network() => match self.elsewhere(&nas, &e).await? {
                 Some(nas) => at(nas).await,

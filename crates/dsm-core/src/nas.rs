@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-use tokio::time::sleep_until;
+use tokio::time::{sleep, sleep_until};
 use url::Url;
 
 use crate::DsmError;
@@ -24,6 +24,10 @@ use crate::session::Work;
 
 /// How long the addresses of a stage have before those of the next one are tried too.
 const HEAD_START: Duration = Duration::from_secs(3);
+
+/// How long a call may wait at one address before the NAS is looked for at the others too. The LAN
+/// address does not refuse a phone that left home: it says nothing.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 /// How the NAS is reached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -170,6 +174,23 @@ impl Client {
             format!("the NAS no longer answers there: {error}")
         });
         self.search(Some(nas)).await.map(Some)
+    }
+
+    /// Resolves if a call at `nas` lasts and another address answers meanwhile. If the NAS is found
+    /// where it was, it is only slow: then this never resolves, and the call goes on.
+    pub(crate) async fn better_than(&self, nas: &Arc<Connection>) -> Arc<Connection> {
+        if self.0.locator.is_some() {
+            sleep(PATIENCE).await;
+            self.log(LogLevel::Info, || {
+                "no answer yet: looking around".to_owned()
+            });
+            if let Ok(found) = self.search(Some(nas)).await
+                && found.webapi != nas.webapi
+            {
+                return found;
+            }
+        }
+        std::future::pending().await
     }
 
     /// Finds the NAS, or waits for the search already running. It runs as its own task: cancelling

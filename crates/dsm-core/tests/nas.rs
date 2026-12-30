@@ -4,6 +4,7 @@
 //! Finding a NAS that has several addresses, and finding it again when the network changes.
 
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -11,7 +12,7 @@ use dsm_core::{
     Address, Client, Credentials, DsmError, Locator, Nas, Route, SecondFactor, Secret, Session,
     SessionKeeper, Stage, Work,
 };
-use mock_nas::{Cert, FakeDsm, MockNas, Reply};
+use mock_nas::{Cert, FakeDsm, MockNas, Reply, Request};
 
 const INFO: (&str, u32, &str) = ("SYNO.AudioStation.Info", 6, "getinfo");
 
@@ -219,6 +220,62 @@ async fn leaving_home_during_use() {
 }
 
 #[tokio::test]
+async fn an_address_that_goes_silent_is_not_waited_for() {
+    let dsm = FakeDsm::new();
+    let outside = door(&dsm).await;
+    let silent = Arc::new(AtomicBool::new(false));
+    let (served, is_silent) = (dsm.clone(), silent.clone());
+    let home = MockNas::start(Cert::Trusted, move |request| {
+        let hour = Duration::from_secs(3600);
+        match is_silent.load(Ordering::SeqCst) {
+            true => Reply::status(200).after(hour),
+            false => served.reply(request),
+        }
+    })
+    .await;
+    let book = Arc::new(Book::default());
+    *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
+    let client = client(&book);
+    client.login(&known_device()).await.unwrap();
+
+    book.remembered
+        .lock()
+        .unwrap()
+        .push(at(Route::Direct, outside.url()));
+    silent.store(true, Ordering::SeqCst);
+    let start = Instant::now();
+    info(&client).await.unwrap();
+    assert!(start.elapsed() < Duration::from_secs(5), "{start:?}");
+    assert_eq!(client.route(), Some(Route::Direct));
+    assert_eq!(dsm.logins().len(), 1);
+}
+
+#[tokio::test]
+async fn a_slow_nas_is_not_asked_twice() {
+    let dsm = FakeDsm::new();
+    let served = dsm.clone();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let nas = MockNas::start(Cert::Trusted, move |request| {
+        let reply = served.reply(request);
+        match request.param("method") {
+            "getinfo" => {
+                count.fetch_add(1, Ordering::SeqCst);
+                reply.after(Duration::from_secs(4))
+            }
+            _ => reply,
+        }
+    })
+    .await;
+    let book = Arc::new(Book::default());
+    *book.remembered.lock().unwrap() = vec![at(Route::Lan, nas.url())];
+    let client = client(&book);
+    client.login(&known_device()).await.unwrap();
+    info(&client).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
 async fn a_session_tied_to_an_ip_is_renewed_at_the_new_address() {
     let dsm = FakeDsm::new();
     let (home, outside) = (door(&dsm).await, door(&dsm).await);
@@ -314,10 +371,26 @@ async fn a_nas_that_does_not_understand_the_short_question() {
     let served = dsm.clone();
     let nas = MockNas::start(Cert::Trusted, move |request| match request.param("query") {
         "" | "all" => served.reply(request),
-        _ => Reply::json(r#"{"data":{},"success":true}"#),
+        // Only the first of the names asked for.
+        names => served.reply(&Request {
+            query: [(
+                "query".to_owned(),
+                names.split(',').next().unwrap().to_owned(),
+            )]
+            .into(),
+            ..request.clone()
+        }),
     })
     .await;
-    let client = Client::new(&nas.url(), &["SYNO.AudioStation.Album"], None, None).unwrap();
+    let client = Client::new(
+        &nas.url(),
+        &["SYNO.API.Auth", "SYNO.AudioStation.Album"],
+        None,
+        None,
+    )
+    .unwrap();
     client.login(&known_device()).await.unwrap();
-    assert_eq!(client.route(), Some(Route::Direct));
+    let album: Result<serde_json::Value, _> =
+        client.call("SYNO.AudioStation.Album", 3, "list", &[]).await;
+    album.unwrap();
 }

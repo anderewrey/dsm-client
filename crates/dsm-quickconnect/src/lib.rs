@@ -147,7 +147,7 @@ impl Directory {
     /// offer. Its port changes from one time to the next.
     ///
     /// The relay has two addresses. This one passes the encrypted connection on to the NAS, whose
-    /// certificate it shows. The other, the web portal's (`<id>.<region>.quickconnect.to`), shows
+    /// certificate it shows (seen on one NAS). The other, the web portal's (`<id>.<region>.quickconnect.to`), shows
     /// Synology's: what goes through can be read there, so it is not used.
     pub async fn relay(
         &self,

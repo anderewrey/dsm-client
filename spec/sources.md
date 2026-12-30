@@ -304,6 +304,8 @@ any cookie or header. Times are those of dsm-client, one address at a time: new 
 - The port of the relay changes: 16448 in the capture, 19724 here.
 - This contradicts the *reported* need for cookies, `Origin` and `Referer`, for `SYNO.API.Info`. Not tested through the
   relay: a login, a long audio stream, seeking.
+- An unknown ID answers `errno` 4, `suberrno` 1, "Alias not found" (asked with a made-up ID, 2026-12-30). A known one
+  without the service asked for answers `suberrno` 3.
 - `query.cgi` accepts a short list: `query=SYNO.API.Auth` answers 92 bytes instead of 112 kB. With Android's client,
   that saves about 0.03 s at home, 0.3 to 0.4 s on mobile data, 0.1 to 0.5 s through the relay.
 - `smartdns.host` is empty and there is no IPv6 name here, unlike the capture, however the question is asked. Not

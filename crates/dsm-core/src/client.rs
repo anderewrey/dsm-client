@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use url::Url;
 
 use crate::DsmError;
-use crate::auth::{self, Secret};
+use crate::auth::Secret;
 use crate::discovery::{ApiInfo, ApiRegistry};
 use crate::envelope;
 use crate::log::{LogLevel, Logger};
@@ -109,8 +109,8 @@ impl Client {
         }
         if !self.0.apis.is_empty() {
             let registry = self.list_apis(nas, &self.0.apis.join(",")).await?;
-            // Every DSM has it: without it, the short question was not understood.
-            if registry.get(auth::API).is_some() {
+            // One missing: not installed, or the short question was not understood.
+            if self.0.apis.iter().all(|api| registry.get(api).is_some()) {
                 return Ok(registry);
             }
         }

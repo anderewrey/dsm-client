@@ -37,7 +37,7 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
   first-use trust goes through the `TrustPrompt` callback.
 - One address given by the app, or several given by a `Locator` (the trait that `dsm-ffi` implements with
   `dsm-quickconnect`). The direct ones are tried together and the first DSM to answer is used; the relay comes last.
-  A call that loses the NAS starts one search, shared by all calls, and is made again. A login is only sent again if
+  A call that loses the NAS, or waits for it for 3 s, starts one search, shared by all calls, and is made again. A login is only sent again if
   it never left. The certificate is checked against the name used at each connection.
 - Discovery via `SYNO.API.Info` (`query.cgi`): registry of API names, paths and version ranges.
 - Version negotiation: highest version supported by both the NAS and the library.
