@@ -45,6 +45,10 @@ jobs:
 
   swift:
     runs-on: macos-latest
+    env:
+      # Without them, the C code of aws-lc is built for the newest iOS and does not link with Rust's.
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain || rustup toolchain install
@@ -56,4 +60,5 @@ jobs:
           cargo build -p dsm-ffi --release --target aarch64-apple-ios-sim
           ls -l target/aarch64-apple-ios/release/libdsm_ffi.*
       - name: Generate, compile and run the Swift bindings on macOS
+        if: always()
         run: bindings/smoke.sh swift
