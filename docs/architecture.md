@@ -101,7 +101,7 @@ docs/adr/
 
 ## Testing
 
-- Rust unit tests and fixture-based tests against a mock HTTP server.
+- Rust unit tests and fixture-based tests against an HTTPS mock NAS (`crates/mock-nas`).
 - Live tests against a real NAS, opt-in via environment variables.
 - One smoke test per binding (Kotlin, Swift, Python) using fake callbacks and the mock server.
 

@@ -215,8 +215,8 @@ Status: *reported* (N4S4, hacf-fr, Sillon's behaviour) unless marked *hypothesis
    `format=cookie`. Sillon logs in with Auth v7, `format=sid`, `session=AudioStation` without it.
    Open question on DSM 7.2+: is it optional for API clients? Plan: log in with version 6 by default
    (officially recommended), keep v7/Noise out unless proved necessary.
-4. **`SYNO.API.Encryption`** (RSA + AES of login params) only matters over plain HTTP. Out of scope
-   while dsm-client is HTTPS-only (plain HTTP on LAN is an open question in `docs/plan.md`).
+4. **`SYNO.API.Encryption`** (RSA + AES of login params) only matters over plain HTTP. Out of scope:
+   dsm-client is HTTPS-only.
 5. **Error 150** (IP mismatch with login IP): a phone moving from Wi-Fi (LAN endpoint) to mobile
    data (DDNS / relay) may invalidate the `sid` if the NAS enforces IP binding. Treat 150 like a session
    error (re-login once). Open question: is it an opt-in DSM setting?

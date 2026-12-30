@@ -13,11 +13,12 @@ name = "dsm_ffi"
 [dependencies]
 dsm-core.workspace = true
 thiserror.workspace = true
-uniffi = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+uniffi.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-wiremock.workspace = true
+mock-nas.workspace = true
 
 # Android: the platform certificate verifier needs a JNI init call with a Context.
 [target.'cfg(target_os = "android")'.dependencies]

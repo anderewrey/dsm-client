@@ -1,0 +1,43 @@
+//! The tokio runtime owned by the library.
+//!
+//! UniFFI polls an async function on the thread of the foreign caller. Apps call from their UI
+//! thread, so the work itself (network, TLS, JSON) runs here and the caller only waits.
+
+use std::future::Future;
+use std::sync::OnceLock;
+
+use tokio::runtime::{Builder, Runtime};
+use tokio::task::JoinHandle;
+
+fn runtime() -> &'static Runtime {
+    static RUNTIME: OnceLock<Runtime> = OnceLock::new();
+    RUNTIME.get_or_init(|| {
+        Builder::new_multi_thread()
+            // The work is mostly waiting for the NAS; two threads keep one free if a callback
+            // implemented by the app is slow.
+            .worker_threads(2)
+            .thread_name("dsm-client")
+            .enable_all()
+            .build()
+            .expect("cannot start the dsm-client threads")
+    })
+}
+
+/// Runs `work` on the library's threads. Dropping the returned future cancels the work.
+pub(crate) async fn run<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> T {
+    let mut task = AbortOnDrop(runtime().spawn(work));
+    match (&mut task.0).await {
+        Ok(value) => value,
+        // The runtime is never shut down and only a drop aborts, so this is a panic: pass it on.
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    }
+}
+
+/// Dropping a tokio `JoinHandle` leaves its task running; a cancelled call must stop.
+struct AbortOnDrop<T>(JoinHandle<T>);
+
+impl<T> Drop for AbortOnDrop<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}

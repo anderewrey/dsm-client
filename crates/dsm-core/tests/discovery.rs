@@ -1,61 +1,30 @@
-//! Discovery against a mock server replaying the captured fixtures.
-
-use std::path::PathBuf;
+//! Discovery against an HTTPS mock NAS replaying the captured fixtures.
 
 use dsm_core::{Client, DsmError};
-use wiremock::matchers::{method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use mock_nas::{Cert, DSM_741, MockNas, Reply};
 
-const DSM_741: &str = "dsm-7.4.1-90080-Update-2";
-
-/// Status, content type and body of a captured fixture.
-fn fixture(dsm: &str, name: &str) -> (u16, String, Vec<u8>) {
-    let file: PathBuf = [
-        env!("CARGO_MANIFEST_DIR"),
-        "..",
-        "..",
-        "fixtures",
-        dsm,
-        &format!("{name}.json"),
-    ]
-    .iter()
-    .collect();
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
-    let record: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let response = &record["response"];
-    let content_type = response["headers"]
-        .as_array()
+async fn discover_error(url: &str) -> DsmError {
+    Client::new(url, None)
         .unwrap()
-        .iter()
-        .find(|h| h[0].as_str().unwrap().eq_ignore_ascii_case("content-type"))
-        .map(|h| h[1].as_str().unwrap().to_owned())
-        .unwrap_or_else(|| "application/json".to_owned());
-    let body = serde_json::to_vec(&response["body"]).unwrap();
-    (
-        response["status"].as_u64().unwrap() as u16,
-        content_type,
-        body,
-    )
-}
-
-async fn serve(server: &MockServer, dsm: &str, name: &str) {
-    let (status, content_type, body) = fixture(dsm, name);
-    Mock::given(method("GET"))
-        .and(path("/webapi/query.cgi"))
-        .and(query_param("api", "SYNO.API.Info"))
-        .and(query_param("query", "all"))
-        .respond_with(ResponseTemplate::new(status).set_body_raw(body, &content_type))
-        .mount(server)
-        .await;
+        .discover()
+        .await
+        .unwrap_err()
 }
 
 #[tokio::test]
 async fn discovers_the_captured_nas() {
-    let server = MockServer::start().await;
-    serve(&server, DSM_741, "info_query_all").await;
+    let nas = MockNas::start(Cert::Trusted, |path, query| {
+        assert_eq!(path, "/webapi/query.cgi");
+        assert_eq!(query, "api=SYNO.API.Info&version=1&method=query&query=all");
+        Reply::fixture(DSM_741, "info_query_all")
+    })
+    .await;
 
-    let client = Client::new(&server.uri(), None).unwrap();
-    let apis = client.discover().await.unwrap();
+    let apis = Client::new(&nas.url(), None)
+        .unwrap()
+        .discover()
+        .await
+        .unwrap();
 
     assert_eq!(apis.len(), 987);
     let auth = apis.get("SYNO.API.Auth").unwrap();
@@ -64,64 +33,75 @@ async fn discovers_the_captured_nas() {
     assert_eq!(apis.names_with_prefix("SYNO.AudioStation.").len(), 27);
     let album = apis.get("SYNO.AudioStation.Album").unwrap();
     assert_eq!(album.path, "AudioStation/album.cgi");
-    assert!(
-        apis.get("SYNO.AudioStation.Pin")
-            .unwrap()
-            .json_request_format()
-    );
+    let pin = apis.get("SYNO.AudioStation.Pin").unwrap();
+    assert!(pin.json_request_format());
 }
 
 #[tokio::test]
 async fn base_url_with_a_path_prefix() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/prefix/webapi/query.cgi"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(
-            r#"{"success":true,"data":{"SYNO.API.Info":{"path":"query.cgi","minVersion":1,"maxVersion":1}}}"#,
-            "text/plain",
-        ))
-        .mount(&server)
-        .await;
-    let client = Client::new(&format!("{}/prefix", server.uri()), None).unwrap();
-    assert_eq!(client.discover().await.unwrap().len(), 1);
+    let nas = MockNas::start(Cert::Trusted, |path, _| match path {
+        "/prefix/webapi/query.cgi" => Reply::fixture(DSM_741, "info_query_all"),
+        _ => Reply::status(404),
+    })
+    .await;
+    let client = Client::new(&format!("{}/prefix", nas.url()), None).unwrap();
+    assert_eq!(client.discover().await.unwrap().len(), 987);
 }
 
 #[tokio::test]
 async fn dsm_error_is_reported_with_its_api() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(r#"{"error":{"code":105},"success":false}"#, "text/plain"),
-        )
-        .mount(&server)
-        .await;
-    let err = Client::new(&server.uri(), None)
-        .unwrap()
-        .discover()
-        .await
-        .unwrap_err();
+    let nas = MockNas::always(Reply::fixture(DSM_741, "expired_album_list")).await;
+    let err = discover_error(&nas.url()).await;
     assert!(matches!(err, DsmError::Api { code: 105, ref api } if api == "SYNO.API.Info"));
 }
 
 #[tokio::test]
 async fn http_error_status() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(404))
-        .mount(&server)
-        .await;
-    let err = Client::new(&server.uri(), None)
-        .unwrap()
-        .discover()
-        .await
-        .unwrap_err();
+    let nas = MockNas::always(Reply::status(404)).await;
+    let err = discover_error(&nas.url()).await;
     assert!(matches!(err, DsmError::HttpStatus(404)));
 }
 
+#[tokio::test]
+async fn refuses_certificates_that_do_not_prove_the_nas_identity() {
+    for (cert, reason) in [
+        (Cert::SelfSigned, "UnknownIssuer"),
+        (Cert::Expired, "expired"),
+        (Cert::WrongName, "not valid for name"),
+    ] {
+        let nas = MockNas::start(cert, |_, _| panic!("the request must not be sent")).await;
+        let err = discover_error(&nas.url()).await;
+        assert!(
+            matches!(&err, DsmError::Network(m) if m.contains(reason)),
+            "{cert:?}: {err}"
+        );
+    }
+}
+
+/// The author's NAS on the LAN: a valid certificate, issued for the DDNS name, not for the IP.
+#[tokio::test]
+async fn refuses_a_valid_certificate_reached_by_ip() {
+    let nas = MockNas::always(Reply::fixture(DSM_741, "info_query_all")).await;
+    let err = discover_error(&nas.url_by_ip()).await;
+    assert!(
+        matches!(&err, DsmError::Network(m) if m.contains("not valid for name")),
+        "{err}"
+    );
+}
+
+#[tokio::test]
+async fn network_errors_do_not_contain_the_url() {
+    // Later calls carry the session id in the query.
+    let err = discover_error("https://localhost:1/secret-path").await;
+    let text = format!("{err} {err:?}");
+    assert!(matches!(err, DsmError::Network(_)));
+    assert!(!text.contains("secret-path"), "{text}");
+    assert!(!text.contains("SYNO.API.Info"), "{text}");
+}
+
 #[test]
-fn rejects_unusable_urls() {
-    for url in ["nas.local:5001", "ftp://nas", "https://"] {
+fn only_https_urls_are_accepted() {
+    for url in ["nas.local:5001", "ftp://nas", "https://", "http://nas:5000"] {
         assert!(
             matches!(Client::new(url, None), Err(DsmError::InvalidUrl(_))),
             "{url}"

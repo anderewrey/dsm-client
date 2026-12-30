@@ -4,73 +4,86 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dsm_ffi::{DsmClient, DsmError, LogLevel, Logger};
-use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use mock_nas::{DSM_741, MockNas, Reply};
 
+/// Records each line with the thread it came from.
 #[derive(Default)]
-struct Lines(Mutex<Vec<(LogLevel, String)>>);
+struct Lines(Mutex<Vec<(String, String)>>);
 
 impl Logger for Lines {
-    fn log(&self, level: LogLevel, message: String) {
-        self.0.lock().unwrap().push((level, message));
+    fn log(&self, _level: LogLevel, message: String) {
+        let thread = std::thread::current().name().unwrap_or("?").to_owned();
+        self.0.lock().unwrap().push((thread, message));
     }
 }
 
 impl Lines {
     fn contains(&self, needle: &str) -> bool {
-        self.0
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|(_, m)| m.contains(needle))
+        let lines = self.0.lock().unwrap();
+        lines.iter().any(|(_, m)| m.contains(needle))
     }
 }
 
-const INFO: &str = r#"{"success":true,"data":{
-  "SYNO.API.Info":{"path":"query.cgi","minVersion":1,"maxVersion":1},
-  "SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7},
-  "SYNO.AudioStation.Album":{"path":"AudioStation/album.cgi","minVersion":1,"maxVersion":3},
-  "SYNO.AudioStation.Song":{"path":"AudioStation/song.cgi","minVersion":1,"maxVersion":3}}}"#;
+fn info() -> Reply {
+    Reply::fixture(DSM_741, "info_query_all")
+}
 
 #[tokio::test]
 async fn discover_summary_and_logs() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/webapi/query.cgi"))
-        .respond_with(ResponseTemplate::new(200).set_body_raw(INFO, "text/plain"))
-        .mount(&server)
-        .await;
+    let nas = MockNas::always(info()).await;
     let lines = Arc::new(Lines::default());
-    let client = DsmClient::new(server.uri(), Some(lines.clone())).unwrap();
+    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
 
     let summary = client.discover().await.unwrap();
 
-    assert_eq!(summary.api_count, 4);
+    assert_eq!(summary.api_count, 987);
     assert_eq!(summary.auth_max_version, Some(7));
-    assert_eq!(summary.audio_station_api_count, 2);
-    assert!(lines.contains("discover: 4 APIs"));
+    assert_eq!(summary.audio_station_api_count, 27);
+    assert!(lines.contains("discover: 987 APIs"));
     assert!(!lines.contains("dropped before completion"));
 }
 
 #[tokio::test]
-async fn cancelling_drops_the_request() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_raw(INFO, "text/plain")
-                .set_delay(Duration::from_secs(10)),
-        )
-        .mount(&server)
-        .await;
+async fn work_runs_on_the_library_threads() {
+    let nas = MockNas::always(info()).await;
     let lines = Arc::new(Lines::default());
-    let client = DsmClient::new(server.uri(), Some(lines.clone())).unwrap();
+    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
+    client.discover().await.unwrap();
+    let lines = lines.0.lock().unwrap();
+    assert!(!lines.is_empty());
+    for (thread, message) in lines.iter() {
+        assert_eq!(thread, "dsm-client", "{message}");
+    }
+}
+
+#[tokio::test]
+async fn cancelling_stops_the_request() {
+    let nas = MockNas::always(info().after(Duration::from_secs(10))).await;
+    let lines = Arc::new(Lines::default());
+    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
 
     // What a cancelled coroutine does to the Rust future: drop it before completion.
-    let result = tokio::time::timeout(Duration::from_millis(200), client.discover()).await;
-
+    let result = tokio::time::timeout(Duration::from_millis(300), client.discover()).await;
     assert!(result.is_err(), "the call should still have been pending");
-    assert!(lines.contains("discover: dropped before completion"));
+
+    // The work stops on the library's threads, shortly after.
+    for _ in 0..100 {
+        if lines.contains("discover: dropped before completion") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the request kept running after the call was cancelled");
+}
+
+#[tokio::test]
+async fn an_error_is_not_logged_as_a_cancellation() {
+    let nas = MockNas::always(Reply::status(500)).await;
+    let lines = Arc::new(Lines::default());
+    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
+    let err = client.discover().await.unwrap_err();
+    assert!(matches!(err, DsmError::HttpStatus { status: 500 }));
+    assert!(!lines.contains("dropped before completion"));
 }
 
 #[test]

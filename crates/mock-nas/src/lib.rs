@@ -1,0 +1,222 @@
+//! A mock DSM NAS for tests. It only speaks HTTPS, like dsm-client.
+//!
+//! It creates a throwaway certificate authority per process and makes the platform trust it
+//! through `SSL_CERT_FILE`, the standard way to add a CA on Linux. dsm-client is therefore tested
+//! with the certificate verification it ships with: no test hook, no disabled check.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use http_body_util::Full;
+use hyper::body::{Bytes, Incoming};
+use hyper::service::service_fn;
+use hyper_util::rt::TokioIo;
+use rcgen::{
+    BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair, KeyUsagePurpose,
+};
+use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
+use tokio_rustls::rustls::ServerConfig;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::pki_types::PrivatePkcs8KeyDer;
+
+/// Fixtures of the author's NAS.
+pub const DSM_741: &str = "dsm-7.4.1-90080-Update-2";
+
+/// The certificate the mock presents. Its base URL is always `https://localhost:<port>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cert {
+    /// Issued for `localhost` by the trusted test CA.
+    Trusted,
+    /// Issued by the trusted test CA, for another name.
+    WrongName,
+    /// Issued for `localhost` by the trusted test CA, but expired.
+    Expired,
+    /// Self-signed: no trusted CA vouches for it.
+    SelfSigned,
+}
+
+/// One HTTP answer.
+#[derive(Debug, Clone)]
+pub struct Reply {
+    pub status: u16,
+    pub content_type: String,
+    pub body: Vec<u8>,
+    pub delay: Duration,
+}
+
+impl Reply {
+    /// A body as DSM usually sends it: HTTP 200, JSON labelled `text/plain`.
+    pub fn json(body: &str) -> Self {
+        Self {
+            status: 200,
+            content_type: "text/plain; charset=\"UTF-8\"".to_owned(),
+            body: body.as_bytes().to_vec(),
+            delay: Duration::ZERO,
+        }
+    }
+
+    pub fn status(status: u16) -> Self {
+        Self {
+            status,
+            ..Self::json("")
+        }
+    }
+
+    /// Status, content type and body of a captured fixture.
+    pub fn fixture(dsm: &str, name: &str) -> Self {
+        let file: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "..", "fixtures", dsm]
+            .iter()
+            .collect::<PathBuf>()
+            .join(format!("{name}.json"));
+        let text =
+            std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        let record: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let response = &record["response"];
+        let content_type = response["headers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h[0].as_str().unwrap().eq_ignore_ascii_case("content-type"))
+            .map(|h| h[1].as_str().unwrap().to_owned())
+            .expect("fixture without a content type");
+        Self {
+            status: response["status"].as_u64().unwrap() as u16,
+            content_type,
+            body: serde_json::to_vec(&response["body"]).unwrap(),
+            delay: Duration::ZERO,
+        }
+    }
+
+    pub fn after(mut self, delay: Duration) -> Self {
+        self.delay = delay;
+        self
+    }
+}
+
+/// A running mock NAS; it stops when dropped.
+pub struct MockNas {
+    addr: SocketAddr,
+    server: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for MockNas {
+    fn drop(&mut self) {
+        self.server.abort();
+    }
+}
+
+impl MockNas {
+    /// Starts a mock whose `handler` maps a path and query string to a reply.
+    pub async fn start<F>(cert: Cert, handler: F) -> Self
+    where
+        F: Fn(&str, &str) -> Reply + Send + Sync + 'static,
+    {
+        let acceptor = TlsAcceptor::from(Arc::new(server_config(cert)));
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handler = Arc::new(handler);
+        let server = tokio::spawn(async move {
+            while let Ok((tcp, _)) = listener.accept().await {
+                let (acceptor, handler) = (acceptor.clone(), handler.clone());
+                tokio::spawn(async move {
+                    // A client that rejects the certificate ends the handshake: nothing to serve.
+                    let Ok(tls) = acceptor.accept(tcp).await else {
+                        return;
+                    };
+                    let service = service_fn(move |request: hyper::Request<Incoming>| {
+                        let handler = handler.clone();
+                        async move {
+                            let uri = request.uri();
+                            let reply = handler(uri.path(), uri.query().unwrap_or(""));
+                            tokio::time::sleep(reply.delay).await;
+                            Ok::<_, Infallible>(
+                                hyper::Response::builder()
+                                    .status(reply.status)
+                                    .header("Content-Type", reply.content_type)
+                                    .body(Full::new(Bytes::from(reply.body)))
+                                    .unwrap(),
+                            )
+                        }
+                    });
+                    let _ = hyper::server::conn::http1::Builder::new()
+                        .serve_connection(TokioIo::new(tls), service)
+                        .await;
+                });
+            }
+        });
+        Self { addr, server }
+    }
+
+    /// A trusted mock that gives the same reply to every request.
+    pub async fn always(reply: Reply) -> Self {
+        Self::start(Cert::Trusted, move |_, _| reply.clone()).await
+    }
+
+    pub fn url(&self) -> String {
+        format!("https://localhost:{}", self.addr.port())
+    }
+
+    /// The same mock reached by IP address, which its certificate does not cover: what happens
+    /// with a NAS on the LAN whose certificate is issued for its DDNS name.
+    pub fn url_by_ip(&self) -> String {
+        format!("https://{}", self.addr)
+    }
+}
+
+/// The test certificate authority, as a PEM file. Creating it also makes this process trust it.
+pub fn trusted_ca_file() -> PathBuf {
+    ca().1.clone()
+}
+
+fn ca() -> &'static (CertifiedIssuer<'static, KeyPair>, PathBuf) {
+    static CA: OnceLock<(CertifiedIssuer<'static, KeyPair>, PathBuf)> = OnceLock::new();
+    CA.get_or_init(|| {
+        let mut params = CertificateParams::default();
+        params
+            .distinguished_name
+            .push(DnType::CommonName, "mock-nas test CA");
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
+        let ca = CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap();
+        let file = std::env::temp_dir().join(format!("mock-nas-ca-{}.pem", std::process::id()));
+        std::fs::write(&file, ca.pem()).unwrap();
+        // SAFETY: runs once, before the first mock exists, and every test starts its mock before
+        // creating a client, so nothing in the process reads the variable at the same time.
+        unsafe { std::env::set_var("SSL_CERT_FILE", &file) };
+        (ca, file)
+    })
+}
+
+fn server_config(cert: Cert) -> ServerConfig {
+    let (ca, _) = ca();
+    let name = if cert == Cert::WrongName {
+        "nas.example.com"
+    } else {
+        "localhost"
+    };
+    let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
+    if cert == Cert::Expired {
+        params.not_before = rcgen::date_time_ymd(2020, 1, 1);
+        params.not_after = rcgen::date_time_ymd(2021, 1, 1);
+    }
+    let key = KeyPair::generate().unwrap();
+    let signed = if cert == Cert::SelfSigned {
+        params.self_signed(&key)
+    } else {
+        params.signed_by(&key, ca)
+    }
+    .unwrap();
+    ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![signed.der().clone()],
+            PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
+        )
+        .unwrap()
+}

@@ -15,5 +15,4 @@ url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-wiremock.workspace = true
-serde_json.workspace = true
+mock-nas.workspace = true

@@ -42,6 +42,8 @@ pub enum DsmError {
 
 impl From<reqwest::Error> for DsmError {
     fn from(e: reqwest::Error) -> Self {
+        // The URL may carry a session id in its query: it must never reach an error or a log.
+        let e = e.without_url();
         // Keep the whole source chain: TLS failures are only visible deep inside it.
         let mut message = e.to_string();
         let mut source = std::error::Error::source(&e);

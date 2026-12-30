@@ -1,15 +1,16 @@
 [workspace]
 resolver = "3"
-members = ["crates/dsm-core", "crates/dsm-ffi", "crates/uniffi-bindgen"]
+members = ["crates/dsm-core", "crates/dsm-ffi", "crates/mock-nas", "crates/uniffi-bindgen"]
 
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
 dsm-core = { path = "crates/dsm-core" }
+mock-nas = { path = "crates/mock-nas" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form", "query"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -17,7 +18,13 @@ thiserror = "2"
 url = "2"
 uniffi = "0.33"
 tokio = "1"
-wiremock = "0.6"
+
+# Test only (crates/mock-nas). All but rcgen are already in the tree through reqwest.
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
 
 [profile.release]
 # Size matters for mobile apps.

@@ -6,6 +6,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod runtime;
+
 uniffi::setup_scaffolding!();
 
 #[cfg(target_os = "android")]
@@ -32,7 +34,8 @@ impl From<dsm_core::LogLevel> for LogLevel {
     }
 }
 
-/// Implemented by the app to receive log lines. Called from library threads.
+/// Implemented by the app to receive log lines. Called from the library's own threads, never from
+/// the thread that made the call. Return quickly: a slow logger holds up the library.
 #[uniffi::export(with_foreign)]
 pub trait Logger: Send + Sync {
     fn log(&self, level: LogLevel, message: String);
@@ -113,11 +116,11 @@ pub struct DiscoverySummary {
 /// A client for one NAS endpoint.
 #[derive(uniffi::Object)]
 pub struct DsmClient {
-    inner: dsm_core::Client,
+    inner: Arc<dsm_core::Client>,
     logger: Option<Arc<dyn Logger>>,
 }
 
-#[uniffi::export(async_runtime = "tokio")]
+#[uniffi::export]
 impl DsmClient {
     /// `base_url`: `https://host[:port]`. No network access happens here.
     #[uniffi::constructor]
@@ -125,20 +128,26 @@ impl DsmClient {
         let core_logger = logger
             .clone()
             .map(|l| Arc::new(LoggerAdapter(l)) as Arc<dyn dsm_core::Logger>);
-        let inner = dsm_core::Client::new(&base_url, core_logger)?;
+        let inner = Arc::new(dsm_core::Client::new(&base_url, core_logger)?);
         Ok(Arc::new(Self { inner, logger }))
     }
 
     /// Lists the NAS APIs (unauthenticated). Cancelling the calling coroutine cancels the request.
     pub async fn discover(&self) -> Result<DiscoverySummary, DsmError> {
-        let guard = CancelGuard::new("discover", self.logger.clone());
-        let registry = self.inner.discover().await?;
-        guard.finish();
-        Ok(DiscoverySummary {
-            api_count: registry.len() as u32,
-            auth_max_version: registry.get("SYNO.API.Auth").map(|a| a.max_version),
-            audio_station_api_count: registry.names_with_prefix("SYNO.AudioStation.").len() as u32,
+        let (inner, logger) = (self.inner.clone(), self.logger.clone());
+        runtime::run(async move {
+            let guard = CancelGuard::new("discover", logger);
+            let result = inner.discover().await;
+            guard.finish();
+            let registry = result?;
+            Ok(DiscoverySummary {
+                api_count: registry.len() as u32,
+                auth_max_version: registry.get("SYNO.API.Auth").map(|a| a.max_version),
+                audio_station_api_count: registry.names_with_prefix("SYNO.AudioStation.").len()
+                    as u32,
+            })
         })
+        .await
     }
 }
 
@@ -165,8 +174,7 @@ impl CancelGuard {
 
 impl Drop for CancelGuard {
     fn drop(&mut self) {
-        // Dropped without finish(): either an error was returned, or the future was cancelled.
-        // Errors are reported to the app anyway; this line is the proof of cancellation.
+        // Dropped without finish(): the call was cancelled (or panicked).
         if !self.finished.load(Ordering::Relaxed) {
             if let Some(logger) = &self.logger {
                 logger.log(

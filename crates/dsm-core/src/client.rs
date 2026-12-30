@@ -22,12 +22,12 @@ pub struct Client {
 }
 
 impl Client {
-    /// Creates a client. No network access happens here.
+    /// Creates a client. No network access happens here. Only `https://` is accepted.
     pub fn new(base_url: &str, logger: Option<Arc<dyn Logger>>) -> Result<Self, DsmError> {
         let mut base = Url::parse(base_url).map_err(|e| DsmError::InvalidUrl(e.to_string()))?;
-        if !matches!(base.scheme(), "https" | "http") || base.host_str().is_none() {
+        if base.scheme() != "https" || base.host_str().is_none() {
             return Err(DsmError::InvalidUrl(
-                "expected http(s)://host[:port]".to_owned(),
+                "expected https://host[:port]".to_owned(),
             ));
         }
         if !base.path().ends_with('/') {
@@ -38,6 +38,8 @@ impl Client {
             .join("webapi/")
             .map_err(|e| DsmError::InvalidUrl(e.to_string()))?;
         let http = reqwest::Client::builder()
+            // Also refuses a redirect to http://.
+            .https_only(true)
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             .user_agent(concat!("dsm-client/", env!("CARGO_PKG_VERSION")))

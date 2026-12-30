@@ -23,7 +23,9 @@ Progress:
   verifier. Done.
 - 1a in the fork: `scripts/build-dsm-client.sh`, Gradle wiring, "DSM spike" debug screen, CI build
   and measurements. dsm-client is public since 2026-12-29, no deploy key needed. The library builds
-  for arm64-v8a and x86_64; getting the app itself to build is in progress.
+  for arm64-v8a and x86_64 and the app builds with it. First sizes (R8 release profile, stripped):
+  `libdsm_ffi.so` 3.39 MB arm64-v8a, 3.93 MB x86_64; JNA adds 0.18 MB per ABI; all aligned for 16 KB
+  pages.
 - 1a on the phone: not run yet.
 
 Notes from 1a:
@@ -39,12 +41,19 @@ Notes from 1a:
   typed exceptions, 50 concurrent clients.
 - UniFFI limits met: an error field cannot be called `message` (clashes with `Throwable`), and
   bindings must be generated before the library is stripped.
-- **Rust futures are polled on the caller's thread**, not on a tokio worker: called from the Android
-  main dispatcher, JSON decoding and logger callbacks run on the UI thread. To settle before 1b:
-  spawn on the tokio runtime inside `dsm-ffi` (keeping cancellation), or require apps to call from a
-  background dispatcher. The first is safer for every consumer.
-- The fork compiling Rust is slow (about 4 min cold, 45 s with a warm cache). A prebuilt AAR published
-  by dsm-client's CI would remove Rust and the NDK from the app build.
+- Threads: UniFFI polls Rust futures on the caller's thread, so an app calling from its UI thread
+  would decode JSON there. `dsm-ffi` now runs every call on its own tokio runtime (two threads) and
+  aborts the work when the call is cancelled. Same behaviour for Kotlin, Swift and Python.
+- Without `DsmAndroid.init(context)` the first HTTPS connection panics. Android is the only platform
+  that needs such a call; the packaged library should do it by itself.
+- **HTTPS only (author's decision, 2026-12-30)**: `http://` URLs are refused, tests included.
+  `crates/mock-nas` is an HTTPS mock with its own CA, trusted through `SSL_CERT_FILE`, so tests go
+  through the certificate verification that ships. Self-signed, expired and wrong-name certificates
+  are refused, including a valid certificate reached by LAN IP (the author's case).
+- Network errors no longer contain the URL: later calls carry the `sid` in it.
+- Distribution: **no Maven for now (author's decision)**. The fork builds dsm-client from source at a
+  pinned commit. If that becomes a burden: a zip attached to a GitHub release, with the `.so` files, the
+  Kotlin sources and the R8 rules, which the app's script downloads instead of compiling.
 
 Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
 UniFFI, with workable async, cancellation, callbacks, size and performance?**
@@ -111,7 +120,7 @@ Dependencies to approve (one list):
 | dsm-core | `serde`, `serde_json` | DSM JSON envelope |
 | dsm-core | `thiserror`, `url` | error type, endpoint parsing |
 | dsm-ffi, uniffi-bindgen | `uniffi` (tokio support; `cli` for the bindgen) | bindings |
-| dev | `wiremock` | mock HTTP server for fixture tests |
+| dev | `rcgen`, `tokio-rustls`, `hyper` | HTTPS mock NAS (`crates/mock-nas`); only `rcgen` is new to the tree |
 | fork | `net.java.dev.jna:jna` (aar), `org.rustls:rustls-platform-verifier` (aar) | runtime of UniFFI bindings; Android part of the verifier |
 | fork CI | cargo-ndk, Rust Android targets | build the `.so` |
 
@@ -145,7 +154,6 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
 | Session resume across app restarts via `SecretStore` (former ADR-0006 idea) | Playback step |
 | Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | Decide in step 1; more captures if someone has another version |
-| Plain HTTP on LAN (port 5000): allowed or not | Decide in step 1 |
 | Error 150 when switching endpoints with the same `sid` | Live test (LAN, then mobile data) |
 | QuickConnect regional variants (`sites` redirect), relay through `request_tunnel` data | QuickConnect step |
 | Relay: cookies and headers for API calls and for streams played by ExoPlayer | Live test in the fork |
