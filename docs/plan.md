@@ -127,7 +127,7 @@ No new dependency. Search, playlists and album covers wait.
 Decided with it: ADR-0009, proposed. Next, to be decided by the author: whether the small app that holds the provider
 leaves the fork for a repository of its own.
 
-Players, from their sources (2026-12-30; only Fermata was tried):
+Players, from their sources (2026-12-30; foobar2000 from its forum; only Fermata was tried with our provider):
 
 - [Fermata](https://github.com/AndreyPavlenko/Fermata) (GPL-3.0, active) is the first choice. It is made for folders,
   remembers the last song of each, opens any folder of the system picker, and lists a folder only when it is opened. It
@@ -135,6 +135,12 @@ Players, from their sources (2026-12-30; only Fermata was tried):
   show file names instead of titles.
 - [Symphony](https://github.com/zyrouge/symphony) (AGPL-3.0) opens such folders too, but reads the tags in every file
   of the collection during its scan: slow through the network.
+- [foobar2000](https://play.google.com/store/apps/details?id=com.foobar2000.foobar2000) (free, closed source) is the next one to try: its author
+  [opened it to folders of other apps](https://hydrogenaudio.org/index.php/topic,128884.0.html), and a user reports
+  browsing one without a scan. Whether its folder view shows titles or file names is not known.
+- [Resonus](https://github.com/juananzzz/resonus) (GPL-3.0) lists such folders, but keeps only the entries whose
+  document id ends with an audio extension, which the ids of our provider do not. It also makes each folder an album.
+- [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
 ## Horizon (one line each, will change)
