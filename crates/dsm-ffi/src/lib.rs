@@ -175,13 +175,13 @@ impl CancelGuard {
 impl Drop for CancelGuard {
     fn drop(&mut self) {
         // Dropped without finish(): the call was cancelled (or panicked).
-        if !self.finished.load(Ordering::Relaxed) {
-            if let Some(logger) = &self.logger {
-                logger.log(
-                    LogLevel::Debug,
-                    format!("{}: dropped before completion", self.call),
-                );
-            }
+        if !self.finished.load(Ordering::Relaxed)
+            && let Some(logger) = &self.logger
+        {
+            logger.log(
+                LogLevel::Debug,
+                format!("{}: dropped before completion", self.call),
+            );
         }
     }
 }
