@@ -47,6 +47,11 @@ pub(crate) async fn blocking<T: Send + 'static>(
     }
 }
 
+/// Runs a quick callback of the app soon, for functions that run on the caller's thread.
+pub(crate) fn later(callback: impl FnOnce() + Send + 'static) {
+    runtime().spawn(async move { callback() });
+}
+
 /// Dropping a tokio `JoinHandle` leaves its task running; a cancelled call must stop.
 struct AbortOnDrop<T>(JoinHandle<T>);
 

@@ -82,20 +82,15 @@ impl Client {
 
     /// To be called when the device changes network: the next call, and those under way, look for
     /// the NAS at once instead of waiting for an address that no longer answers. Costs nothing if
-    /// no call follows.
-    pub fn network_changed(&self) {
-        // The connections kept open belong to the old network.
-        match new_http() {
-            Ok(http) => *self.0.http.write().unwrap() = http,
-            Err(e) => self.log(LogLevel::Warn, || format!("network changed: {e}")),
-        }
+    /// no call follows. Logs nothing: it runs on the caller's thread.
+    pub fn network_changed(&self) -> Result<(), DsmError> {
+        let http = new_http().map(|http| *self.0.http.write().unwrap() = http);
         if let Some(nas) = self.current() {
             nas.doubtful.store(true, Ordering::SeqCst);
         }
         self.0.network.send_modify(|n| *n += 1);
-        self.log(LogLevel::Debug, || {
-            "the app says the network changed".to_owned()
-        });
+        // The connections kept open belong to the old network; an error leaves them in use.
+        http
     }
 
     pub(crate) fn http(&self) -> reqwest::Client {

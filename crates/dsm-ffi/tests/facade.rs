@@ -59,6 +59,22 @@ async fn work_runs_on_the_library_threads() {
     }
 }
 
+/// Apps call this from their UI thread, where a callback could block for ever.
+#[test]
+fn network_changed_does_not_call_the_app_back_on_its_thread() {
+    let lines = Arc::new(Lines::default());
+    let client = DsmClient::new("my-nas".into(), None, Some(lines.clone())).unwrap();
+    client.network_changed();
+    let start = std::time::Instant::now();
+    while !lines.contains("network changed") {
+        assert!(start.elapsed() < Duration::from_secs(5), "not logged");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for (thread, message) in lines.0.lock().unwrap().iter() {
+        assert_eq!(thread, "dsm-client", "{message}");
+    }
+}
+
 #[tokio::test]
 async fn cancelling_stops_the_request() {
     let nas = MockNas::always(info().after(Duration::from_secs(10))).await;

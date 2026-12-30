@@ -219,7 +219,13 @@ impl DsmClient {
     /// after a few seconds without answer. Does nothing by itself, and is harmless if nothing
     /// changed.
     pub fn network_changed(&self) {
-        self.inner.network_changed();
+        let result = self.inner.network_changed();
+        if let Some(logger) = self.logger.clone() {
+            runtime::later(move || match result {
+                Ok(()) => logger.log(LogLevel::Debug, "network changed".to_owned()),
+                Err(e) => logger.log(LogLevel::Warn, format!("network changed: {e}")),
+            });
+        }
     }
 
     /// How the NAS is reached now. `None` until a call finds it, and after it is lost.

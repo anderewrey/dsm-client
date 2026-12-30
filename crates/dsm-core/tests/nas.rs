@@ -285,7 +285,7 @@ async fn told_that_the_network_changed_the_next_call_does_not_wait() {
     let house = House::new().await;
     house.leave();
     let start = Instant::now();
-    house.client.network_changed();
+    house.client.network_changed().unwrap();
     // The player may still ask for a URL before that call.
     let url = house.client.authenticated_url(INFO.0, INFO.1, INFO.2, &[]);
     assert!(url.is_ok());
@@ -301,7 +301,7 @@ async fn told_that_the_network_changed_calls_under_way_do_not_wait() {
     let client = house.client.clone();
     let call = tokio::spawn(async move { info(&client).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
-    house.client.network_changed();
+    house.client.network_changed().unwrap();
     call.await.unwrap().unwrap();
     house.check(start, Duration::from_secs(2)).await;
 }
@@ -318,7 +318,7 @@ async fn a_search_starts_again_when_the_network_changes() {
     let login = tokio::spawn(async move { searching.login(&known_device()).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
     house.silent.store(false, Ordering::SeqCst);
-    client.network_changed();
+    client.network_changed().unwrap();
     login.await.unwrap().unwrap();
     assert!(start.elapsed() < Duration::from_secs(2));
     // The one of `House::new`, and this one, sent once.
@@ -347,7 +347,7 @@ async fn a_call_under_way_at_a_single_address_is_made_again() {
     let calling = client.clone();
     let call = tokio::spawn(async move { info(&calling).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
-    client.network_changed();
+    client.network_changed().unwrap();
     call.await.unwrap().unwrap();
     assert!(start.elapsed() < Duration::from_secs(2));
     assert_eq!(calls.load(Ordering::SeqCst), 2);
@@ -357,9 +357,9 @@ async fn a_call_under_way_at_a_single_address_is_made_again() {
 async fn a_change_of_network_with_a_single_address() {
     let (nas, dsm) = FakeDsm::start().await;
     let client = Client::new(&nas.url(), &[], None, None).unwrap();
-    client.network_changed();
+    client.network_changed().unwrap();
     client.login(&known_device()).await.unwrap();
-    client.network_changed();
+    client.network_changed().unwrap();
     info(&client).await.unwrap();
     assert_eq!(dsm.logins().len(), 1);
 }
