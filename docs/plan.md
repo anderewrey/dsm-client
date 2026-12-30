@@ -162,6 +162,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Session resume across app restarts via `SecretStore` (former ADR-0006 idea) | Playback step |
 | Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | Decide in step 1; more captures if someone has another version |
 | Error 150 when switching endpoints with the same `sid` | Live test (LAN, then mobile data) |
+| A `*.quickconnect.to` address typed as the NAS URL gives a `Decode` error: recognise it and resolve the ID, or refuse it with a clear message? | QuickConnect step |
 | QuickConnect regional variants (`sites` redirect), relay through `request_tunnel` data | QuickConnect step |
 | Relay: cookies and headers for API calls and for streams played by ExoPlayer | Live test in the fork |
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | Playback step |

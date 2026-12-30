@@ -276,6 +276,10 @@ Undocumented. Two flows are visible in the community code. Status: *reported* (N
    `https://<id>.<relay_region>.quickconnect.to`. Requests through the relay need `Origin`/`Referer`
    set to that URL and a first GET on `pingpong_path` to prime relay cookies.
 
+*Verified* (live test on the phone, 2026-12-30): `https://<id>.quickconnect.to` is not a DSM endpoint.
+`/webapi/query.cgi` there answers HTTP 2xx with a body that is not JSON (content not captured), so
+an ID must be resolved first; it cannot be used as a base URL.
+
 *Hypothesis* (design plan): build candidates (smartdns LAN/host/external, DDNS/FQDN, external IP, then relay last), probe
 them in parallel with an unauthenticated `SYNO.API.Info` query, return them ordered. The relay is
 slow (bandwidth-limited): report which kind of endpoint was chosen so apps can warn or lower quality.
