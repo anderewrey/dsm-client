@@ -103,21 +103,19 @@ maintain and with nothing more installed on the NAS? The collection is organised
 wrong. The player must be free, show folders first, and give each song of a mixed folder its own title and artist.
 No new dependency. Search, playlists and album covers wait.
 
-- **4a, capture** (approved, to be run by the author): `capture.py --folders`, or the button "Capture folders" on
-  the Debug page of the test app, which makes the same calls and replaces every name on the phone. Done when the fixtures say
-  how to list a folder and page through it, how to tell folders from songs, and what listing every song with its path
-  costs.
+- **4a, capture:** done (2026-12-30), from the test app. Folders are listed one at a time in about 0.1 s, so an app can
+  browse without a catalog; the whole collection with its paths takes about 6 s for 7642 songs, if an app needs one.
 - **4b, throwaway integration** in the test app of the Sillon fork (approved 2026-12-30, first trial with Fermata on the phone the same day). Android's own `DocumentsProvider`
   shows the NAS as a folder that players can open; dsm-client gives the URLs, the provider reads the bytes, and the
-  `sid` stays in the app. It shows the albums, a mix of songs from several albums, and the real folders through a raw call that moves to
-  dsm-client in 4c. A foreground service keeps the app alive while the player reads. Done when each
+  `sid` stays in the app. It shows the albums, a mix of songs from several albums, and the real folders. A foreground service keeps the app alive while the player reads. Done when each
   song keeps its own title and artist, seeking works, and the next song starts with the screen off.
   Seen in the log of the first trial, two minutes long: Fermata lists the real folders, albums and mix, opens songs
   from them, and no read failed. A folder is listed in about 0.1 s (once 4.6 s), and a song's first bytes come in 0.1
   to 1.5 s. Fermata lists the subfolders of what it shows, and opens some songs several times at once. The log does not
   show a song that ends by itself, the screen off, a seek, or what the titles look like: to be confirmed by the author.
-- **4c, dsm-client:** songs with their path, listed all at once or folder by folder (4a decides), and the URL of a
-  folder's cover. Tests with `mock-nas`, from Rust and Kotlin.
+- **4c, dsm-client:** `listFolder(folderId?, offset, limit)`, and the path and size of a song. Tested with `mock-nas` from
+  Rust and Kotlin, and used by the test app instead of its raw call. No folder cover: the NAS answered 404 for the
+  folder tried. No list of every song either, until an app needs a catalog.
 - **4d, the whole collection** in the player. Done when a badly tagged folder is found and played, and the music
   survives a change of network.
 
@@ -151,6 +149,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Only if v7 is ever needed: v6 works |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
 | Does a song keep its id after Audio Station indexes the collection again? | Compare two captures; matters as soon as an integration keeps ids |
+| Folder covers: `getfoldercover` gave 404 for the folder tried. No cover there, or a missing parameter? | Capture with a folder that has a cover in Audio Station; else use the cover of a song |
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | When the app needs it |
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | When browsing by artist is added |
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |
