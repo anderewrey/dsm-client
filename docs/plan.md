@@ -47,8 +47,10 @@ Progress:
 - **1b works end to end on the phone (2026-12-30)**: login, albums, songs of an album, and a song
   streamed from the real NAS by ExoPlayer from `streamUrl`. This is ADR-0001's own criterion for
   Android. The fix changed two things at once (`%20`, and no more `sort_by=track`), so which one made
-  the songs appear is not isolated. Still to confirm on the phone: a login without OTP thanks to the
-  device token, the order of the songs, FLAC, and the delay between the tap and the sound.
+  the songs appear is not isolated. The device token kept through `SecretStore` survives a full stop of
+  the app: no OTP at the next login. Albums come in alphabetical order. Not confirmed: the order of the
+  songs in an album, the delay between the tap and the sound. FLAC cannot be tested here: the author
+  has none.
 - Choices made in 1b: one login request, never retried; redirects are not followed (they could carry
   the password to another host); secrets only in POST bodies; a failing `SecretStore` costs an OTP,
   never a login; a device token DSM refuses is forgotten. Audio Station calls are GETs with the `sid`
