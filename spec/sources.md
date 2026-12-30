@@ -346,6 +346,10 @@ Parameters seen in community clients (*reported*: geloczi, jimrobs, Sillon's beh
 - Paging: `offset`, `limit` (`-1` = all), `library` (`personal`, `shared`, `all`), response `total`.
 - `additional`: `song_tag`, `song_audio`, `song_rating`, `avg_rating`; playlists:
   `songs`, `songs_total`, `songs_song_tag`, `songs_song_audio`.
+- `Folder.list` (*reported*: StreamMusic, g-amp; `capture.py --folders` checks it): `id=dir_<n>`, left out for the
+  root, with the paging and `additional` of `Song.list`. Response `{folder_total, id, items, offset, total}`; an item
+  is a folder (`id` `dir_<n>`, `type` `folder`) or a song (`id` `music_<n>`, `type` `file`), both with `path` and
+  `title`. `Cover.getfoldercover` takes `id=dir_<n>`.
 - Sort: `sort_by` (`title`, `album`, `album_artist`, `year`, `track`, `song_rating`, **`random`**;
   albums: `name`, `album_artist`, `year`, `time`), `sort_direction`.
   A server-side `random` sort would make random sampling a cheap primitive.

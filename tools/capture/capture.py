@@ -22,9 +22,11 @@ import http.client
 import ipaddress
 import json
 import os
+import posixpath
 import re
 import ssl
 import sys
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -224,16 +226,45 @@ class Capture:
         return "/webapi/" + self.apis[api]["path"]
 
     def api_call(self, label, api, wanted, method, sid, **params):
+        query = self._query(api, wanted, method, sid, params)
+        if query is None:
+            log(f"  {label}: {api} not present on this NAS, skipped")
+            return None
+        return self.call(label, "GET", self.path(api), params=query)[1]
+
+    def _query(self, api, wanted, method, sid, params):
         v = self.version(api, wanted)
         if v is None:
-            log(f"  {label}: {api} not present on this NAS, skipped")
             return None
         if self.apis[api].get("requestFormat") == "JSON":
             params = {k: json.dumps(val) for k, val in params.items()}
         query = {"api": api, "version": v, "method": method, **params}
         if sid:
             query["_sid"] = sid
-        return self.call(label, "GET", self.path(api), params=query)[1]
+        return query
+
+    def fetch(self, api, wanted, method, sid, **params):
+        """A call that is only used to find what to capture: nothing is written, not even raw.
+
+        Returns (data, seconds, bytes); data is None if the call failed.
+        """
+        query = self._query(api, wanted, method, sid, params)
+        if query is None:
+            return None, 0.0, 0
+        start = time.monotonic()
+        try:
+            _, headers, raw = self.http.request("GET", self.path(api), query)
+        except (OSError, http.client.HTTPException) as exc:
+            log(f"  {api} {method}: network error {exc!r}")
+            return None, time.monotonic() - start, 0
+        seconds = time.monotonic() - start
+        body = decode_body(headers, raw)
+        if not (isinstance(body, dict) and body.get("success")):
+            error = body.get("error") if isinstance(body, dict) else None
+            code = error.get("code") if isinstance(error, dict) else None
+            log(f"  {api} {method}: failed (error {code})")
+            return None, seconds, len(raw)
+        return body.get("data") or {}, seconds, len(raw)
 
 
 def login(cap, version, label, user, password, state, interactive=True):
@@ -316,6 +347,157 @@ def capture_audiostation(cap, sid):
     return song
 
 
+FOLDER = "SYNO.AudioStation.Folder"
+FOLDER_PARAMS = {"library": "all", "additional": "song_tag,song_audio,song_rating",
+                 "sort_by": "title", "sort_direction": "ASC"}
+WALK_PAGE = 1000
+MAX_WALK_PAGES = 100
+MAX_DEPTH = 20
+
+
+def list_all_songs(cap, sid):
+    """Every song with its path, in pages. Returns (songs, what the listing cost and proved)."""
+    songs, total, seconds, size, complete = [], None, [], 0, False
+    for _ in range(MAX_WALK_PAGES):
+        data, took, length = cap.fetch("SYNO.AudioStation.Song", 3, "list", sid,
+                                       offset=len(songs), limit=WALK_PAGE, library="all",
+                                       additional="song_tag,song_audio")
+        seconds.append(round(took, 2))
+        size += length
+        if data is None:
+            break
+        page = data.get("songs") or []
+        total = data.get("total")
+        songs += page
+        if not page or len(songs) >= (total or 0):
+            complete = True
+            break
+    paths = [s.get("path") for s in songs if s.get("path")]
+    return songs, {
+        "total": total, "received": len(songs), "complete": complete,
+        "distinct_ids": len({s.get("id") for s in songs}), "with_path": len(paths),
+        "folders_with_songs": len({posixpath.dirname(p) for p in paths}),
+        "page_size": WALK_PAGE, "seconds_per_page": seconds, "bytes": size,
+    }
+
+
+def choose_folders(songs):
+    """Paths worth capturing, smallest first: {label: [candidates]}."""
+    by_dir = {}
+    for song in songs:
+        if song.get("path"):
+            by_dir.setdefault(posixpath.dirname(song["path"]), []).append(song)
+    parents = set()
+    for path in by_dir:
+        while posixpath.dirname(path) not in ("", path):
+            path = posixpath.dirname(path)
+            parents.add(path)
+
+    def albums(path):
+        return {((s.get("additional") or {}).get("song_tag") or {}).get("album")
+                for s in by_dir[path]}
+
+    order = sorted(by_dir, key=lambda p: (len(by_dir[p]), p))
+    leaves = [p for p in order if p not in parents]
+    return by_dir, {
+        "plain": [p for p in leaves if len(by_dir[p]) >= 4 and len(albums(p)) == 1] or leaves,
+        "various": [p for p in leaves if len(albums(p)) >= 2],
+        "mixed": [p for p in order if p in parents],
+    }
+
+
+def list_folder(cap, sid, folder_id):
+    """Every item of a folder (None: the root), or None if a call failed."""
+    items = []
+    params = {**FOLDER_PARAMS, **({"id": folder_id} if folder_id else {})}
+    for _ in range(MAX_WALK_PAGES):
+        data = cap.fetch(FOLDER, 3, "list", sid, offset=len(items), limit=WALK_PAGE, **params)[0]
+        if data is None:
+            return None
+        page = data.get("items") or []
+        items += page
+        if not page or len(items) >= (data.get("total") or 0):
+            break
+    return items
+
+
+def is_folder(item):
+    return item.get("type") == "folder" or str(item.get("id", "")).startswith("dir_")
+
+
+def find_folder(cap, sid, target):
+    """Id of the folder at this path, walking down from the root. None if it is not found."""
+    folder_id = None
+    for _ in range(MAX_DEPTH):
+        nearest = None
+        for item in list_folder(cap, sid, folder_id) or []:
+            path = (item.get("path") or "").rstrip("/")
+            if is_folder(item) and path and (target == path or target.startswith(path + "/")):
+                nearest = (item.get("id"), path)
+                break
+        if not nearest or nearest[0] in (None, folder_id):
+            return None
+        folder_id = nearest[0]
+        if nearest[1] == target:
+            return folder_id
+    return None
+
+
+def capture_folder(cap, sid, label, folder_id):
+    """First items of a folder and, when it holds both, where the folders end and songs start."""
+    params = {**FOLDER_PARAMS, **({"id": folder_id} if folder_id else {})}
+    body = cap.api_call(label, FOLDER, 3, "list", sid, offset=0, limit=3, **params)
+    data = (body.get("data") or {}) if isinstance(body, dict) else {}
+    folders, total = data.get("folder_total"), data.get("total")
+    if isinstance(folders, int) and isinstance(total, int) and 0 < folders < total:
+        cap.api_call(label + "_boundary", FOLDER, 3, "list", sid,
+                     offset=folders - 1, limit=3, **params)
+    return total
+
+
+def capture_folders(cap, sid):
+    """Browsing by folder. Returns a summary without any name."""
+    capture_folder(cap, sid, "as_folder_root", None)
+    log("  Listing every song with its path (nothing is written)")
+    songs, listing = list_all_songs(cap, sid)
+    log(f"  {listing['received']} of {listing['total']} songs, "
+        f"{listing['folders_with_songs']} folders, {sum(listing['seconds_per_page']):.1f} s")
+    by_dir, choices = choose_folders(songs)
+    summary = {"song_listing": listing, "folders": {}}
+    paged = None
+    for label, candidates in choices.items():
+        folder_id = path = None
+        for path in candidates[:3]:
+            folder_id = find_folder(cap, sid, path)
+            if folder_id:
+                break
+        if not folder_id:
+            log(f"  as_folder_{label}: no such folder found, skipped")
+            summary["folders"][label] = {"candidates": len(candidates), "captured": False}
+            continue
+        total = capture_folder(cap, sid, f"as_folder_{label}", folder_id)
+        items = list_folder(cap, sid, folder_id) or []
+        summary["folders"][label] = {
+            "candidates": len(candidates), "captured": True,
+            "songs_match_song_listing": {i.get("id") for i in items if not is_folder(i)}
+            == {s.get("id") for s in by_dir[path]},
+        }
+        if paged is None:
+            paged = (folder_id, total)
+    if paged:
+        folder_id, total = paged
+        params = {**FOLDER_PARAMS, "id": folder_id}
+        cap.api_call("as_folder_page_2", FOLDER, 3, "list", sid, offset=3, limit=3, **params)
+        cap.api_call("as_folder_past_end", FOLDER, 3, "list", sid,
+                     offset=total if isinstance(total, int) else 100000, limit=3, **params)
+        cap.api_call("as_folder_getinfo", FOLDER, 3, "getinfo", sid, id=folder_id)
+        cap.api_call("as_cover_folder", "SYNO.AudioStation.Cover", 3, "getfoldercover", sid,
+                     id=folder_id)
+    cap.api_call("as_folder_unknown_id", FOLDER, 3, "list", sid, offset=0, limit=3,
+                 **FOLDER_PARAMS, id="dir_999999999")
+    return summary
+
+
 def capture_after_logout(cap, old_sid, song):
     """What does DSM answer to an API call and a stream with a dead sid?"""
     cap.api_call("expired_album_list", "SYNO.AudioStation.Album", 3, "list", old_sid,
@@ -394,6 +576,9 @@ SECRET_KEYS = {
 SECRET_SUBTREES = {"smartdns": "host"}
 LIBRARY_KEYS = {"title", "album", "artist", "album_artist", "composer", "genre", "name", "path",
                 "comment", "display_artist", "lyrics", "filename"}
+# Path segments that belong to DSM, not to the collection: kept in anonymized paths.
+DSM_SEGMENTS = {"music", "homes"}
+EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
 
 
 class Anonymizer:
@@ -405,6 +590,8 @@ class Anonymizer:
         self.exact_users = {}  # lowercased common-word account names -> placeholder
         self.kinds = {}  # secret -> kind, for the leak check
         self.library = {}  # exact library value -> placeholder
+        self.dirs = {}  # folder name -> placeholder
+        self.files = {}  # path of a file, without its extension -> placeholder
         self.placeholders = set()
 
     def _placeholder(self, kind, value):
@@ -496,8 +683,55 @@ class Anonymizer:
         s = self._sub_regex(IPV4_DASH_RE, s, "ipdash", lambda v: _is_ip(v.replace("-", ".")))
         return s
 
+    def _dir(self, name, after_homes=False):
+        if name.lower() in DSM_SEGMENTS and not after_homes:
+            return name
+        if after_homes:
+            user = self.text(name)
+            if user != name:
+                return user
+        if name not in self.dirs:
+            self.dirs[name] = self._placeholder("lib_dir", name)
+        return self.dirs[name]
+
+    def library_path(self, path, is_dir):
+        """Replace each segment: which folder holds what, and file extensions, stay visible."""
+        head, name = path.rstrip("/").rsplit("/", 1) if "/" in path.rstrip("/") else (None, path)
+        segments = [] if head is None else head.split("/")
+        out = [self._dir(s, i > 0 and segments[i - 1].lower() == "homes") if s else s
+               for i, s in enumerate(segments)]
+        if is_dir:
+            out.append(self._dir(name, bool(segments) and segments[-1].lower() == "homes")
+                       if name else name)
+        else:
+            ext = EXTENSION_RE.search(name)
+            ext = ext.group(0) if ext else ""
+            stem = path[:len(path) - len(ext)] if ext else path
+            if stem not in self.files:
+                self.files[stem] = self._placeholder("lib_file", stem)
+            out.append(self.files[stem] + ext)
+        return "/".join(out) + ("/" if path.endswith("/") and name else "")
+
+    def _library_item(self, item):
+        """Path and title of a song or folder, keeping a title that is only the file's name."""
+        path, title = item["path"], item.get("title")
+        is_dir = is_folder(item)
+        new = {"path": self.library_path(path, is_dir)}
+        if isinstance(title, str) and title:
+            name, new_name = (posixpath.basename(p.rstrip("/")) for p in (path, new["path"]))
+            if title == name:
+                new["title"] = new_name
+            elif not is_dir and title == EXTENSION_RE.sub("", name):
+                new["title"] = EXTENSION_RE.sub("", new_name)
+        return new
+
     def apply(self, obj, key=None, library=False):
         if isinstance(obj, dict):
+            if (library and self.redact_library and isinstance(obj.get("path"), str)
+                    and obj["path"]):
+                done = self._library_item(obj)
+                rest = self.apply({k: v for k, v in obj.items() if k not in done}, key, library)
+                return {k: done[k] if k in done else rest[self.text(k)] for k in obj}
             # Keys too: some responses are indexed by account name or address.
             return {(self.text(k) if isinstance(k, str) else k): self.apply(v, k, library)
                     for k, v in obj.items()}
@@ -653,6 +887,10 @@ def write_fixtures(records, profile, secrets, args, raw_dir, host):
                for v, k in secrets] + [("", "jwt")]
     for rec in records.values():
         anon.collect(rec)
+    folders_only = profile.get("mode") == "folders"
+    if folders_only:  # the login records only served to learn the secrets
+        records = {label: rec for label, rec in records.items()
+                   if label.startswith(("as_folder_", "as_cover_folder"))}
     fixtures = {label: anon.record(label, rec) for label, rec in records.items()}
     profile = anon.apply(profile)
     secrets = secrets + [(v, k) for v, k in anon.kinds.items() if len(v) >= 4]
@@ -672,12 +910,19 @@ def write_fixtures(records, profile, secrets, args, raw_dir, host):
     version = re.sub(r"^DSM\s*", "", profile.get("dsm_version") or "unknown")
     version = re.sub(r"[^A-Za-z0-9.-]+", "-", version).strip("-")
     out_dir = REPO_ROOT / "fixtures" / f"dsm-{version}"
-    if out_dir.exists() and not args.force:
-        raise SystemExit(f"{out_dir} exists; use --force to overwrite. Raw data is in {raw_dir}.")
+    profile_name = "folders_profile.json" if folders_only else "profile.json"
+    # A folders capture adds its files to those of a full one.
+    exists = (any((out_dir / name).exists()
+                  for name in [profile_name, *(f"{label}.json" for label in fixtures)])
+              if folders_only else out_dir.exists())
+    if exists and not args.force:
+        raise SystemExit(f"{out_dir} {'already has a folders capture' if folders_only else 'exists'}"
+                         f"; use --force to overwrite, with --from-raw {raw_dir} to avoid a new "
+                         f"login.")
     out_dir.mkdir(parents=True, exist_ok=True)
     for label, rec in fixtures.items():
         (out_dir / f"{label}.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
-    (out_dir / "profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
+    (out_dir / profile_name).write_text(json.dumps(profile, indent=2, ensure_ascii=False) + "\n")
 
     log(f"\nFixtures: {out_dir}\nRaw (git-ignored, delete after review): {raw_dir}")
     log("Review every fixture before committing it (git diff, grep for anything personal).")
@@ -725,6 +970,9 @@ def main():
                     help="keep real titles, artists, albums, paths and playlist names in Audio "
                          "Station responses (redacted by default: tests only need the structure)")
     ap.add_argument("--discovery-only", action="store_true", help="no login, only SYNO.API.Info")
+    ap.add_argument("--folders", action="store_true",
+                    help="only browsing by folder: one login, a few folders and one folder cover. "
+                         "Adds as_folder_* and as_cover_folder to the existing fixtures")
     ap.add_argument("--force", action="store_true", help="overwrite an existing fixtures directory")
     ap.add_argument("--dsm-version", default=None,
                     help="DSM version to name the fixtures directory, if SYNO.DSM.Info is refused "
@@ -736,6 +984,8 @@ def main():
                     help="with --from-raw: certificate kind, for captures that did not record it")
     args = ap.parse_args()
 
+    if args.folders and args.discovery_only:
+        ap.error("--folders needs a login: it cannot go with --discovery-only")
     if not args.url:
         ap.error("--url (or DSM_URL in .env) is required")
     url = urllib.parse.urlsplit(args.url)
@@ -752,6 +1002,8 @@ def main():
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     raw_dir = REPO_ROOT / "captures" / stamp
     profile = {"captured_on": stamp[:8]}
+    if args.folders:
+        profile["mode"] = "folders"
 
     # TLS
     try:
@@ -801,6 +1053,8 @@ def main():
             raise SystemExit(f"None of the requested Auth versions is supported: {auth}")
 
         main_v = versions[0]
+        if args.folders:
+            versions = versions[:1]
         dsm = None
         try:
             log(f"Login v{main_v}")
@@ -808,10 +1062,16 @@ def main():
             if sid:
                 log("DSM and Audio Station")
                 dsm = cap.api_call("dsm_info", "SYNO.DSM.Info", 2, "getinfo", sid)
-                song = capture_audiostation(cap, sid)
-                log("Logout and dead-session behaviour")
-                logout(cap, main_v, f"auth_v{main_v}_logout", sid)
-                capture_after_logout(cap, sid, song)
+                if args.folders:
+                    try:
+                        profile.update(capture_folders(cap, sid))
+                    finally:
+                        logout(cap, main_v, f"auth_v{main_v}_logout", sid)
+                else:
+                    song = capture_audiostation(cap, sid)
+                    log("Logout and dead-session behaviour")
+                    logout(cap, main_v, f"auth_v{main_v}_logout", sid)
+                    capture_after_logout(cap, sid, song)
             else:
                 log("No session: Audio Station captures skipped.")
 
@@ -821,7 +1081,7 @@ def main():
                 profile[f"auth_v{v}_login_ok"] = bool(other)
                 if other:
                     logout(cap, v, f"auth_v{v}_logout", other)
-            if state.get("device_token"):
+            if state.get("device_token") and not args.folders:
                 log(f"Login v{main_v} again with the device token (OTP should not be asked)")
                 again = login(cap, main_v, f"auth_v{main_v}_login_device_token", user, password,
                               state, interactive=False)

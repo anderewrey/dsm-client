@@ -26,6 +26,8 @@ python3 tools/capture/capture.py --url https://nas.local:5001 --user alice
   Only use it if you use QuickConnect.
 - `--keep-library`: keeps real titles, artists, albums, paths and playlist names in Audio Station
   responses. By default they are replaced: tests need the structure, not your collection.
+- `--folders`: only browsing by folder. One login (one OTP), nothing about QuickConnect unless its ID is
+  given. It adds its files to the fixtures of an earlier full capture and leaves the others alone.
 - `--discovery-only`: no login, only `SYNO.API.Info`.
 
 The account needs Audio Station access. Use a test account if you can.
@@ -42,6 +44,10 @@ The account needs Audio Station access. Use a test account if you can.
 | `as_song_list_random` | Is `sort_by=random` honoured? |
 | `as_pin_list` | `requestFormat: JSON` parameter encoding |
 | `as_stream`, `as_stream_path_suffix`, `as_stream_transcode_mp3`, `as_cover_song` | Stream and cover headers (only the first bytes are read; no audio is stored) |
+| `as_folder_root`, `as_folder_plain`, `as_folder_various`, `as_folder_mixed` (`--folders`) | First items of the root, of an album's folder, of one with songs from several albums, and of one with songs and subfolders |
+| `as_folder_*_boundary`, `as_folder_page_2`, `as_folder_past_end` | Order of folders and songs, paging |
+| `as_folder_getinfo`, `as_folder_unknown_id`, `as_cover_folder` | Folder details, error for an unknown id, folder cover |
+| `folders_profile.json` | What listing every song with its path costs (time, size), and whether it agrees with the folders. Counts only |
 | `expired_album_list`, `expired_stream` | What a dead `sid` returns, for API calls and for streams |
 | `qc_get_server_info_*`, `qc_request_tunnel` | QuickConnect directory and relay responses |
 | `profile.json` | NAS profile: versions, certificate kind, 2FA, Noise API presence, QuickConnect |
@@ -60,7 +66,9 @@ Each fixture holds the request (path, parameters) and the response (status, head
   (`music_123` ids, `has_music_share`), so it is only replaced as a whole value and in
   `/homes/<name>` paths. JWTs and QuickConnect `smartdns` names are replaced as a whole.
 - Library content (titles, artists, albums, paths, playlist names) is replaced by placeholders
-  unless `--keep-library` is given. Ids (`music_<n>`, `dir_<n>`, playlist ids) are kept.
+  unless `--keep-library` is given. Paths are replaced folder by folder
+  (`/music/REDACTED-LIB_DIR-1/REDACTED-LIB_FILE-2.mp3`), so what is inside what stays visible, and so does
+  a title that is only the file's name. Placeholder numbers mean nothing from one capture to another. Ids (`music_<n>`, `dir_<n>`, playlist ids) are kept.
 - Before writing, the script checks that no known secret remains. If one does, it writes nothing
   and lists where each one is (kind, fixture, JSON path; never the value).
 - `--from-raw captures/<timestamp>`: re-runs the anonymization on an earlier raw capture without
