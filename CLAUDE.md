@@ -22,6 +22,8 @@ DSM package covered; others may follow. File Station is added only when a consum
 ## Where things are written
 
 - `CLAUDE.md` (this file): scope and rules. Durable.
+- `README.md`: for newcomers. What works on which platform, and **every known limit** an app developer
+  would run into. Update it when a limit appears or goes away.
 - `docs/adr/`: decisions. A `proposed` ADR may be edited until evidence settles it; once
   `accepted` it is never rewritten, only superseded by a new ADR.
 - `docs/architecture.md`: intended design.
