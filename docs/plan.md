@@ -145,6 +145,14 @@ Musicolet scan):
   22 min, two at a time, 2 s and 0.4 MB asked for each, so about 2 h 10 for the whole collection; the author stopped it.
   With less read ahead (v16), 0.5 s each: about 1 h. It shows the id of the chosen folder as a path. A stopped scan starts
   over. Not known yet: playback, titles, and whether a scan after a finished one opens the songs again.
+  From the trace of its calls (v19, 2026-12-30, 85 songs in 47 s):
+  - It lists a folder with the id, name, type and modified date, not the size, and looks for a `.nomedia` file. So the date
+    is the only sign of a changed file it has, and ours is empty. DSM gives none in the Audio Station answers captured;
+    File Station would. Worth it only if a second scan opens unchanged songs again: not seen yet.
+  - It opens every song to read its start (the tags), its end, then about 32 KB at four places further on.
+  - It asks `findDocumentPath` for the chosen folder within itself, is refused, and goes on: the answer would only repeat
+    the id it has. Not worth adding.
+  - One block failed and came back at the second attempt, without the player seeing it: the first recovery seen on a phone.
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
