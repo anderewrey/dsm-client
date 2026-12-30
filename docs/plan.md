@@ -34,8 +34,18 @@ Progress:
   ("dropped before completion"). Refused connections and the 10 s connect timeout come back as
   `Network` errors. Not run on the phone: repeated calls (latency once warm) and the refusal of a LAN
   IP (covered by tests on Linux).
-- **1a is done (2026-12-30): none of ADR-0001's rejection criteria is met.** Waiting for the author's
-  decision to start 1b.
+- **1a is done (2026-12-30): none of ADR-0001's rejection criteria is met.** The author
+  gave the go for 1b the same day.
+- 1b in dsm-client: login (OTP, device token through `SecretStore`), `listAlbums`, `listSongs`,
+  `streamUrl`. Checked against a fake DSM that verifies password, OTP, token and session, from Rust and
+  from Kotlin. Not yet run against the real NAS. Beyond the approved list: the errors
+  `InvalidCredentials`, `OtpRejected` and `LoginRequired`, and the `SecretStore` as a constructor
+  parameter.
+- Choices made in 1b: one login request, never retried; redirects are not followed (they could carry
+  the password to another host); secrets only in POST bodies; a failing `SecretStore` costs an OTP,
+  never a login; a device token DSM refuses is forgotten. Audio Station calls are GETs with the `sid`
+  in the query, as captured, so the `sid` can appear in the NAS's own access logs.
+- There is no logout yet: each login of the test screen leaves a session on the NAS until it expires.
 - The NAS now lists 982 APIs instead of the 987 captured on 2026-11-30: the list changes over time
   (update or package change, not investigated), so nothing may depend on the exact number.
 
@@ -89,7 +99,7 @@ added later is asked for):
 - 1a: a `DsmClient` object created with the NAS base URL; `discover()` (async) returning a small
   summary (number of APIs, highest Auth version, Audio Station present); a `Logger` interface the
   app implements; a `DsmError` enum, thrown as a Kotlin exception.
-- 1b: `login(account, password, deviceName, otpCode?)` (async), which throws `OtpRequired` when an
+- 1b (surface as built: see `crates/dsm-ffi`): `login(account, password, deviceName, otpCode?)` (async), which throws `OtpRequired` when an
   OTP is needed so the app asks the user and calls again; a `SecretStore` interface the app
   implements (get, set, remove) to keep the device token; `listAlbums(offset, limit)`;
   `listSongs(album, albumArtist, offset, limit)`; `streamUrl(songId)`.
