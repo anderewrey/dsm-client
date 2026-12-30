@@ -37,3 +37,7 @@ captures/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Gradle
+.gradle/
+build/
