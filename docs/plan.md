@@ -26,7 +26,14 @@ Progress:
   for arm64-v8a and x86_64 and the app builds with it. First sizes (R8 release profile, stripped):
   `libdsm_ffi.so` 3.39 MB arm64-v8a, 3.93 MB x86_64; JNA adds 0.18 MB per ABI; all aligned for 16 KB
   pages.
-- 1a on the phone: not run yet.
+- 1a on the phone (Android 17, 2026-12-30, NAS reached by its DDNS name over TLS, certificate checked
+  by Android's trust manager): `discover` works, 982 APIs, Auth max v7, 27 Audio Station APIs.
+  One run, debug APK with a release `.so`: library load + JNI init 37.5 ms, client creation 19.7 ms,
+  first `discover` 1358 ms (DNS, connection, TLS handshake, download and decoding included).
+  Logger callbacks arrive from library threads. Still to run on the phone: repeated calls,
+  cancellation, and the refusal of a LAN IP.
+- The NAS now lists 982 APIs instead of the 987 captured on 2026-11-30: the list changes over time
+  (update or package change, not investigated), so nothing may depend on the exact number.
 
 Notes from 1a:
 
