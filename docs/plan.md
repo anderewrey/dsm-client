@@ -62,77 +62,49 @@ HTTPS with a valid certificate, for dsm-client and for the platform's HTTP clien
 The log of the test app no longer masks names and IPs (author's choice: it is a development tool). Session ids stay
 masked. Nothing changes for the repository, which is public: no real name, ID or IP in it.
 
-## Current step: 3b, one NAS, several addresses (approved 2026-12-30, waiting for the tests on the phone)
+## Done but for one test: step 3b, one NAS, several addresses (2026-12-30)
 
-Question: **can the user give a QuickConnect ID once, and listen at home and outside without noticing the change?**
+With a QuickConnect ID given once, the author listens at home and outside without logging in again. The design is in
+`docs/architecture.md`, the facts in `spec/sources.md` §3.3. On the phone, against the real NAS:
 
-- **An ID or an address, chosen by the app.** Two ways to build a client. What the user typed is never guessed to be an
-  ID: that would send it to Synology (ADR-0005).
-- **Finding the NAS.** The direct addresses are tried together: LAN, external, DDNS. The first to answer as a DSM wins.
-  The relay is asked for only when none answers, on its own port, never on the web portal's address.
-  While the relay is in use, the direct addresses are tried again from time to time, so as not to stay on it.
-- **One request less.** The question asked to each address is the list of the APIs the library calls: the same answer
-  finds the NAS and replaces the full list, which costs 0.3 s more on mobile data. `discover()` does not change.
-- **Remembering.** The list of addresses goes in the `SecretStore`. The next start tries it without asking Synology;
-  the directory is asked again only if none answers (the LAN IP or the relay's port changed).
-- **Changing network.** A call that cannot connect starts one search, shared by all calls, then is made again.
-- **Sessions.** A `sid` obtained at one address may be refused at another (error 150, *reported*): treated as an ended
-  session, which is renewed.
-- **The player** gets the URL of a song at the current address. The test app asks for it at each opening, so a song cut
-  by the change of network resumes at the new address.
-- **Safety.** The certificate is checked against the name used, at each connection: a machine with the same LAN IP on
-  another network never receives the password or the `sid`.
-
-Added for apps: the second way to build a client, and `route()` which tells the kind of address in use (LAN, direct,
-relay), so that an app can lower the quality on the relay. New error: the ID is unknown to Synology.
-
-**State:** criteria 1 and 2 met, 3 but for the whole song. On the phone (2026-12-30), with the ID only:
-
-- One login with an OTP, then none: at home by the LAN, Wi-Fi cut during a song, back on Wi-Fi, relay, LAN again. The
-  same session was used all along, without any renewal.
-- The music went on from the player's buffer when the Wi-Fi was cut. The first request to the NAS after that took 4.1 s:
-  3 s of silence from the LAN address, 0.35 s to find another one, then the song.
+- One login with an OTP, then none: by the LAN, Wi-Fi cut during a song, back on Wi-Fi, by the relay, by the LAN again,
+  all with the same session.
 - Relay: login, albums, songs, skips of 60 s. Music starts 0.6 to 1.4 s after the tap, against 0.4 to 1.1 s directly.
-- The short list of APIs works with several names. The start of the app still takes 1.7 s: the first connection takes
-  1.3 s of it, whatever the size of the list. A second connection in the same run takes 0.25 to 0.4 s.
+- The start of the app takes 1.3 to 1.7 s, most of it in its first connection. Not explained.
 
-Left, put off by the author (2026-12-30), and blocking nothing: a song of 4 or 5 minutes through the relay, then an ADR.
-The relay was used for about a minute in all. Not known: whether it cuts a long connection (the log would show a
-`getinfo` in the middle of the song), how long the tunnel stays open, whether the speed drops.
+**Left** (put off by the author, blocks nothing): a song of 4 or 5 minutes through the relay, used for about a minute so
+far. Not known: whether it cuts a long connection (the log would show a `getinfo` in the middle of the song), how long
+the tunnel stays open, whether the speed drops. Then an ADR: the relay's address that is used, and the search for
+addresses in `dsm-core`.
 
-Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
-goes on, as fast; if not, the call fails and the search finds the LAN.
+## Current step: 3c, finishing touches (approved 2026-12-30, code written)
 
-The fork's `SecretStore` is keyed by the address typed: with an ID, by the ID. One new login, with an OTP, is expected
-when going from the address to the ID.
-
-Done when:
-1. Tests with `mock-nas` and a mock directory: a LAN that never answers, a wrong certificate, a list
-   out of date, an unknown ID, the network changing during a call, error 150, the relay only as last resort.
-2. On the phone, with the ID only: music at home; then outside on mobile data, and home again, without logging in.
-3. On the phone, through the relay only (a switch in the test app): login, a whole song, seeking.
-
-Dependencies: none new.
-
-## Current step: 3c, finishing touches (approved 2026-12-30)
-
-- **One field.** `DsmClient(nas, …)` takes an address or a QuickConnect ID; `DsmClient.quickConnect` is gone. An ID is a
-  single word or any `quickconnect.to` address, the web portal's included: the ID is taken out of it, because Synology
-  decrypts what goes through the portal. Anything else is an address, to which `https://` is added. This replaces
-  "chosen by the app" of step 3b: typing an ID is the choice ADR-0005 asks for.
+- **One field.** `DsmClient(nas, …)` takes an address or a QuickConnect ID; `DsmClient.quickConnect` is gone. The ID is
+  taken out of any `quickconnect.to` address, the web portal's included, because Synology decrypts what goes through
+  the portal. Typing an ID is the choice ADR-0005 asks for.
 - **`networkChanged()`**, called by the app: the next call and those under way look for the NAS at once, without the 3 s
   of silence. With a single address, a call under way is made again on a new connection.
 - **Test app only:** the account, password and OTP fields are declared as such to password managers. For the OTP the
   hint is `2faAppOTPCode`, not Compose's `SmsOtpCode`. Which manager offers the code is not up to the app: KeePassDX
   looks for this hint, Bitwarden for Android knows no OTP field and copies the code instead (sources read 2026-12-30).
 
-Done when, on the phone: a login by the single field; Wi-Fi cut during a song, then a skip, with music back in about 1 s
-instead of 4; Bitwarden fills the account and the password.
+Seen on the phone with the APK v13: login by the ID and by an address, OTP asked for each new form of the address (the
+test app keeps one store per text typed), a wrong OTP refused then a good one accepted.
+
+**Left to close it:**
+1. Phone: Wi-Fi cut during a song, 5 s, then skips of 60 s: how long until the music is back? It was 4.1 s without the
+   signal.
+2. Phone: does Bitwarden offer the account and the password? Does the keyboard offer the code Bitwarden copied?
+3. CI: the Swift job must pass once with these changes. GitHub often has no macOS machine and cancels it after 15 min.
+
+## Next step, proposed and not approved: 4, covers and search
+
+The first screen of the author's app needs both. To do first: write its plan here (question, surface, criteria,
+dependencies) and have it approved before any code. Playlists come after.
 
 ## Horizon (one line each, will change)
 
-- More of Audio Station, as the author's own app needs it: covers, playlists, ratings, search, random,
-  transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
+- More of Audio Station, as the author's own app needs it: playlists, ratings, random, transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
   not an app to finish: replacing all of its `SynoClient.kt` is not a goal.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
@@ -156,6 +128,14 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | When covers and players are done in the fork |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |
 | `profil.json` read through File Station by the fork | When the app needs it |
+
+## How the phone tests go
+
+The fork `anderewrey/sillon` pins a dsm-client commit in `dsm-client.properties`; its CI builds the APK "Sillon TEST".
+`scripts/fetch-apk.sh` there waits for that build, downloads the APK and checks that it is signed with the usual key,
+so that it installs over the previous one. Each APK gets a new name (`sillon-test-v13-…`; the last one is v13). The
+author tests, then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a
+repository. The original project, `Inobody92/sillon`, is never touched.
 
 ## Research and experiments (pick when a step needs them)
 
