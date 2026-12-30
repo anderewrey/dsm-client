@@ -48,7 +48,7 @@ Swift, and on the phone against the real NAS. What it taught:
   on an iPhone.
 - Keeping the password and the session in the app's `SecretStore`: ADR-0007.
 
-## Next step: 3a, what can reach the NAS (proposed, waiting for the author's approval)
+## Current step: 3a, what can reach the NAS (approved 2026-12-30)
 
 Question: **from the author's phone, which addresses given by QuickConnect work, at home and outside, for dsm-client
 and for the app's player?**
@@ -67,7 +67,9 @@ That would be HTTPS on the LAN with a name that can be checked, usable as is by 
   private address; whether the certificate is accepted; the time of a first `discover` and of a second one on the same
   connection, to tell the cost of connecting from that of the list of APIs; and the same request made by the platform's
   own HTTP client, because the player is not dsm-client.
-- For the relay, the probe only says whether it answers, with and without the cookies and headers it seems to want.
+- Two addresses of the relay are tried: the port Synology opens for the NAS on a `synr-…` name, which looks like the
+  other `smartdns` names and may need no cookie, and the web portal's.
+- For the web portal's, the probe only says whether it answers, with and without the cookies and headers it seems to want.
 - **The log must show the shape of these names and hide the rest.** Today it would replace them entirely, and let IPs
   and the ID through. It will keep the number of labels, the kind of each and Synology's suffix, and mask the ID, every
   IP and the DDNS name.

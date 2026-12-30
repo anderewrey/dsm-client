@@ -12,10 +12,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod keeper;
 mod library;
+#[cfg(feature = "probe")]
+mod probe;
 mod runtime;
 mod secrets;
 
 pub use library::{Album, AlbumPage, Song, SongPage};
+#[cfg(feature = "probe")]
+pub use probe::{ProbedAddress, probe_quick_connect};
 pub use secrets::{SecretStore, SecretStoreError};
 
 use keeper::Keeper;

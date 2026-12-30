@@ -13,9 +13,14 @@ publish.workspace = true
 crate-type = ["cdylib", "lib"]
 name = "dsm_ffi"
 
+[features]
+# Debug functions for the test app, absent from normal builds.
+probe = ["dep:dsm-quickconnect", "tokio/time"]
+
 [dependencies]
 dsm-audiostation.workspace = true
 dsm-core.workspace = true
+dsm-quickconnect = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
 uniffi.workspace = true
