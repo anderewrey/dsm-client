@@ -14,160 +14,109 @@ Main surprises: a `sid` used after logout gives error 105 (not 106/119), v7 logi
 the Noise handshake,
 `sort_by=random` breaks `total`, transcode works without the path suffix.
 
-## Current step: 1, UniFFI spike (approved 2026-11-30)
+## Done: step 1, UniFFI spike (2026-12-30)
 
-Progress:
+An Android app logs in, lists albums and songs and plays a song from the real NAS through dsm-client:
+ADR-0001 accepted for Android. The surface is in `crates/dsm-ffi`; the test screen is "DSM spike" in the
+Sillon fork ("Sillon TEST" app). What it taught:
 
-- 1a in dsm-client: workspace, CI, `dsm-core` discovery (fixture tests), `dsm-ffi` with
-  `DsmClient.discover`, `Logger`, `DsmError`, cancellation proof, Android init for the platform
-  verifier. Done.
-- 1a in the fork: `scripts/build-dsm-client.sh`, Gradle wiring, "DSM spike" debug screen, CI build
-  and measurements. dsm-client is public since 2026-12-29, no deploy key needed. The library builds
-  for arm64-v8a and x86_64 and the app builds with it. First sizes (R8 release profile, stripped):
-  `libdsm_ffi.so` 3.39 MB arm64-v8a, 3.93 MB x86_64; JNA adds 0.18 MB per ABI; all aligned for 16 KB
-  pages.
-- 1a on the phone (Android 17, 2026-12-30, NAS reached by its DDNS name over TLS, certificate checked
-  by Android's trust manager): `discover` works, 982 APIs, Auth max v7, 27 Audio Station APIs.
-  One run, debug APK with a release `.so`: library load + JNI init 37.5 ms, client creation 19.7 ms,
-  first `discover` 1358 ms (DNS, connection, TLS handshake, download and decoding included).
-  Logger callbacks arrive from library threads. Cancelling the coroutine stops the Rust request
-  ("dropped before completion"). Refused connections and the 10 s connect timeout come back as
-  `Network` errors. Not run on the phone: repeated calls (latency once warm) and the refusal of a LAN
-  IP (covered by tests on Linux).
-- **1a is done (2026-12-30): none of ADR-0001's rejection criteria is met.** The author
-  gave the go for 1b the same day.
-- 1b in dsm-client: login (OTP, device token through `SecretStore`), `listAlbums`, `listSongs`,
-  `streamUrl`. Checked against a fake DSM that verifies password, OTP, token and session, from Rust and
-  from Kotlin. Not yet run against the real NAS. Beyond the approved list: the errors
-  `InvalidCredentials`, `OtpRejected` and `LoginRequired`, and the `SecretStore` as a constructor
-  parameter.
-- 1b on the phone (2026-12-30): login on the real NAS works and lists its 720 albums. `listSongs`
-  returned no song for any album tried; suspected cause: spaces sent as `+` (now `%20`, for the
-  password too). Calls on an open connection take 86 to 190 ms.
-- **1b works end to end on the phone (2026-12-30)**: login, albums, songs of an album, and a song
-  streamed from the real NAS by ExoPlayer from `streamUrl`. This is ADR-0001's own criterion for
-  Android. The fix changed two things at once (`%20`, and no more `sort_by=track`), so which one made
-  the songs appear is not isolated. The device token kept through `SecretStore` survives a full stop of
-  the app: no OTP at the next login. Albums come in alphabetical order. Not confirmed: the order of the
-  songs in an album, the delay between the tap and the sound. FLAC cannot be tested here: the author
-  has none.
-- Choices made in 1b: one login request, never retried; redirects are not followed (they could carry
-  the password to another host); secrets only in POST bodies; a failing `SecretStore` costs an OTP,
-  never a login; a device token DSM refuses is forgotten. Audio Station calls are GETs with the `sid`
-  in the query, as captured, so the `sid` can appear in the NAS's own access logs.
-- There is no logout yet: each login of the test screen leaves a session on the NAS until it expires.
-- The NAS now lists 982 APIs instead of the 987 captured on 2026-11-30: the list changes over time
-  (update or package change, not investigated), so nothing may depend on the exact number.
-
-Notes from 1a:
-
-- reqwest 0.13's default rustls backend already uses `rustls-platform-verifier` and the
-  `aws-lc-rs` crypto provider; `ring` is the alternative if size or the Android build demands it.
-- Generated Kotlin: `suspend fun discover()`, `DsmException` sealed class, JNA direct mapping.
-- The Android verifier needs `jni` 0.22 (Android-only dependency of `dsm-ffi`) for
-  `DsmAndroid.init(context)`.
-
-- Checked from a real Kotlin program on Linux (JVM, 2026-12-29, not Android): `discover` on the
-  captured fixture, cancellation from a coroutine drops the Rust future (3 ms), logger callback,
-  typed exceptions, 50 concurrent clients.
-- UniFFI limits met: an error field cannot be called `message` (clashes with `Throwable`), and
-  bindings must be generated before the library is stripped.
-- Threads: UniFFI polls Rust futures on the caller's thread, so an app calling from its UI thread
-  would decode JSON there. `dsm-ffi` now runs every call on its own tokio runtime (two threads) and
-  aborts the work when the call is cancelled. Same behaviour for Kotlin, Swift and Python.
+- Sizes (arm64-v8a, stripped): `libdsm_ffi.so` 3.6 MB, JNA 0.18 MB; 16 KB page aligned.
+- Times on the phone: library load + JNI init 37.5 ms, first `discover` 1358 ms (one run), calls on an open
+  connection 86 to 190 ms. In the fork's CI, dsm-client takes about 20 s to build with a warm cache.
+- The Kotlin bindings must be compiled by dsm-client itself: a field called `message` broke them, and
+  only the fork noticed.
 - Without `DsmAndroid.init(context)` the first HTTPS connection panics. Android is the only platform
   that needs such a call; the packaged library should do it by itself.
-- **HTTPS only (author's decision, 2026-12-30)**: `http://` URLs are refused, tests included.
-  `crates/mock-nas` is an HTTPS mock with its own CA, trusted through `SSL_CERT_FILE`, so tests go
-  through the certificate verification that ships. Self-signed, expired and wrong-name certificates
-  are refused, including a valid certificate reached by LAN IP (the author's case).
-- Network errors no longer contain the URL: later calls carry the `sid` in it.
-- Distribution: **no Maven for now (author's decision)**. The fork builds dsm-client from source at a
-  pinned commit. If that becomes a burden: a zip attached to a GitHub release, with the `.so` files, the
-  Kotlin sources and the R8 rules, which the app's script downloads instead of compiling.
+- Spaces must be sent as `%20` (see `spec/sources.md`).
+- Distribution: no Maven for now (author's decision). The fork builds dsm-client from source at a pinned
+  commit; a zip attached to a GitHub release is the next option if that becomes a burden.
+- Not confirmed: the order of the songs in an album, the delay between the tap and the sound.
 
-Question: **can the Android app call a Rust core that carries the real HTTP/TLS stack, through
-UniFFI, with workable async, cancellation, callbacks, size and performance?**
+## Next step: 2, a session that lasts (proposed, waiting for the author's approval)
 
-Two parts, 1a then 1b, with a decision to continue or stop between them:
+Question: **can an app use dsm-client for days without the user noticing that DSM sessions end?**
 
-- **1a, plumbing.** Workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`, CI: fmt, clippy,
-  tests, cargo-deny). `dsm-core` discovery (`SYNO.API.Info`, registry, version clamping,
-  `DsmError`) on the real stack. `dsm-ffi`: one async `discover(url)`, errors mapped to Kotlin
-  exceptions, a `Logger` callback called from async code. Fork: its CI builds dsm-client at a pinned
-  commit with cargo-ndk and packages it in the debug APK; a debug screen calls `discover`, shows the
-  result and timing, and can cancel.
-- **1b, the ADR-0001 criterion**, if 1a passes: login with OTP (asked through a callback to the
-  app) and device token (stored through `SecretStore`), `Album.list`, and a stream URL played by
-  ExoPlayer in the fork. Tested on the step 0 fixtures, then on the real NAS by DDNS name.
-  This pulls the core of the auth work forward; renewal, the 105 policy and `dsm-cli` stay in
-  step 2.
+Today a session ends silently: calls fail, and a player receives 200 + JSON instead of audio.
 
-What `dsm-ffi` exposes to Kotlin in this step (approving the step approves this list; anything
-added later is asked for):
+### 2a. Renewal and logout, in the library
 
-- 1a: a `DsmClient` object created with the NAS base URL; `discover()` (async) returning a small
-  summary (number of APIs, highest Auth version, Audio Station present); a `Logger` interface the
-  app implements; a `DsmError` enum, thrown as a Kotlin exception.
-- 1b (surface as built: see `crates/dsm-ffi`): `login(account, password, deviceName, otpCode?)` (async), which throws `OtpRequired` when an
-  OTP is needed so the app asks the user and calls again; a `SecretStore` interface the app
-  implements (get, set, remove) to keep the device token; `listAlbums(offset, limit)`;
-  `listSongs(album, albumArtist, offset, limit)`; `streamUrl(songId)`.
+- When DSM says that the session ended, dsm-client logs in again once and replays the call. The app sees
+  a slower call, not an error.
+- One renewal at a time: calls that fail together wait for the same login, which runs as its own task so
+  that cancelling one of them does not cancel it for the others. A call that used an older `sid` than the
+  current one is replayed without a new login.
+- Codes 106, 107 and 119: renew and replay. **105 means both "session closed"** (observed after a logout)
+  **and "no permission"**: a cheap call every account may make (candidate: `AudioStation.Info` `getinfo`)
+  tells them apart. If it works, the refusal is real and the app gets `PermissionDenied`, without any
+  login. If it answers 105 too, renew and replay.
+- Renewal never insists. If DSM refuses the password or asks for an OTP, dsm-client forgets the password and
+  the app gets `InvalidCredentials` or `OtpRequired`: DSM blocks an address after a few failures. A network
+  failure keeps everything for the next attempt.
+- 107 is "closed by another login". A second 107 within a minute of a renewal is not renewed, the app gets
+  `LoginRequired`: two devices must not throw each other out in a loop.
+- `logout()` closes the session on the NAS and forgets the session and the password. The device token stays:
+  no OTP at the next login.
+- Where: `dsm-core` detects the end of a session and replays; what to log in with comes from a small trait
+  implemented by `dsm-ffi`, which owns the `SecretStore` and the threads where it may block.
 
-No version number and no CHANGELOG yet: the fork builds dsm-client at a pinned commit and nothing
-is released. The FFI stability rule of `CLAUDE.md` starts with the first release.
+### 2b. Staying logged in after a restart (decision for the author)
 
-Measurements, recorded here, no pass/fail threshold:
+Renewal needs the password. Three choices, all through the app's `SecretStore` (Android Keystore on Android);
+the library itself writes nothing (ADR-0004):
 
-1. APK size per ABI (arm64-v8a at least, release build with R8), before and after adding dsm-client.
-2. Performance: native library load time, first and later `discover` latency, login and
-   `Album.list` latency in 1b; memory if visible.
-3. Cancellation: cancelling the Kotlin coroutine cancels the Rust future (`Drop` log line).
-4. Callbacks: `Logger` (1a), OTP prompt and `SecretStore` (1b) called from async code without crash
-   or deadlock.
-5. 16 KB page alignment of the `.so`. Since Android 15, devices may use 16 KB memory pages instead of
-   4 KB; a native library not built for that fails to load on them, and Google Play requires it.
-   It is a linker setting to check, not a design question.
-6. Added CI build time.
-
-ADR-0001 is rejected if async or cancellation cannot be made reliable or callbacks are unworkable.
-Size and performance are weighed from the measurements. ADR-0001 can be accepted for Android after
-1b (its own criterion: login, album list, stream URL); the iOS part waits for the second consumer.
-
-TLS: **rustls with `rustls-platform-verifier`** (decision; reasons in the open questions table).
-The connection uses rustls; whether a certificate is trusted is decided by Android's own trust
-manager, as for any Android app. Its integration cost is recorded (Kotlin component from a Maven
-repository, Gradle setup reading `Cargo.lock`, a Proguard keep rule, JNI init with an Android
-`Context`). Only if that integration fails: `webpki-roots` (Mozilla roots built in). No custom trust yet: the NAS is reached by its DDNS name,
-whose certificate is public.
-
-Dependencies to approve (one list):
-
-| Where | Dependency | Why |
+| | Kept on the phone, encrypted | The user types the password |
 |---|---|---|
-| dsm-core | `tokio` | async runtime required by reqwest |
-| dsm-core | `reqwest` (no default features; rustls, `json`) | HTTP client |
-| dsm-core | `rustls-platform-verifier`, fallback `webpki-roots` | certificate trust (OS or Mozilla roots) |
-| dsm-core | `serde`, `serde_json` | DSM JSON envelope |
-| dsm-core | `thiserror`, `url` | error type, endpoint parsing |
-| dsm-ffi, uniffi-bindgen | `uniffi` (tokio support; `cli` for the bindgen) | bindings |
-| dev | `rcgen`, `tokio-rustls`, `hyper` | HTTPS mock NAS (`crates/mock-nas`); only `rcgen` is new to the tree |
-| fork | `net.java.dev.jna:jna` (aar), `org.rustls:rustls-platform-verifier` (aar) | runtime of UniFFI bindings; Android part of the verifier |
-| fork CI | cargo-ndk, Rust Android targets | build the `.so` |
+| **A (recommended)** | Password and session | Once |
+| B | Session only | Each time DSM ends the session |
+| C | Nothing | At each start of the app |
 
-The phone reaches the NAS by its DDNS name, sometimes by QuickConnect (relay: later step).
-Local Android builds on the author's machine are optional (NDK, Rust Android targets and
-cargo-ndk are missing there); CI builds first.
+With A or B, `resume()` takes up the stored session instead of opening a new one at each start, which would
+leave the old ones open on the NAS. Chosen per login: `login(…, remember = true)`. The choice becomes an
+ADR once it works.
+
+### 2c. Playback
+
+A URL given to a player contains the `sid` and dies with the session. The test screen will try a Media3
+`ResolvingDataSource`: the player item only holds the song id, and the URL is asked from dsm-client when the
+connection opens. The `sid` then never enters the media session (constraint F1 of the open questions).
+`checkSession()` makes the cheap call above, renewing if needed, for a player error in the middle of a song.
+
+### 2d. Bindings tested by dsm-client's own CI
+
+- Kotlin: the smoke test written during step 1, against `mock-nas`.
+- Swift, on a macOS runner: build for iOS (device and simulator), generate and compile the Swift bindings, then
+  run the same smoke test on macOS. The macOS certificate verifier ignores `SSL_CERT_FILE`, so the test CA goes
+  into the runner's keychain. If that does not work, the job stops at "builds and compiles" and says so.
+
+### Added for apps
+
+`login` gains `remember`; new `resume()`, `logout()`, `checkSession()`; new error `PermissionDenied`.
+
+### Done when
+
+1. Tests with `mock-nas`: renewal for each code; 50 calls failing together make one login; a changed password
+   makes one attempt; a revoked token asks for an OTP; a real 105 makes no login; cancelling a call does not
+   break the renewal others wait for; a password with special characters.
+2. On the phone, a debug button closes the session behind the library's back (a raw logout, the captured case).
+   The next tap works and the log says "session renewed after code N". Without that line, it proves nothing.
+3. A session ended by DSM itself. To try: ending the connection from DSM's list of connected users, DSM's logout
+   timer, restarting the Audio Station package. The log says which code the NAS sends, which settles an open
+   question. If none ends it, the step closes without this and the question stays open.
+4. On the phone: the app restarts without asking anything, and `logout()` makes it ask for the password.
+5. The Kotlin job is green, and the Swift job at the level stated in 2d.
+
+Dependencies: `tokio` (`sync` only) in `dsm-core`. For the tests only: Kotlin Gradle plugin, coroutines and
+JNA; a macOS runner (free for a public repository), no Swift package.
+
+Not in this step: several addresses for one NAS (goes with QuickConnect), covers, `dsm-cli`.
 
 ## Horizon (one line each, will change)
 
-- Step 2: `dsm-core` session hardening (renewal, single-flight re-login, 105 policy, logout,
-  endpoint list) on the fixtures, and `examples/dsm-cli` as the live-test loop.
-- QuickConnect resolution (`dsm-quickconnect`), on captured fixtures.
-- Playback step: albums, songs, stream and cover URLs, music playing in the fork.
-- Parity with what the fork uses (playlists, ratings, search, random, transcode); `SynoClient.kt` removed.
-- Hardening: stable FFI surface, CHANGELOG, release process, AAR delivery to the fork.
-- Swift / Python bindings if a consumer needs them; File Station only if needed.
+- QuickConnect and several addresses per NAS (`dsm-quickconnect`), on captured fixtures.
+- dsm-client replaces `SynoClient.kt` in the fork, screen by screen: covers, playlists, ratings, search,
+  random, transcode.
+- Hardening: stable FFI surface, CHANGELOG, licence, release process, automatic Android init.
+- Python bindings if a consumer needs them; File Station only if needed.
 
 ## Open questions
 
@@ -176,24 +125,23 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Question | How to settle it |
 |---|---|
 | Media URL contract: `_sid` in URL or cookie, TLS trust in the player, relay headers, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Playback step in the fork; then an ADR |
-| Re-login policy for 105 (a `sid` after logout gives 105): one re-login, then report a permission error? What does a `sid` expired by timeout answer? | Step with auth/session; live test (leave a session idle) |
-| Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Live test in the auth step |
+| What does a `sid` expired by timeout, or closed from DSM, answer? How long does a `format=sid` session last? | Step 2, live |
+| Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Only if v7 is ever needed: v6 works |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | Parity step |
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | Capture in the parity step |
-| Parameter escaping (`,` → `\,`) still applied on DSM 7? Password with special characters | Live test in step 1 |
+| Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |
 | Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
-| Session resume across app restarts via `SecretStore` (former ADR-0006 idea) | Playback step |
-| Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | Decide in step 1; more captures if someone has another version |
+| Session resume across app restarts (former ADR-0006 idea) | Step 2, part 2b |
+| Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | More captures if someone has another version |
 | Error 150 when switching endpoints with the same `sid` | Live test (LAN, then mobile data) |
 | A `*.quickconnect.to` address typed as the NAS URL gives a `Decode` error: recognise it and resolve the ID, or refuse it with a clear message? | QuickConnect step |
 | QuickConnect regional variants (`sites` redirect), relay through `request_tunnel` data | QuickConnect step |
 | Relay: cookies and headers for API calls and for streams played by ExoPlayer | Live test in the fork |
-| Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | Playback step |
+| Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | When covers and players are done in the fork |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (parity step) |
 | `profil.json` read through File Station by the fork | Parity step |
-| ~~TLS stack~~ Decided for step 1: rustls + `rustls-platform-verifier`. Not OpenSSL: Android exposes none to apps (its BoringSSL is private), so we would bundle and patch it per ABI; iOS has none either. Not `native-tls`: on Android it falls back to bundled OpenSSL, because the OS TLS lives in Java (Conscrypt). rustls is pure Rust, behaves the same everywhere, and custom checks (pinning, expected-name override) are written once; the platform verifier keeps trust decisions with the OS. Not retained for now: the app performing HTTP itself through a callback | Confirmed or revised by step 1 |
-| LAN access by IP to a NAS with a valid public certificate (DDNS name): verify the chain against the expected DDNS name instead of pinning a fingerprint? The author's NAS is in this case | Step 1 (dsm-core TLS) |
+| LAN access by IP to a NAS with a valid public certificate (DDNS name), refused today: check the certificate against the expected DDNS name? The author's NAS is in this case | Step with several addresses per NAS |
 
 ## Research and experiments (pick when a step needs them)
 
