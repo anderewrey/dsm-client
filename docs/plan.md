@@ -43,7 +43,8 @@ song. The log of the test screen confirms it: twice "session renewed after code 
 (`AudioStation.Info`) tells the closed session apart as intended. A renewal costs about 1.1 to 1.5 s, almost all
 of it the login. Taking up a live session at start takes 1.6 s, of which 1.1 s to list 982 APIs: asking only for
 the ones used, or remembering them, would shorten it (not planned yet).
-Left: a session ended by DSM itself (criterion 3), log out (criterion 4).
+Log out works too: the password is asked again, not the OTP (criterion 4).
+Left: a session ended by DSM itself (criterion 3), with the app left alone overnight.
 
 **iOS (2026-12-30, GitHub macOS runner)**: dsm-client builds for iOS device and simulator, with
 `IPHONEOS_DEPLOYMENT_TARGET` set (else aws-lc does not link). The Swift bindings compile, and the smoke test
