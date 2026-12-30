@@ -110,6 +110,10 @@ Dependencies: none new.
 - More of Audio Station, as the author's own app needs it: covers, playlists, ratings, search, random,
   transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
   not an app to finish: replacing all of its `SynoClient.kt` is not a goal.
+- One field for the user: `DsmClient(…)` takes an address or a QuickConnect ID, and `DsmClient.quickConnect` goes away.
+  An ID has no dot (`my-nas`) or ends with `.quickconnect.to`; anything else is an address, to which the library adds
+  `https://` if it is missing. A one-word local name needs its `https://`. Replaces "chosen by the app" of step 3b;
+  ADR-0005 asks that the user chooses QuickConnect: typing an ID is that choice. The test app then loses its checkbox.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
