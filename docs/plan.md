@@ -120,8 +120,9 @@ Dependencies: none new.
   "chosen by the app" of step 3b: typing an ID is the choice ADR-0005 asks for.
 - **`networkChanged()`**, called by the app: the next call and those under way look for the NAS at once, without the 3 s
   of silence. With a single address, a call under way is made again on a new connection.
-- **Test app only:** the account, password and OTP fields are declared as such to password managers, and the OTP has a
-  "Paste" button. Bitwarden on Android fills no OTP field (seen in its source, 2026-12-30): it copies the code instead.
+- **Test app only:** the account, password and OTP fields are declared as such to password managers. For the OTP the
+  hint is `2faAppOTPCode`, not Compose's `SmsOtpCode`. Which manager offers the code is not up to the app: KeePassDX
+  looks for this hint, Bitwarden for Android knows no OTP field and copies the code instead (sources read 2026-12-30).
 
 Done when, on the phone: a login by the single field; Wi-Fi cut during a song, then a skip, with music back in about 1 s
 instead of 4; Bitwarden fills the account and the password.
