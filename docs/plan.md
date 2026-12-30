@@ -105,21 +105,29 @@ No new dependency. Search, playlists and album covers wait.
 
 - **4a, capture:** done (2026-12-30), from the test app. Folders are listed one at a time in about 0.1 s, so an app can
   browse without a catalog; the whole collection with its paths takes about 6 s for 7642 songs, if an app needs one.
-- **4b, throwaway integration** in the test app of the Sillon fork (approved 2026-12-30, first trial with Fermata on the phone the same day). Android's own `DocumentsProvider`
+- **4b, throwaway integration:** done (2026-12-30), in the test app of the Sillon fork. Android's own `DocumentsProvider`
   shows the NAS as a folder that players can open; dsm-client gives the URLs, the provider reads the bytes, and the
-  `sid` stays in the app. It shows the albums, a mix of songs from several albums, and the real folders. A foreground service keeps the app alive while the player reads. Done when each
-  song keeps its own title and artist, seeking works, and the next song starts with the screen off.
-  Seen in the log of the first trial, two minutes long: Fermata lists the real folders, albums and mix, opens songs
-  from them, and no read failed. A folder is listed in about 0.1 s (once 4.6 s), and a song's first bytes come in 0.1
-  to 1.5 s. Fermata lists the subfolders of what it shows, and opens some songs several times at once. The log does not
-  show a song that ends by itself, the screen off, a seek, or what the titles look like: to be confirmed by the author.
+  `sid` stays in the app. A foreground service keeps the app alive while the player reads.
 - **4c, dsm-client:** `listFolder(folderId?, offset, limit)`, and the path and size of a song. Tested with `mock-nas` from
   Rust and Kotlin, and used by the test app instead of its raw call. No folder cover: the NAS answered 404 for the
   folder tried. No list of every song either, until an app needs a catalog.
-- **4d, the whole collection** in the player. Done when a badly tagged folder is found and played, and the music
-  survives a change of network.
+- **4d, the whole collection** in the player: the author used Fermata in the car the same day, and it worked well. In
+  the log of that trip:
+  - No read failed, and the app stayed alive in the background for the 80 minutes of the log.
+  - Wi-Fi was lost while a song was open; the following ones opened on mobile data. No block had to be asked for twice, so
+    the recovery after a cut has still not been seen on a phone.
+  - On mobile data a song's first bytes come in 0.3 to 1.6 s, against 0.1 to 0.3 s at home. Some later reads also wait
+    1 to 1.6 s, while the player fills its buffer.
+  - Fermata sometimes opens the same song four to nine times within a few seconds, at home and in the car. Not explained
+    (a seek opens the file again, but the log does not tell seeks). Each time the data comes at once, so it only costs traffic.
 
-Players, from their sources (2026-12-30, nothing tried yet):
+  That trip was with the version before `listFolder`: the next one uses it. To be observed in normal use, without a test
+  session: a song that follows by itself with the screen off, a badly tagged folder, and `listFolder` on the phone.
+
+Decided with it: ADR-0009, proposed. Next, to be decided by the author: whether the small app that holds the provider
+leaves the fork for a repository of its own.
+
+Players, from their sources (2026-12-30; only Fermata was tried):
 
 - [Fermata](https://github.com/AndreyPavlenko/Fermata) (GPL-3.0, active) is the first choice. It is made for folders,
   remembers the last song of each, opens any folder of the system picker, and lists a folder only when it is opened. It
