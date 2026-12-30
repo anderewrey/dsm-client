@@ -124,8 +124,9 @@ Not in this step: several addresses for one NAS (goes with QuickConnect), covers
 ## Horizon (one line each, will change)
 
 - QuickConnect and several addresses per NAS (`dsm-quickconnect`), on captured fixtures.
-- dsm-client replaces `SynoClient.kt` in the fork, screen by screen: covers, playlists, ratings, search,
-  random, transcode.
+- More of Audio Station, as the author's own app needs it: covers, playlists, ratings, search, random,
+  transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
+  not an app to finish: replacing all of its `SynoClient.kt` is not a goal.
 - Hardening: stable FFI surface, CHANGELOG, licence, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
