@@ -66,7 +66,7 @@ No test talks to a real NAS.
 
 ## Licence
 
-Copyright © 2026 AJ Côté. dsm-client is free software under the **GNU Lesser General Public License, version 3
+Copyright © 2026 anderewrey. dsm-client is free software under the **GNU Lesser General Public License, version 3
 or later**: see [`COPYING.LESSER`](COPYING.LESSER) and [`COPYING`](COPYING).
 
 In short, and without replacing the text of the licence: any app may use dsm-client, open or closed, free or
@@ -74,7 +74,7 @@ paid. An app that is given to others must then:
 
 1. **Say so prominently**, for example in its "About" or licences screen, with a copy of both licence texts:
 
-   > This app uses dsm-client (https://github.com/anderewrey/dsm-client), copyright © AJ Côté, under the GNU
+   > This app uses dsm-client (https://github.com/anderewrey/dsm-client), copyright © 2026 anderewrey, under the GNU
    > Lesser General Public License, version 3 or later.
 
 2. **Give the source of dsm-client** as used in the app, changes included, under the same licence.
