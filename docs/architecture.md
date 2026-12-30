@@ -40,7 +40,12 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
 - Version negotiation: highest version supported by both the NAS and the library.
 - Session: login (`SYNO.API.Auth`), OTP, device token (stored through `SecretStore`), `sid` held behind a lock.
   On session expiry, a single re-login is performed even if several calls fail concurrently, then the request is replayed.
-- Async on a tokio runtime owned by the library; calls are cancellable.
+- HTTPS only: `http://` URLs are refused, tests included. Redirects are not followed and API paths must
+  stay on the NAS, so that neither the password nor the session id can reach another host.
+- Secrets (password, OTP, `sid`, device token) never appear in logs, errors or `Debug` output; network
+  errors do not contain the URL.
+- Async; calls are cancellable. `dsm-ffi` runs them on a tokio runtime it owns, never on the caller's
+  thread, and calls the app's `SecretStore` on threads where it may block.
 
 ## dsm-quickconnect
 
