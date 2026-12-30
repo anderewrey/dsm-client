@@ -107,11 +107,15 @@ No new dependency. Search, playlists and album covers wait.
   the Debug page of the test app, which makes the same calls and replaces every name on the phone. Done when the fixtures say
   how to list a folder and page through it, how to tell folders from songs, and what listing every song with its path
   costs.
-- **4b, throwaway integration** in the test app of the Sillon fork (approved 2026-12-30, built, not tried on a phone yet). Android's own `DocumentsProvider`
+- **4b, throwaway integration** in the test app of the Sillon fork (approved 2026-12-30, first trial with Fermata on the phone the same day). Android's own `DocumentsProvider`
   shows the NAS as a folder that players can open; dsm-client gives the URLs, the provider reads the bytes, and the
   `sid` stays in the app. It shows the albums, a mix of songs from several albums, and the real folders through a raw call that moves to
   dsm-client in 4c. A foreground service keeps the app alive while the player reads. Done when each
   song keeps its own title and artist, seeking works, and the next song starts with the screen off.
+  Seen in the log of the first trial, two minutes long: Fermata lists the real folders, albums and mix, opens songs
+  from them, and no read failed. A folder is listed in about 0.1 s (once 4.6 s), and a song's first bytes come in 0.1
+  to 1.5 s. Fermata lists the subfolders of what it shows, and opens some songs several times at once. The log does not
+  show a song that ends by itself, the screen off, a seek, or what the titles look like: to be confirmed by the author.
 - **4c, dsm-client:** songs with their path, listed all at once or folder by folder (4a decides), and the URL of a
   folder's cover. Tests with `mock-nas`, from Rust and Kotlin.
 - **4d, the whole collection** in the player. Done when a badly tagged folder is found and played, and the music
