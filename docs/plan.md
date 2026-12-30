@@ -36,7 +36,14 @@ Sillon fork ("Sillon TEST" app). What it taught:
 
 Progress: 2a, 2b and `checkSession()` are written in dsm-client and tested with `mock-nas`, from Rust and from
 Kotlin. The probe for 105 is `AudioStation.Info` `getinfo`, not yet confirmed on the real NAS with an account
-limited to Audio Station. Next: the Swift job, then the test screen in the fork and the tests on the phone.
+limited to Audio Station. The test screen is ready in the fork (automatic resume, "Kill session", "Log out").
+Next: the tests on the phone.
+
+**iOS (2026-12-30, GitHub macOS runner)**: dsm-client builds for iOS device and simulator, with
+`IPHONEOS_DEPLOYMENT_TARGET` set (else aws-lc does not link). The Swift bindings compile, and the smoke test
+runs on macOS over TLS checked by Apple's verifier: login, OTP, resume, renewal, logout, callbacks off the
+main thread. One limit: UniFFI 0.33 does not forward the cancellation of a Swift `Task`. Nothing has run on an
+iPhone yet. Whether that limit matters, or needs a cancel function of our own, is for the iOS consumer.
 
 Question: **can an app use dsm-client for days without the user noticing that DSM sessions end?**
 

@@ -147,6 +147,9 @@ pub struct DiscoverySummary {
 /// DSM ends sessions when it wants to. The client then logs in again by itself and repeats the
 /// call; the app only sees `LoginRequired`, `InvalidCredentials` or `OtpRequired` when the user has
 /// something to do. A refused password is never tried again.
+///
+/// Every call ends by itself, at worst after a timeout. In Kotlin, cancelling the coroutine stops the
+/// request at once; UniFFI does not offer that in Swift yet.
 #[derive(uniffi::Object)]
 pub struct DsmClient {
     inner: dsm_core::Client,
@@ -176,7 +179,7 @@ impl DsmClient {
         }))
     }
 
-    /// Lists the NAS APIs (unauthenticated). Cancelling the calling coroutine cancels the request.
+    /// Lists the NAS APIs (unauthenticated).
     pub async fn discover(&self) -> Result<DiscoverySummary, DsmError> {
         self.run("discover", |client| async move {
             let registry = client.discover().await?;

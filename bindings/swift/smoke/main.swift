@@ -79,14 +79,16 @@ ok("the log says so", lines.all.contains("session renewed after code 105"))
 try await second.logout()
 ok("logout keeps the device token only", store.keys == ["device-token/\(account)"])
 
+// UniFFI's Swift bindings do not forward the cancellation of a Task (0.33: "Cancellation not
+// supported yet"): the request goes on until it ends by itself. When this check fails, UniFFI
+// supports it: expect "dropped before completion" instead, as the Kotlin test does.
 let slow = try DsmClient(baseUrl: url + "/slow", secrets: nil, logger: lines)
 let task = Task { try await slow.discover() }
 try await Task.sleep(nanoseconds: 500_000_000)
 task.cancel()
-let result = await task.result
-if case .success = result { ok("cancelled in Swift", false) }
-try await Task.sleep(nanoseconds: 200_000_000)
-ok("cancelled in Rust", lines.all.contains("discover: dropped before completion"))
+_ = await task.result
+ok("known limit: cancelling a Task does not stop the request",
+   !lines.all.contains("discover: dropped before completion"))
 
 ok("callbacks never run on the main thread", !lines.sawMainThread)
 let log = lines.all.joined(separator: "\n")

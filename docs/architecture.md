@@ -44,7 +44,8 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
   stay on the NAS, so that neither the password nor the session id can reach another host.
 - Secrets (password, OTP, `sid`, device token) never appear in logs, errors or `Debug` output; network
   errors do not contain the URL.
-- Async; calls are cancellable. `dsm-ffi` runs them on a tokio runtime it owns, never on the caller's
+- Async; calls are cancellable from Rust and Kotlin. UniFFI's Swift bindings do not forward cancellation
+  yet: there, a call runs until it ends, at most 30 s per request. `dsm-ffi` runs them on a tokio runtime it owns, never on the caller's
   thread, and calls the app's `SecretStore` on threads where it may block.
 
 ## dsm-quickconnect
