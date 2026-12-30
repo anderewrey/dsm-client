@@ -37,7 +37,7 @@ val url = dsm.streamUrl(songs.first().id)                // contains the session
 
 | | State |
 |---|---|
-| Android (Kotlin) | Used on a real phone with a real NAS: login, browsing, playback. Session renewal: tested against the mock, not yet on the NAS |
+| Android (Kotlin) | Used on a real phone with a real NAS: login, browsing, playback, session renewal |
 | iOS (Swift) | Builds for device and simulator. The bindings are tested on macOS; nothing has run on an iPhone |
 | Linux | Development and tests |
 

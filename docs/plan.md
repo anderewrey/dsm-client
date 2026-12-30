@@ -37,7 +37,10 @@ Sillon fork ("Sillon TEST" app). What it taught:
 Progress: 2a, 2b and `checkSession()` are written in dsm-client and tested with `mock-nas`, from Rust and from
 Kotlin. The probe for 105 is `AudioStation.Info` `getinfo`, not yet confirmed on the real NAS with an account
 limited to Audio Station. The test screen is ready in the fork (automatic resume, "Kill session", "Log out").
-Next: the tests on the phone.
+**On the phone (2026-12-30)**, the author reports that all three tests pass on the real NAS: resume after a
+restart without typing anything, and a session closed behind the library's back followed by an album, then by a
+song. The code the NAS answered was not noted: the test screen now has a log to share, which will show it.
+Left: a session ended by DSM itself (criterion 3), log out (criterion 4).
 
 **iOS (2026-12-30, GitHub macOS runner)**: dsm-client builds for iOS device and simulator, with
 `IPHONEOS_DEPLOYMENT_TARGET` set (else aws-lc does not link). The Swift bindings compile, and the smoke test
