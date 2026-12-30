@@ -96,15 +96,41 @@ Closed by the author without more tests on the phone. Not measured there: how fa
 The whole CI passes with these changes, Swift included (`05c71b2`). GitHub often has no macOS machine: the Swift job is
 then cancelled after 15 min, which says nothing of the code.
 
-## Next step, proposed and not approved: 4, covers and search
+## Current step: 4, the author's folders in an existing player
 
-The first screen of the author's app needs both. To do first: write its plan here (question, surface, criteria,
-dependencies) and have it approved before any code. Playlists come after.
+Question: can the author listen to the NAS in a player that already exists, browsing by folder, without a music app to
+maintain and with nothing more installed on the NAS? The collection is organised by folder and its tags are often
+wrong. The player must be free, show folders first, and give each song of a mixed folder its own title and artist.
+No new dependency. Search, playlists and album covers wait.
+
+- **4a, capture** (approved, script ready, to be run by the author): `capture.py --folders`. Done when the fixtures say
+  how to list a folder and page through it, how to tell folders from songs, and what listing every song with its path
+  costs.
+- **4b, throwaway integration** in the test app of the Sillon fork (not started). Android's own `DocumentsProvider`
+  shows the NAS as a folder that players can open; dsm-client gives the URLs, the provider reads the bytes, and the
+  `sid` stays in the app. One folder of songs from several albums, with the functions that exist today. Done when each
+  song keeps its own title and artist, seeking works, and the next song starts with the screen off.
+  First: the author tries the player with a folder copied to the phone. To be approved after that.
+- **4c, dsm-client:** songs with their path, listed all at once or folder by folder (4a decides), and the URL of a
+  folder's cover. Tests with `mock-nas`, from Rust and Kotlin.
+- **4d, the whole collection** in the player. Done when a badly tagged folder is found and played, and the music
+  survives a change of network.
+
+Players, from their sources (2026-12-30, nothing tried yet):
+
+- [Fermata](https://github.com/AndreyPavlenko/Fermata) (GPL-3.0, active) is the first choice. It is made for folders,
+  remembers the last song of each, opens any folder of the system picker, and lists a folder only when it is opened. It
+  asks the provider itself for title, artist, album and duration, so no file has to be read to show them, and it can
+  show file names instead of titles.
+- [Symphony](https://github.com/zyrouge/symphony) (AGPL-3.0) opens such folders too, but reads the tags in every file
+  of the collection during its scan: slow through the network.
+- If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
 ## Horizon (one line each, will change)
 
-- More of Audio Station, as the author's own app needs it: playlists, ratings, random, transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
-  not an app to finish: replacing all of its `SynoClient.kt` is not a goal.
+- More of Audio Station: search, album covers, playlists, ratings, random, transcode. Each is tried in the test app of
+  the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
+  `SynoClient.kt` is not a goal.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
@@ -119,6 +145,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | After the phone is removed from DSM's trusted devices: does its open session go on, and is an OTP asked once it ends? The library then forgets the login (tested with the mock only). The NAS decides: no "forget this device" option in the library (2026-12-30) | If the need arises: remove the device in DSM, cut its connection there, tap an album, read the log |
 | Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Only if v7 is ever needed: v6 works |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
+| Does a song keep its id after Audio Station indexes the collection again? | Compare two captures; matters as soon as an integration keeps ids |
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | When the app needs it |
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | When browsing by artist is added |
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |
