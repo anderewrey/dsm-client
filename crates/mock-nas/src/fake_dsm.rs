@@ -110,7 +110,15 @@ impl FakeDsm {
     pub fn reply(&self, request: &Request) -> Reply {
         let fixture = |name| Reply::fixture(DSM_741, name);
         if request.path == "/webapi/query.cgi" {
-            return fixture("info_query_all");
+            let mut reply = fixture("info_query_all");
+            if request.param("query") != "all" {
+                let names: Vec<_> = request.param("query").split(',').collect();
+                let mut body: serde_json::Value = serde_json::from_slice(&reply.body).unwrap();
+                let apis = body["data"].as_object_mut().unwrap();
+                apis.retain(|api, _| names.contains(&api.as_str()));
+                reply.body = serde_json::to_vec(&body).unwrap();
+            }
+            return reply;
         }
         let (api, method) = (request.param("api"), request.param("method"));
         if (api, method) == ("SYNO.API.Auth", "login") {

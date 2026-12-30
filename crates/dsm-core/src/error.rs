@@ -10,7 +10,16 @@ pub enum DsmError {
     #[error("invalid URL: {0}")]
     InvalidUrl(String),
 
-    /// Connection, TLS or timeout failure before an HTTP response was received.
+    /// No connection to the NAS, TLS included: the request was not sent.
+    #[error("network error: {0}")]
+    Unreachable(String),
+
+    /// Synology's directory does not know this QuickConnect ID, or it cannot be one.
+    #[error("unknown QuickConnect ID")]
+    UnknownQuickConnectId,
+
+    /// The connection was lost, or too slow, before the whole answer: DSM may have received the
+    /// request.
     #[error("network error: {0}")]
     Network(String),
 
@@ -64,6 +73,11 @@ pub enum DsmError {
 }
 
 impl DsmError {
+    /// True when the NAS could not be talked to: another address may do better.
+    pub(crate) fn is_network(&self) -> bool {
+        matches!(self, Self::Unreachable(_) | Self::Network(_))
+    }
+
     /// True when DSM received the login and said no, whatever the reason.
     pub(crate) fn is_login_refusal(&self) -> bool {
         matches!(
@@ -75,6 +89,7 @@ impl DsmError {
 
 impl From<reqwest::Error> for DsmError {
     fn from(e: reqwest::Error) -> Self {
+        let not_sent = e.is_connect();
         // The URL may carry a session id in its query: it must never reach an error or a log.
         let e = e.without_url();
         // Keep the whole source chain: TLS failures are only visible deep inside it.
@@ -85,6 +100,9 @@ impl From<reqwest::Error> for DsmError {
             message.push_str(&s.to_string());
             source = s.source();
         }
-        DsmError::Network(message)
+        match not_sent {
+            true => DsmError::Unreachable(message),
+            false => DsmError::Network(message),
+        }
     }
 }

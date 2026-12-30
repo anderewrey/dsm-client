@@ -10,18 +10,18 @@ use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod finder;
 mod keeper;
 mod library;
-#[cfg(feature = "probe")]
-mod probe;
 mod runtime;
 mod secrets;
 
 pub use library::{Album, AlbumPage, Song, SongPage};
-#[cfg(feature = "probe")]
-pub use probe::{ProbedAddress, probe_quick_connect};
 pub use secrets::{SecretStore, SecretStoreError};
 
+use dsm_core::Nas;
+use dsm_quickconnect::Directory;
+use finder::Finder;
 use keeper::Keeper;
 
 uniffi::setup_scaffolding!();
@@ -74,6 +74,9 @@ pub enum DsmError {
     InvalidUrl { detail: String },
     #[error("network error: {detail}")]
     Network { detail: String },
+    /// Synology does not know this QuickConnect ID: ask the user to check it.
+    #[error("unknown QuickConnect ID")]
+    UnknownQuickConnectId,
     #[error("HTTP status {status}")]
     HttpStatus { status: u16 },
     /// Wrong account or password. Do not retry without the user: DSM blocks after a few failures.
@@ -111,7 +114,8 @@ impl From<dsm_core::DsmError> for DsmError {
         use dsm_core::DsmError as E;
         match e {
             E::InvalidUrl(detail) => DsmError::InvalidUrl { detail },
-            E::Network(detail) => DsmError::Network { detail },
+            E::Network(detail) | E::Unreachable(detail) => DsmError::Network { detail },
+            E::UnknownQuickConnectId => DsmError::UnknownQuickConnectId,
             E::HttpStatus(status) => DsmError::HttpStatus { status },
             E::InvalidCredentials => DsmError::InvalidCredentials,
             E::OtpRequired => DsmError::OtpRequired,
@@ -149,7 +153,28 @@ pub struct DiscoverySummary {
     pub audio_station_api_count: u32,
 }
 
-/// A client for one NAS endpoint.
+/// How the NAS is reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Route {
+    /// On its own network.
+    Lan,
+    /// Through the Internet, or at the address the app gave.
+    Direct,
+    /// Through Synology's relay, because nothing else answers. Slower: a good time to ask for less.
+    Relay,
+}
+
+impl From<dsm_core::Route> for Route {
+    fn from(route: dsm_core::Route) -> Self {
+        match route {
+            dsm_core::Route::Lan => Route::Lan,
+            dsm_core::Route::Direct => Route::Direct,
+            dsm_core::Route::Relay => Route::Relay,
+        }
+    }
+}
+
+/// A client for one NAS.
 ///
 /// DSM ends sessions when it wants to. The client then logs in again by itself and repeats the
 /// call; the app only sees `LoginRequired`, `InvalidCredentials` or `OtpRequired` when the user has
@@ -174,16 +199,28 @@ impl DsmClient {
         secrets: Option<Arc<dyn SecretStore>>,
         logger: Option<Arc<dyn Logger>>,
     ) -> Result<Arc<Self>, DsmError> {
-        let core_logger = logger
-            .clone()
-            .map(|l| Arc::new(LoggerAdapter(l)) as Arc<dyn dsm_core::Logger>);
-        let keeper = Arc::new(Keeper::new(secrets, logger.clone()));
-        let inner = dsm_core::Client::new(&base_url, Some(keeper.clone()), core_logger)?;
-        Ok(Arc::new(Self {
-            inner,
-            keeper,
-            logger,
-        }))
+        Self::build(Nas::At(base_url), secrets, logger)
+    }
+
+    /// For a NAS known by its QuickConnect ID, whether the phone is at home or not. The first call
+    /// finds the NAS: directly if possible, else through Synology's relay. Later, a call that
+    /// fails because the network changed finds it again and is repeated.
+    ///
+    /// **The ID is sent to Synology**: only use this if the user chose QuickConnect. Accepts
+    /// `my-nas` and `my-nas.quickconnect.to`. No network access happens here. The addresses found
+    /// are kept in `secrets`, so that Synology is not asked at each start of the app.
+    #[uniffi::constructor]
+    pub fn quick_connect(
+        id: String,
+        secrets: Option<Arc<dyn SecretStore>>,
+        logger: Option<Arc<dyn Logger>>,
+    ) -> Result<Arc<Self>, DsmError> {
+        Self::quick_connect_with(Directory::new()?, &id, false, secrets, logger)
+    }
+
+    /// How the NAS is reached now. `None` until a call finds it, and after it is lost.
+    pub fn route(&self) -> Option<Route> {
+        self.inner.route().map(Into::into)
     }
 
     /// Lists the NAS APIs (unauthenticated).
@@ -320,7 +357,52 @@ impl DsmClient {
     }
 }
 
+#[cfg(feature = "test-app")]
+#[uniffi::export]
 impl DsmClient {
+    /// Like `quick_connect`, but never tries the direct addresses.
+    #[uniffi::constructor]
+    pub fn quick_connect_by_relay(
+        id: String,
+        secrets: Option<Arc<dyn SecretStore>>,
+        logger: Option<Arc<dyn Logger>>,
+    ) -> Result<Arc<Self>, DsmError> {
+        Self::quick_connect_with(Directory::new()?, &id, true, secrets, logger)
+    }
+}
+
+impl DsmClient {
+    /// With a directory of its own for the tests. Not exported to apps.
+    #[doc(hidden)]
+    pub fn quick_connect_with(
+        directory: Directory,
+        id: &str,
+        relay_only: bool,
+        secrets: Option<Arc<dyn SecretStore>>,
+        logger: Option<Arc<dyn Logger>>,
+    ) -> Result<Arc<Self>, DsmError> {
+        let finder = Finder::new(id, directory, relay_only, secrets.clone(), logger.clone())?;
+        Self::build(Nas::Find(Arc::new(finder)), secrets, logger)
+    }
+
+    fn build(
+        nas: Nas,
+        secrets: Option<Arc<dyn SecretStore>>,
+        logger: Option<Arc<dyn Logger>>,
+    ) -> Result<Arc<Self>, DsmError> {
+        let core_logger = logger
+            .clone()
+            .map(|l| Arc::new(LoggerAdapter(l)) as Arc<dyn dsm_core::Logger>);
+        let keeper = Arc::new(Keeper::new(secrets, logger.clone()));
+        let apis = dsm_audiostation::APIS;
+        let inner = dsm_core::Client::new(nas, apis, Some(keeper.clone()), core_logger)?;
+        Ok(Arc::new(Self {
+            inner,
+            keeper,
+            logger,
+        }))
+    }
+
     /// Runs one call on the library's threads, and logs it if the app cancels it.
     async fn run<T, W, F>(&self, name: &'static str, work: W) -> Result<T, DsmError>
     where

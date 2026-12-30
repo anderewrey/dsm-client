@@ -12,6 +12,7 @@ mod discovery;
 mod envelope;
 mod error;
 mod log;
+mod nas;
 mod session;
 
 pub use auth::{Credentials, SecondFactor, Secret};
@@ -19,4 +20,5 @@ pub use client::Client;
 pub use discovery::{ApiInfo, ApiRegistry};
 pub use error::DsmError;
 pub use log::{LogLevel, Logger};
+pub use nas::{Address, Locator, Nas, Route, Stage};
 pub use session::{Session, SessionKeeper, Work};

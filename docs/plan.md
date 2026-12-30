@@ -62,7 +62,7 @@ HTTPS with a valid certificate, for dsm-client and for the platform's HTTP clien
 The log of the test app no longer masks names and IPs (author's choice: it is a development tool). Session ids stay
 masked. Nothing changes for the repository, which is public: no real name, ID or IP in it.
 
-## Next step: 3b, one NAS, several addresses (proposed, waiting for the author's approval)
+## Current step: 3b, one NAS, several addresses (approved 2026-12-30, waiting for the tests on the phone)
 
 Question: **can the user give a QuickConnect ID once, and listen at home and outside without noticing the change?**
 
@@ -83,8 +83,13 @@ Question: **can the user give a QuickConnect ID once, and listen at home and out
 - **Safety.** The certificate is checked against the name used, at each connection: a machine with the same LAN IP on
   another network never receives the password or the `sid`.
 
-Added for apps: the second way to build a client, and `connection()` which tells the kind of address in use (LAN, direct,
+Added for apps: the second way to build a client, and `route()` which tells the kind of address in use (LAN, direct,
 relay), so that an app can lower the quality on the relay. New error: the ID is unknown to Synology.
+
+**State:** written, criterion 1 met (`crates/dsm-core/tests/nas.rs`, `crates/dsm-ffi/tests/quickconnect.rs`). The probe
+of step 3a is removed: the library logs each address it tries, with the time and the reason of a failure.
+To check on the phone: `query.cgi` was only seen with one name in the short list, not several (if it answers
+something else, the library falls back to the full list).
 
 Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
 goes on, as fast; if not, the call fails and the search finds the LAN.

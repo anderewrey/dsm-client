@@ -62,7 +62,12 @@ await expect("http is refused", { if case .InvalidUrl = $0 { true } else { false
 }
 
 let first = try DsmClient(baseUrl: url, secrets: store, logger: lines)
+await expect("not a QuickConnect ID", { if case .UnknownQuickConnectId = $0 { true } else { false } }) {
+    _ = try DsmClient.quickConnect(id: "no id", secrets: nil, logger: nil)
+}
+ok("QuickConnect waits for a call", try DsmClient.quickConnect(id: "my-nas", secrets: nil, logger: nil).route() == nil)
 ok("discover", try await first.discover().audioStationApiCount == 27)
+ok("route", first.route() == .direct)
 await expect("no session", { if case .LoginRequired = $0 { true } else { false } }) {
     _ = try await first.listAlbums(offset: 0, limit: 1)
 }

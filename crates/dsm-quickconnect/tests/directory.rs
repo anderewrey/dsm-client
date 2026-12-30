@@ -3,16 +3,9 @@
 
 //! The directory, replayed from the captured fixtures.
 
-use dsm_core::DsmError;
-use dsm_quickconnect::{Addresses, Directory, Kind, QuickConnectId};
+use dsm_core::{Address, DsmError, Route};
+use dsm_quickconnect::{Directory, Found, QuickConnectId};
 use mock_nas::{Cert, DSM_741, MockNas, Reply, Request};
-
-fn command(request: &Request) -> &'static str {
-    match String::from_utf8_lossy(&request.body) {
-        b if b.contains("request_tunnel") => "request_tunnel",
-        _ => "get_server_info",
-    }
-}
 
 /// The captures: `get_server_info` was asked for two services and answered a list of two.
 fn captured(request: &Request) -> Reply {
@@ -20,7 +13,7 @@ fn captured(request: &Request) -> Reply {
         (request.method.as_str(), request.path.as_str()),
         ("POST", "/Serv.php")
     );
-    if command(request) == "request_tunnel" {
+    if String::from_utf8_lossy(&request.body).contains("request_tunnel") {
         return Reply::fixture(DSM_741, "qc_request_tunnel");
     }
     let list: serde_json::Value =
@@ -28,56 +21,58 @@ fn captured(request: &Request) -> Reply {
     Reply::json(&list[0].to_string())
 }
 
+fn id() -> QuickConnectId {
+    QuickConnectId::parse("example-qc-2").unwrap()
+}
+
 async fn find(
-    relay: bool,
     handler: impl Fn(&Request) -> Reply + Send + Sync + 'static,
-) -> Result<Addresses, DsmError> {
+) -> Result<Found, DsmError> {
     let server = MockNas::start(Cert::Trusted, handler).await;
-    let id = QuickConnectId::parse("example-qc-2").unwrap();
-    Directory::at(&server.url()).unwrap().find(&id, relay).await
+    Directory::at(&server.url()).unwrap().find(&id()).await
+}
+
+fn list(addresses: &[Address]) -> Vec<(Route, &str)> {
+    addresses
+        .iter()
+        .map(|a| (a.route, a.url.as_str()))
+        .collect()
 }
 
 #[tokio::test]
 async fn the_captured_nas() {
-    let found = find(true, captured).await.unwrap();
-    let list: Vec<_> = found.candidates.iter().map(|c| (c.kind, c.url())).collect();
-    let expected = [
-        (Kind::Lan, "https://nas6.example.com:8192"),
-        (Kind::External, "https://nas4.example.com:8192"),
-        (Kind::ExternalV6, "https://nas5.example.com:8192"),
-        (Kind::Host, "https://nas3.example.com:8192"),
-        (Kind::Ddns, "https://nas1.example.com:8192"),
-        (Kind::RelayPort, "https://synr-us5.nas3.example.com:16448"),
-        (
-            Kind::RelayPortal,
-            "https://example-qc-2.us5.quickconnect.to:443",
-        ),
-    ];
-    assert_eq!(list, expected.map(|(kind, url)| (kind, url.to_owned())));
+    let server = MockNas::start(Cert::Trusted, captured).await;
+    let directory = Directory::at(&server.url()).unwrap();
+    let found = directory.find(&id()).await.unwrap();
     assert_eq!(
-        found.lan_ips,
-        ["192.0.2.2".parse::<std::net::IpAddr>().unwrap()]
+        list(&found.direct),
+        [
+            (Route::Lan, "https://nas6.example.com:8192"),
+            (Route::Direct, "https://nas4.example.com:8192"),
+            (Route::Direct, "https://nas5.example.com:8192"),
+            (Route::Direct, "https://nas3.example.com:8192"),
+            (Route::Direct, "https://nas1.example.com:8192"),
+        ]
     );
-    assert!(found.ping_path.starts_with("/webman/pingpong.cgi"));
-}
-
-#[tokio::test]
-async fn the_relay_is_only_opened_when_asked() {
-    let found = find(false, |request| {
-        assert_eq!(command(request), "get_server_info");
-        captured(request)
-    })
-    .await
-    .unwrap();
-    assert_eq!(found.candidates.len(), 5);
+    // Not the web portal's address, which Synology decrypts.
+    let relay = directory.relay(&id(), &found.control_host).await.unwrap();
+    assert_eq!(
+        list(&relay),
+        [(Route::Relay, "https://synr-us5.nas3.example.com:16448")]
+    );
 }
 
 #[tokio::test]
 async fn an_unknown_id() {
-    let result = find(true, |_| {
-        Reply::json(r#"{"errno":4,"suberrno":1,"version":1}"#)
-    })
-    .await;
+    // What the real directory answered to a made-up ID, 2026-12-30.
+    let unknown = r#"{"command":"get_server_info","errinfo":"Alias not found","errno":4,"suberrno":1,"version":1}"#;
+    let result = find(|_| Reply::json(unknown)).await;
+    assert!(
+        matches!(result, Err(DsmError::UnknownQuickConnectId)),
+        "{result:?}"
+    );
+    // Known, but without the DSM service.
+    let result = find(|_| Reply::json(r#"{"errno":4,"suberrno":3,"version":1}"#)).await;
     assert!(
         matches!(&result, Err(DsmError::Api { api, code: 4 }) if api == "QuickConnect"),
         "{result:?}"
@@ -86,26 +81,26 @@ async fn an_unknown_id() {
 
 #[tokio::test]
 async fn the_id_never_goes_to_another_company() {
-    for answer in [
-        r#"{"errno":4,"sites":["evil.example"]}"#,
-        r#"{"errno":0,"env":{"control_host":"quickconnect.to.evil.example"}}"#,
-    ] {
-        let result = find(true, move |_| Reply::json(answer)).await;
-        assert!(matches!(result, Err(DsmError::Decode(_))), "{result:?}");
-    }
+    let result = find(|_| Reply::json(r#"{"errno":4,"sites":["evil.example"]}"#)).await;
+    assert!(matches!(result, Err(DsmError::Decode(_))), "{result:?}");
+
+    let directory = Directory::new().unwrap();
+    let result = directory.relay(&id(), "quickconnect.to.evil.example").await;
+    assert!(matches!(result, Err(DsmError::Decode(_))), "{result:?}");
 }
 
 #[tokio::test]
 async fn a_regional_directory() {
     let calls = std::sync::atomic::AtomicUsize::new(0);
-    let found = find(false, move |request| {
-        match calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
-            0 => Reply::json(r#"{"errno":4,"sites":["dec.quickconnect.to"]}"#),
-            _ => captured(request),
-        }
-    })
-    .await;
-    assert_eq!(found.unwrap().candidates.len(), 5);
+    let found =
+        find(
+            move |request| match calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                0 => Reply::json(r#"{"errno":4,"sites":["dec.quickconnect.to"]}"#),
+                _ => captured(request),
+            },
+        )
+        .await;
+    assert_eq!(found.unwrap().direct.len(), 5);
 }
 
 #[test]

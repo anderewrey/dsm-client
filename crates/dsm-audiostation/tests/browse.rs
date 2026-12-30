@@ -16,7 +16,7 @@ async fn logged_in() -> (MockNas, Client, Arc<Mutex<Vec<Request>>>) {
         dsm.reply(request)
     })
     .await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), dsm_audiostation::APIS, None, None).unwrap();
     let credentials = Credentials {
         account: FakeDsm::ACCOUNT.to_owned(),
         password: Secret::new(FakeDsm::PASSWORD),
@@ -73,7 +73,7 @@ async fn stream_url_is_the_captured_request() {
 #[tokio::test]
 async fn nothing_works_without_a_session() {
     let (nas, _dsm) = FakeDsm::start().await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), dsm_audiostation::APIS, None, None).unwrap();
     client.discover().await.unwrap();
     let required = |e| matches!(e, DsmError::LoginRequired);
     assert!(required(list_albums(&client, 0, 1).await.unwrap_err()));

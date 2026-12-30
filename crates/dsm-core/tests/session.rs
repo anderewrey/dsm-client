@@ -72,7 +72,7 @@ async fn logged_in() -> Setup {
         renewed: AtomicUsize::new(0),
     });
     let lines = Arc::new(Lines::default());
-    let client = Client::new(&nas.url(), Some(keeper.clone()), Some(lines.clone())).unwrap();
+    let client = Client::new(&nas.url(), &[], Some(keeper.clone()), Some(lines.clone())).unwrap();
     client.login(&credentials(token)).await.unwrap();
     Setup {
         nas,
@@ -89,7 +89,7 @@ async fn albums(client: &Client) -> Result<serde_json::Value, DsmError> {
 
 #[tokio::test]
 async fn an_ended_session_is_renewed_whatever_the_code() {
-    for code in [105, 106, 107, 119] {
+    for code in [105, 106, 107, 119, 150] {
         let s = logged_in().await;
         s.dsm.end_sessions(code);
         assert_eq!(albums(&s.client).await.unwrap()["total"], 720, "{code}");
@@ -209,7 +209,7 @@ async fn two_devices_do_not_throw_each_other_out_in_a_loop() {
 #[tokio::test]
 async fn without_a_keeper_the_app_is_asked_to_log_in() {
     let (nas, dsm) = FakeDsm::start().await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
     let otp = SecondFactor::Otp(Secret::new(FakeDsm::OTP));
     client.login(&credentials(otp)).await.unwrap();
     dsm.end_sessions(119);
@@ -236,7 +236,7 @@ async fn a_nas_that_is_down_keeps_everything_for_later() {
 async fn resuming_a_session() {
     let first = logged_in().await;
     let keeper: Arc<dyn SessionKeeper> = first.keeper.clone();
-    let restart = || Client::new(&first.nas.url(), Some(keeper.clone()), None).unwrap();
+    let restart = || Client::new(&first.nas.url(), &[], Some(keeper.clone()), None).unwrap();
 
     let sid = Secret::new(first.dsm.sessions()[0].clone());
     let client = restart();

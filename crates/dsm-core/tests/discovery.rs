@@ -7,7 +7,7 @@ use dsm_core::{Client, DsmError};
 use mock_nas::{Cert, DSM_741, MockNas, Reply};
 
 async fn discover_error(url: &str) -> DsmError {
-    Client::new(url, None, None)
+    Client::new(url, &[], None, None)
         .unwrap()
         .discover()
         .await
@@ -26,7 +26,7 @@ async fn discovers_the_captured_nas() {
     })
     .await;
 
-    let apis = Client::new(&nas.url(), None, None)
+    let apis = Client::new(&nas.url(), &[], None, None)
         .unwrap()
         .discover()
         .await
@@ -50,7 +50,7 @@ async fn base_url_with_a_path_prefix() {
         _ => Reply::status(404),
     })
     .await;
-    let client = Client::new(&format!("{}/prefix", nas.url()), None, None).unwrap();
+    let client = Client::new(&format!("{}/prefix", nas.url()), &[], None, None).unwrap();
     assert_eq!(client.discover().await.unwrap().len(), 987);
 }
 
@@ -78,7 +78,7 @@ async fn refuses_certificates_that_do_not_prove_the_nas_identity() {
         let nas = MockNas::start(cert, |_| panic!("the request must not be sent")).await;
         let err = discover_error(&nas.url()).await;
         assert!(
-            matches!(&err, DsmError::Network(m) if m.contains(reason)),
+            matches!(&err, DsmError::Unreachable(m) if m.contains(reason)),
             "{cert:?}: {err}"
         );
     }
@@ -90,7 +90,7 @@ async fn refuses_a_valid_certificate_reached_by_ip() {
     let nas = MockNas::always(Reply::fixture(DSM_741, "info_query_all")).await;
     let err = discover_error(&nas.url_by_ip()).await;
     assert!(
-        matches!(&err, DsmError::Network(m) if m.contains("not valid for name")),
+        matches!(&err, DsmError::Unreachable(m) if m.contains("not valid for name")),
         "{err}"
     );
 }
@@ -100,7 +100,7 @@ async fn network_errors_do_not_contain_the_url() {
     // Later calls carry the session id in the query.
     let err = discover_error("https://localhost:1/secret-path").await;
     let text = format!("{err} {err:?}");
-    assert!(matches!(err, DsmError::Network(_)));
+    assert!(matches!(err, DsmError::Unreachable(_)));
     assert!(!text.contains("secret-path"), "{text}");
     assert!(!text.contains("SYNO.API.Info"), "{text}");
 }
@@ -109,7 +109,10 @@ async fn network_errors_do_not_contain_the_url() {
 fn only_https_urls_are_accepted() {
     for url in ["nas.local:5001", "ftp://nas", "https://", "http://nas:5000"] {
         assert!(
-            matches!(Client::new(url, None, None), Err(DsmError::InvalidUrl(_))),
+            matches!(
+                Client::new(url, &[], None, None),
+                Err(DsmError::InvalidUrl(_))
+            ),
             "{url}"
         );
     }

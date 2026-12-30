@@ -28,7 +28,7 @@ async fn list_albums(client: &Client) -> Result<serde_json::Value, DsmError> {
 #[tokio::test]
 async fn otp_then_device_token() {
     let (nas, dsm) = FakeDsm::start().await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
 
     let err = client.login(&credentials(SecondFactor::None)).await;
     assert!(matches!(err, Err(DsmError::OtpRequired)), "{err:?}");
@@ -45,7 +45,7 @@ async fn otp_then_device_token() {
     assert_eq!(list_albums(&client).await.unwrap()["total"], 720);
 
     // A new start of the app: the token replaces the OTP.
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
     let login = credentials(SecondFactor::DeviceToken(token));
     client.login(&login).await.unwrap();
     assert_eq!(list_albums(&client).await.unwrap()["total"], 720);
@@ -63,7 +63,7 @@ async fn otp_then_device_token() {
 #[tokio::test]
 async fn refused_logins_are_sent_once() {
     let (nas, dsm) = FakeDsm::start().await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
 
     let mut wrong = credentials(SecondFactor::None);
     wrong.password = Secret::new("nope");
@@ -88,7 +88,7 @@ async fn a_redirect_does_not_carry_the_password_away() {
         },
     })
     .await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
     let err = client.login(&credentials(SecondFactor::None)).await;
     assert!(matches!(err, Err(DsmError::HttpStatus(307))), "{err:?}");
     assert!(stolen.logins().is_empty());
@@ -100,7 +100,7 @@ async fn an_api_path_cannot_point_to_another_host() {
         r#"{"success":true,"data":{"SYNO.API.Auth":{"path":"https://evil.example/x","minVersion":1,"maxVersion":7}}}"#,
     ))
     .await;
-    let client = Client::new(&nas.url(), None, None).unwrap();
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
     let err = client.login(&credentials(SecondFactor::None)).await;
     assert!(matches!(err, Err(DsmError::Decode(_))), "{err:?}");
 }
@@ -120,7 +120,7 @@ impl Logger for Lines {
 async fn secrets_never_reach_logs_errors_or_debug() {
     let (nas, _dsm) = FakeDsm::start().await;
     let lines = Arc::new(Lines::default());
-    let client = Client::new(&nas.url(), None, Some(lines.clone())).unwrap();
+    let client = Client::new(&nas.url(), &[], None, Some(lines.clone())).unwrap();
     let mut seen = String::new();
     for second_factor in [
         SecondFactor::None,

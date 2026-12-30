@@ -4,6 +4,7 @@
 import io.github.anderewrey.dsmclient.Album
 import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.DsmException
+import io.github.anderewrey.dsmclient.Route
 import io.github.anderewrey.dsmclient.LogLevel
 import io.github.anderewrey.dsmclient.Logger
 import io.github.anderewrey.dsmclient.SecretStore
@@ -61,6 +62,8 @@ fun main() = runBlocking {
     val lines = Lines()
 
     expect<DsmException.InvalidUrl>("http is refused") { DsmClient("http://nas", null, null) }
+    expect<DsmException.UnknownQuickConnectId>("not a QuickConnect ID") { DsmClient.quickConnect("no id", null, null) }
+    DsmClient.quickConnect("my-nas", null, null).use { ok("QuickConnect waits for a call", it.route() == null) }
     DsmClient(url, store, lines).use { dsm ->
         ok("discover", dsm.discover().audioStationApiCount == 27u)
         ok("nothing to resume", !dsm.resume())
@@ -69,6 +72,7 @@ fun main() = runBlocking {
         expect<DsmException.OtpRequired>("new device") { dsm.login(ACCOUNT, PASSWORD, DEVICE, null, true) }
         dsm.login(ACCOUNT, PASSWORD, DEVICE, OTP, true)
         val albums = dsm.listAlbums(0u, 3u)
+        ok("route", dsm.route() == Route.DIRECT)
         ok("albums", albums.total == 720u && albums.albums.size == 3)
         ok("a record", albums.albums[0] is Album && albums.albums[1].year == null)
     }

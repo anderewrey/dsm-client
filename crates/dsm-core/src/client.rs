@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 anderewrey
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! HTTP client bound to one NAS endpoint.
+//! HTTP client of one NAS.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
@@ -11,25 +11,29 @@ use serde::de::DeserializeOwned;
 use url::Url;
 
 use crate::DsmError;
-use crate::auth::Secret;
+use crate::auth::{self, Secret};
 use crate::discovery::{ApiInfo, ApiRegistry};
 use crate::envelope;
 use crate::log::{LogLevel, Logger};
-use crate::session::{Renewal, SessionKeeper};
+use crate::nas::{Address, Connection, Locator, Nas, Route, Search};
+use crate::session::{self, Renewal, SessionKeeper};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A client for one NAS endpoint (base URL such as `https://nas.example.com:5001`). Clones share the
-/// same session.
+/// A client for one NAS. Clones share the same session.
 #[derive(Clone)]
 pub struct Client(pub(crate) Arc<Inner>);
 
 pub(crate) struct Inner {
     pub http: reqwest::Client,
-    webapi: Url,
     logger: Option<Arc<dyn Logger>>,
-    registry: RwLock<Option<Arc<ApiRegistry>>>,
+    /// The APIs to ask the NAS about; all of them if empty.
+    apis: Vec<&'static str>,
+    pub locator: Option<Arc<dyn Locator>>,
+    /// Where the NAS is. Only `None` with a locator, until it finds an address.
+    pub nas: RwLock<Option<Arc<Connection>>>,
+    pub search: Mutex<Search>,
     pub keeper: Option<Arc<dyn SessionKeeper>>,
     pub sid: RwLock<Option<Secret>>,
     pub renewal: Mutex<Renewal>,
@@ -37,25 +41,27 @@ pub(crate) struct Inner {
 
 impl Client {
     /// Creates a client. No network access happens here. Only `https://` is accepted.
-    /// Without a `keeper`, a session that ends is not renewed: calls answer `LoginRequired`.
+    ///
+    /// `apis`: the APIs the caller uses, so that the NAS does not list its thousand others; empty
+    /// for all of them. Without a `keeper`, a session that ends is not renewed: calls answer
+    /// `LoginRequired`.
     pub fn new(
-        base_url: &str,
+        nas: impl Into<Nas>,
+        apis: &[&'static str],
         keeper: Option<Arc<dyn SessionKeeper>>,
         logger: Option<Arc<dyn Logger>>,
     ) -> Result<Self, DsmError> {
-        let mut base = Url::parse(base_url).map_err(|e| DsmError::InvalidUrl(e.to_string()))?;
-        if base.scheme() != "https" || base.host_str().is_none() {
-            return Err(DsmError::InvalidUrl(
-                "expected https://host[:port]".to_owned(),
-            ));
+        let (nas, locator) = match nas.into() {
+            Nas::At(url) => {
+                let route = Route::Direct;
+                (Some(Connection::new(&Address { route, url })?), None)
+            }
+            Nas::Find(locator) => (None, Some(locator)),
+        };
+        let mut apis = apis.to_vec();
+        if !apis.is_empty() {
+            apis.extend(session::APIS);
         }
-        if !base.path().ends_with('/') {
-            let path = format!("{}/", base.path());
-            base.set_path(&path);
-        }
-        let webapi = base
-            .join("webapi/")
-            .map_err(|e| DsmError::InvalidUrl(e.to_string()))?;
         let http = reqwest::Client::builder()
             .https_only(true)
             // DSM has no reason to redirect its API, and following one could hand the password or
@@ -67,9 +73,11 @@ impl Client {
             .build()?;
         Ok(Self(Arc::new(Inner {
             http,
-            webapi,
             logger,
-            registry: RwLock::new(None),
+            apis,
+            locator,
+            nas: RwLock::new(nas.map(Arc::new)),
+            search: Mutex::default(),
             keeper,
             sid: RwLock::new(None),
             renewal: Mutex::default(),
@@ -82,21 +90,48 @@ impl Client {
         }
     }
 
-    /// Lists the APIs of the NAS with `SYNO.API.Info` on `query.cgi` (unauthenticated).
+    /// Lists all the APIs of the NAS (unauthenticated).
     pub async fn discover(&self) -> Result<Arc<ApiRegistry>, DsmError> {
+        let nas = self.connection().await?;
+        match self.list_apis(&nas, "all").await {
+            Err(e) if e.is_network() => match self.elsewhere(&nas, &e).await? {
+                Some(nas) => self.list_apis(&nas, "all").await,
+                None => Err(e),
+            },
+            result => result,
+        }
+    }
+
+    /// The APIs found at `nas`, asked for once per address.
+    pub(crate) async fn registry(&self, nas: &Connection) -> Result<Arc<ApiRegistry>, DsmError> {
+        if let Some(registry) = nas.known_registry() {
+            return Ok(registry);
+        }
+        if !self.0.apis.is_empty() {
+            let registry = self.list_apis(nas, &self.0.apis.join(",")).await?;
+            // Every DSM has it: without it, the short question was not understood.
+            if registry.get(auth::API).is_some() {
+                return Ok(registry);
+            }
+        }
+        self.list_apis(nas, "all").await
+    }
+
+    /// `SYNO.API.Info` on `query.cgi`. `names`: separated by commas, or `all`.
+    async fn list_apis(&self, nas: &Connection, names: &str) -> Result<Arc<ApiRegistry>, DsmError> {
         const API: &str = "SYNO.API.Info";
-        let url = self.endpoint("query.cgi")?;
+        let url = nas.endpoint("query.cgi")?;
         self.log(LogLevel::Debug, || format!("discover: GET {url}"));
         let request = self.0.http.get(url).query(&[
             ("api", API),
             ("version", "1"),
             ("method", "query"),
-            ("query", "all"),
+            ("query", names),
         ]);
         let apis: HashMap<String, ApiInfo> = self.send(API, request).await?;
         self.log(LogLevel::Info, || format!("discover: {} APIs", apis.len()));
         let registry = Arc::new(ApiRegistry::new(apis));
-        *self.0.registry.write().unwrap() = Some(registry.clone());
+        *nas.registry.write().unwrap() = Some(registry.clone());
         Ok(registry)
     }
 
@@ -109,15 +144,18 @@ impl Client {
         method: &str,
         params: &[(&str, &str)],
     ) -> Result<Url, DsmError> {
-        let registry = self.0.registry.read().unwrap().clone();
-        let (Some(sid), Some(registry)) = (self.sid(), registry) else {
-            return Err(DsmError::LoginRequired);
-        };
-        self.url_with(&registry, &sid, api, supported, method, params)
+        let sid = self.sid().ok_or(DsmError::LoginRequired)?;
+        let nas = self.current().ok_or_else(|| {
+            DsmError::Unreachable("the NAS is lost: make any call to find it again".to_owned())
+        })?;
+        let registry = nas.known_registry().ok_or(DsmError::LoginRequired)?;
+        self.url_with(&nas, &registry, &sid, api, supported, method, params)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn url_with(
         &self,
+        nas: &Connection,
         registry: &ApiRegistry,
         sid: &Secret,
         api: &str,
@@ -126,7 +164,7 @@ impl Client {
         params: &[(&str, &str)],
     ) -> Result<Url, DsmError> {
         let version = registry.version_for(api, supported)?;
-        let mut url = self.endpoint(&registry.require(api)?.path)?;
+        let mut url = nas.endpoint(&registry.require(api)?.path)?;
         let version = version.to_string();
         let common = [("api", api), ("version", &version), ("method", method)];
         let session = [("_sid", sid.expose())];
@@ -136,27 +174,6 @@ impl Client {
                 .chain(params.iter().copied())
                 .chain(session),
         )));
-        Ok(url)
-    }
-
-    pub(crate) async fn registry(&self) -> Result<Arc<ApiRegistry>, DsmError> {
-        let known = self.0.registry.read().unwrap().clone();
-        match known {
-            Some(registry) => Ok(registry),
-            None => self.discover().await,
-        }
-    }
-
-    pub(crate) fn endpoint(&self, path: &str) -> Result<Url, DsmError> {
-        let url = self
-            .0
-            .webapi
-            .join(path)
-            .map_err(|e| DsmError::InvalidUrl(e.to_string()))?;
-        // Paths come from the NAS: an absolute one must not send a session elsewhere.
-        if url.origin() != self.0.webapi.origin() {
-            return Err(DsmError::Decode("API path on another host".to_owned()));
-        }
         Ok(url)
     }
 

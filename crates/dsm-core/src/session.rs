@@ -8,6 +8,7 @@
 
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
@@ -16,11 +17,15 @@ use tokio::sync::watch;
 use crate::auth::{self, Credentials, LoginData, Secret};
 use crate::client::Client;
 use crate::log::LogLevel;
+use crate::nas::Connection;
 use crate::{DsmError, client};
 
 /// A cheap call that every account allowed to use Audio Station may make. It tells a closed session
 /// from a missing permission, which DSM both reports as 105.
 const PROBE: (&str, u32, &str) = ("SYNO.AudioStation.Info", 6, "getinfo");
+
+/// The APIs used here.
+pub(crate) const APIS: [&str; 2] = [auth::API, PROBE.0];
 
 /// Two devices whose logins end each other's session (107) must not do so in a loop.
 const DUPLICATE_LOGIN_PAUSE: Duration = Duration::from_secs(60);
@@ -54,10 +59,11 @@ pub(crate) struct Renewal {
     last: Option<Instant>,
 }
 
-/// The error code, if it can mean that the session is over.
+/// The error code, if it can mean that the session is over. 150: opened from another IP, which
+/// happens when the phone changes network.
 fn session_code<T>(result: &Result<T, DsmError>) -> Option<i64> {
     match result {
-        Err(DsmError::Api { code, .. }) if [105, 106, 107, 119].contains(code) => Some(*code),
+        Err(DsmError::Api { code, .. }) if [105, 106, 107, 119, 150].contains(code) => Some(*code),
         _ => None,
     }
 }
@@ -136,8 +142,29 @@ impl Client {
         method: &str,
         params: &[(&str, &str)],
     ) -> Result<T, DsmError> {
-        let registry = self.registry().await?;
-        let url = self.url_with(&registry, sid, api, supported, method, params)?;
+        let nas = self.connection().await?;
+        let at = |nas| self.call_at(nas, sid, api, supported, method, params);
+        match at(nas.clone()).await {
+            // Safe to repeat: these calls only read.
+            Err(e) if e.is_network() => match self.elsewhere(&nas, &e).await? {
+                Some(nas) => at(nas).await,
+                None => Err(e),
+            },
+            result => result,
+        }
+    }
+
+    async fn call_at<T: DeserializeOwned>(
+        &self,
+        nas: Arc<Connection>,
+        sid: &Secret,
+        api: &str,
+        supported: u32,
+        method: &str,
+        params: &[(&str, &str)],
+    ) -> Result<T, DsmError> {
+        let registry = self.registry(&nas).await?;
+        let url = self.url_with(&nas, &registry, sid, api, supported, method, params)?;
         self.log(LogLevel::Debug, || format!("call: {api} {method}"));
         self.send(api, self.0.http.get(url)).await
     }
@@ -239,9 +266,26 @@ impl Client {
     }
 
     async fn open(&self, credentials: &Credentials) -> Result<Session, DsmError> {
-        let registry = self.registry().await?;
+        let nas = self.connection().await?;
+        match self.open_at(&nas, credentials).await {
+            // Only if the login was not sent: DSM must never receive a refused one twice.
+            Err(e @ DsmError::Unreachable(_)) => match self.elsewhere(&nas, &e).await? {
+                Some(nas) => self.open_at(&nas, credentials).await,
+                None => Err(e),
+            },
+            result => result,
+        }
+        .inspect_err(|e| self.log(LogLevel::Warn, || format!("login: {e}")))
+    }
+
+    async fn open_at(
+        &self,
+        nas: &Connection,
+        credentials: &Credentials,
+    ) -> Result<Session, DsmError> {
+        let registry = self.registry(nas).await?;
         let version = registry.version_for(auth::API, auth::VERSION)?.to_string();
-        let url = self.endpoint(&registry.require(auth::API)?.path)?;
+        let url = nas.endpoint(&registry.require(auth::API)?.path)?;
         self.log(LogLevel::Debug, || format!("login: POST {url}"));
         let request = self
             .0
@@ -252,8 +296,7 @@ impl Client {
         let data: LoginData = self
             .send(auth::API, request)
             .await
-            .map_err(auth::login_error)
-            .inspect_err(|e| self.log(LogLevel::Warn, || format!("login: {e}")))?;
+            .map_err(auth::login_error)?;
         Ok(Session {
             sid: Secret::new(data.sid),
             device_token: data.did.map(Secret::new),
@@ -261,9 +304,13 @@ impl Client {
     }
 
     async fn close(&self, sid: &Secret) {
+        // Not worth a search: DSM ends the session by itself some day.
+        let Some(nas) = self.current() else {
+            return;
+        };
         let session = [("session", auth::SESSION)];
         let result: Result<serde_json::Value, _> = self
-            .call_with(sid, auth::API, auth::VERSION, "logout", &session)
+            .call_at(nas, sid, auth::API, auth::VERSION, "logout", &session)
             .await;
         match result {
             Ok(_) => self.log(LogLevel::Info, || "logout: session closed".to_owned()),

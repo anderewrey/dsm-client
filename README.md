@@ -12,6 +12,8 @@ Audio Station Web API is not officially documented.
 ## What it does today
 
 - Finds the APIs a NAS offers and picks compatible versions.
+- Finds the NAS at the address the user gives, or from a QuickConnect ID: directly if possible, else through
+  Synology's relay, and finds it again when the phone changes network.
 - Logs in, asks for an OTP once per device, and keeps the device known afterwards.
 - Renews the session by itself when DSM ends it, and takes it up again after a restart of the app.
 - Lists albums and the songs of an album, and gives the URL of a song to the app's own player.
@@ -22,6 +24,7 @@ It does not play audio, store secrets on disk by itself, or sync a catalog: thos
 ```kotlin
 DsmAndroid.init(context)                                 // Android only, once
 val dsm = DsmClient("https://nas.example.com:5001", secretStore, logger)
+// or DsmClient.quickConnect("my-nas", secretStore, logger), which sends the ID to Synology
 
 if (!dsm.resume()) {                                     // nothing remembered
     dsm.login(account, password, "My phone", otpCode = null, remember = true)
@@ -37,7 +40,7 @@ val url = dsm.streamUrl(songs.first().id)                // contains the session
 
 | | State |
 |---|---|
-| Android (Kotlin) | Used on a real phone with a real NAS: login, browsing, playback, session renewal |
+| Android (Kotlin) | Used on a real phone with a real NAS: login, browsing, playback, session renewal. QuickConnect: tested against a mock |
 | iOS (Swift) | Builds for device and simulator. The bindings are tested on macOS; nothing has run on an iPhone |
 | Linux | Development and tests |
 
@@ -46,8 +49,11 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 ## Known limits
 
 - **HTTPS with a certificate the system trusts, only.** Plain HTTP and self-signed certificates are refused.
-  So is a valid certificate reached by the LAN IP: use the name it was issued for.
-- **No QuickConnect yet.** A `quickconnect.to` address does not work as a NAS address.
+  So is a valid certificate reached by the LAN IP: use the name it was issued for, or QuickConnect, which gives the
+  LAN address a name of its own.
+- **QuickConnect: new, not yet used with a real NAS.** The login and the music have not been tried through the relay.
+- **QuickConnect needs DNS**, even at home: without Internet, the name of the LAN address may not resolve.
+- **After a change of network, ask for a new `streamUrl`.** One given before leads to the old address.
 - **Swift: cancelling a `Task` does not stop the request**, which ends by itself, at worst after a timeout. UniFFI
   does not support it yet; Kotlin is not affected.
 - **Android: `DsmAndroid.init(context)` is mandatory.** Without it, the first connection panics.

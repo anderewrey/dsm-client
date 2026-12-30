@@ -12,7 +12,7 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use dsm_core::DsmError;
+use dsm_core::{Address, DsmError, Route};
 use serde::Deserialize;
 
 const DIRECTORY: &str = "global.quickconnect.to";
@@ -49,53 +49,21 @@ impl QuickConnectId {
     }
 }
 
-/// What an address of the NAS is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kind {
-    /// Synology's name for an address on the NAS's own network.
-    Lan,
-    /// Synology's name for the public address of the NAS.
-    External,
-    /// The same, over IPv6.
-    ExternalV6,
-    /// Synology's name for the NAS, whatever the address.
-    Host,
-    /// The user's own name for the NAS.
-    Ddns,
-    /// Synology's relay, on the port opened for this NAS.
-    RelayPort,
-    /// Synology's relay, as the web portal uses it. Said to need cookies and headers.
-    RelayPortal,
-}
-
-/// An address to try: always `https://`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Candidate {
-    pub kind: Kind,
-    pub host: String,
-    pub port: u16,
-}
-
-impl Candidate {
-    pub fn url(&self) -> String {
-        format!("https://{}:{}", self.host, self.port)
-    }
-}
-
 /// What the directory says of a NAS.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Addresses {
-    pub candidates: Vec<Candidate>,
-    /// Addresses of the NAS on its own network.
-    pub lan_ips: Vec<IpAddr>,
-    /// Path the web portal calls to find out whether an address answers.
-    pub ping_path: String,
+pub struct Found {
+    /// Addresses that lead straight to the NAS.
+    pub direct: Vec<Address>,
+    /// The server to ask for the relay, see [`Directory::relay`].
+    pub control_host: String,
 }
 
 #[derive(Deserialize)]
 struct Answer {
     #[serde(default)]
     errno: i64,
+    #[serde(default)]
+    suberrno: i64,
     #[serde(default)]
     env: Env,
     #[serde(default)]
@@ -113,7 +81,6 @@ struct Answer {
 #[serde(default)]
 struct Env {
     control_host: String,
-    relay_region: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -121,14 +88,6 @@ struct Env {
 struct Server {
     ddns: String,
     fqdn: String,
-    interface: Vec<Interface>,
-    pingpong_path: String,
-}
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct Interface {
-    ip: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -175,26 +134,32 @@ impl Directory {
         })
     }
 
-    /// Where the NAS can be reached. With `relay`, also asks Synology to open its relay, which makes
-    /// the NAS connect to it.
-    pub async fn find(&self, id: &QuickConnectId, relay: bool) -> Result<Addresses, DsmError> {
+    /// Where the NAS can be reached without the relay.
+    pub async fn find(&self, id: &QuickConnectId) -> Result<Found, DsmError> {
         let answer = self.server_info(id).await?;
-        let mut candidates = direct_candidates(&answer);
-        if relay && !answer.env.control_host.is_empty() {
-            let tunnel = self
-                .ask(&answer.env.control_host, "request_tunnel", id)
-                .await?;
-            // Without a relay the direct addresses are still worth trying.
-            if tunnel.errno == 0 {
-                candidates.extend(relay_candidates(&tunnel, id));
-            }
-        }
-        let ips = answer.server.interface.iter();
-        Ok(Addresses {
-            candidates,
-            lan_ips: ips.filter_map(|i| i.ip.parse().ok()).collect(),
-            ping_path: answer.server.pingpong_path,
+        Ok(Found {
+            direct: direct_addresses(&answer),
+            control_host: answer.env.control_host,
         })
+    }
+
+    /// Asks Synology to open its relay, which makes the NAS connect to it. Empty if it has none to
+    /// offer. Its port changes from one time to the next.
+    ///
+    /// The relay has two addresses. This one passes the encrypted connection on to the NAS, whose
+    /// certificate it shows. The other, the web portal's (`<id>.<region>.quickconnect.to`), shows
+    /// Synology's: what goes through can be read there, so it is not used.
+    pub async fn relay(
+        &self,
+        id: &QuickConnectId,
+        control_host: &str,
+    ) -> Result<Vec<Address>, DsmError> {
+        let tunnel = self.ask(control_host, "request_tunnel", id).await?;
+        if tunnel.errno != 0 {
+            return Err(failure(&tunnel));
+        }
+        let (host, port) = (&tunnel.service.relay_dn, tunnel.service.relay_port);
+        Ok(address(Route::Relay, host, port).into_iter().collect())
     }
 
     async fn server_info(&self, id: &QuickConnectId) -> Result<Answer, DsmError> {
@@ -209,10 +174,7 @@ impl Directory {
                 return Ok(answer);
             }
         }
-        Err(DsmError::Api {
-            api: API.to_owned(),
-            code: first.errno,
-        })
+        Err(failure(&first))
     }
 
     async fn ask(
@@ -260,49 +222,42 @@ fn known(name: &str) -> bool {
     !name.is_empty() && name != "NULL" && name.parse::<IpAddr>().is_err()
 }
 
-fn direct_candidates(answer: &Answer) -> Vec<Candidate> {
-    let (names, service) = (&answer.smartdns, &answer.service);
+fn address(route: Route, host: &str, port: u16) -> Option<Address> {
+    let usable = known(host) && port != 0;
+    usable.then(|| Address {
+        route,
+        url: format!("https://{host}:{port}"),
+    })
+}
+
+fn direct_addresses(answer: &Answer) -> Vec<Address> {
+    let (names, server, service) = (&answer.smartdns, &answer.server, &answer.service);
     let outside = match service.ext_port {
         0 => service.port,
         port => port,
     };
-    let mut found = Vec::new();
-    let mut add = |kind, host: &str, port| {
-        if known(host) && port != 0 {
-            let host = host.to_owned();
-            found.push(Candidate { kind, host, port });
-        }
-    };
-    for host in &names.lan {
-        add(Kind::Lan, host, service.port);
-    }
-    add(Kind::External, &names.external, outside);
-    add(Kind::ExternalV6, &names.externalv6, outside);
-    add(Kind::Host, &names.host, outside);
-    add(Kind::Ddns, &answer.server.ddns, outside);
-    add(Kind::Ddns, &answer.server.fqdn, outside);
-    found
+    let lan = names
+        .lan
+        .iter()
+        .map(|n| address(Route::Lan, n, service.port));
+    let direct = [
+        &names.external,
+        &names.externalv6,
+        &names.host,
+        &server.ddns,
+        &server.fqdn,
+    ];
+    let direct = direct.map(|n| address(Route::Direct, n, outside));
+    lan.chain(direct).flatten().collect()
 }
 
-fn relay_candidates(tunnel: &Answer, id: &QuickConnectId) -> Vec<Candidate> {
-    let mut found = Vec::new();
-    if known(&tunnel.service.relay_dn) && tunnel.service.relay_port != 0 {
-        found.push(Candidate {
-            kind: Kind::RelayPort,
-            host: tunnel.service.relay_dn.clone(),
-            port: tunnel.service.relay_port,
-        });
+fn failure(answer: &Answer) -> DsmError {
+    match (answer.errno, answer.suberrno) {
+        // "Alias not found".
+        (4, 1) => DsmError::UnknownQuickConnectId,
+        (code, _) => DsmError::Api {
+            api: API.to_owned(),
+            code,
+        },
     }
-    if known(&tunnel.env.relay_region) {
-        found.push(Candidate {
-            kind: Kind::RelayPortal,
-            host: format!(
-                "{}.{}.quickconnect.to",
-                id.as_str(),
-                tunnel.env.relay_region
-            ),
-            port: 443,
-        });
-    }
-    found
 }

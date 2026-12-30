@@ -166,9 +166,11 @@ impl MockNas {
         let addr = listener.local_addr().unwrap();
         let handler = Arc::new(handler);
         let server = tokio::spawn(async move {
+            // Dropped with the mock: a NAS that is gone does not keep its connections open.
+            let mut connections = tokio::task::JoinSet::new();
             while let Ok((tcp, _)) = listener.accept().await {
                 let (acceptor, handler) = (acceptor.clone(), handler.clone());
-                tokio::spawn(async move {
+                connections.spawn(async move {
                     // A client that rejects the certificate ends the handshake: nothing to serve.
                     let Ok(tls) = acceptor.accept(tcp).await else {
                         return;

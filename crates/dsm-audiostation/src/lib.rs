@@ -13,6 +13,9 @@ const ALBUM: &str = "SYNO.AudioStation.Album";
 const SONG: &str = "SYNO.AudioStation.Song";
 const STREAM: &str = "SYNO.AudioStation.Stream";
 
+/// The APIs used here, to be given to [`Client::new`].
+pub const APIS: &[&str] = &[ALBUM, SONG, STREAM];
+
 /// Part of a list, with the size of the whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page<T> {

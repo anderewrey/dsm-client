@@ -35,7 +35,10 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
 
 - HTTP client (reqwest) with rustls. System roots plus optional pinned fingerprint for self-signed NAS certificates;
   first-use trust goes through the `TrustPrompt` callback.
-- Endpoint list tried in order (LAN, then DDNS). The list can come from the app or from `dsm-quickconnect`.
+- One address given by the app, or several given by a `Locator` (the trait that `dsm-ffi` implements with
+  `dsm-quickconnect`). The direct ones are tried together and the first DSM to answer is used; the relay comes last.
+  A call that loses the NAS starts one search, shared by all calls, and is made again. A login is only sent again if
+  it never left. The certificate is checked against the name used at each connection.
 - Discovery via `SYNO.API.Info` (`query.cgi`): registry of API names, paths and version ranges.
 - Version negotiation: highest version supported by both the NAS and the library.
 - Session: login (`SYNO.API.Auth`), OTP, device token (stored through `SecretStore`), `sid` held behind a lock.
@@ -50,9 +53,9 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
 
 ## dsm-quickconnect
 
-- Resolves a QuickConnect ID through Synology's public directory into candidate endpoints
-  (LAN, DDNS / external, relay last), probes them and returns them in order of preference.
-- Produces input for `dsm-core`'s endpoint list; holds no session and no credentials.
+- Asks Synology's public directory for the addresses behind a QuickConnect ID: LAN, external, DDNS, and the relay on
+  request. Never the web portal's address of the relay, which Synology decrypts.
+- Trying them is `dsm-core`'s work; keeping them is `dsm-ffi`'s, in the app's `SecretStore`.
 - The directory protocol is undocumented: behaviour is pinned by anonymized fixtures (see ADR-0005).
 
 ## dsm-audiostation
