@@ -42,7 +42,7 @@ Swift, and on the phone against the real NAS. What it taught:
   it would answer, and how long a session lasts, stay open questions.
 - Resume after a restart without typing anything; log out asks for the password again, not for the OTP.
 - Times on the phone: renewal 1.1 to 1.5 s, almost all of it the login. Start of the app 1.6 to 3.7 s, of which 0.7
-  to 2.4 s to list 982 APIs. A song starts 0.45 s after the tap.
+  to 2.4 s to connect and list 982 APIs. Step 3a shows that most of it is the connection, not the list. A song starts 0.45 s after the tap.
 - iOS: builds for device and simulator, with `IPHONEOS_DEPLOYMENT_TARGET` set (else aws-lc does not link). The Swift
   bindings pass the smoke test on macOS. UniFFI does not forward the cancellation of a Swift `Task`. Nothing has run
   on an iPhone.
@@ -53,44 +53,58 @@ Swift, and on the phone against the real NAS. What it taught:
 Question: **from the author's phone, which addresses given by QuickConnect work, at home and outside, for dsm-client
 and for the app's player?**
 
-Step 3 as a whole is "the user gives a QuickConnect ID, and the app reaches the NAS everywhere". Its design depends on
-the answer, so only this first part is proposed; the rest is sketched below.
+**Answer, first probe (2026-12-30):** all of them, over HTTPS with a valid certificate, for dsm-client and for the
+platform's HTTP client: LAN (at home only), external, DDNS, and both addresses of the relay, without cookies. Facts and
+times in `spec/sources.md` §3.3.
 
-What the captures say: Synology's directory gives a DDNS name, IP addresses, and `smartdns` names for the LAN and for the
-external address. *Hypothesis*: a `smartdns` name resolves to the LAN IP itself and the NAS has a certificate for it.
-That would be HTTPS on the LAN with a name that can be checked, usable as is by the player: the case refused today.
+Left, with a second probe:
+- **Who can read what goes through the relay?** Its two addresses may differ: the certificate of the web portal's may be
+  Synology's own, and then Synology could read the password and the `sid`. The probe now shows the names, the issuer and
+  the key of each certificate: the NAS's own key on the relay means that only the NAS can read.
+- **Where does the time of the first connection go?** dsm-client takes about 0.5 s, Android's client about 0.1 s, but
+  not under the same conditions. The probe now measures one address at a time, with the same request. A suspect, not
+  verified: the check of the certificate by Android, which dsm-client asks for at each new client.
+- Why `smartdns` gave two names fewer than in the capture, which asked the question in another form.
 
-- `dsm-quickconnect`: asks the directory (`get_server_info`, `request_tunnel`) and lists the candidates that have a name:
-  LAN and external `smartdns`, DDNS, relay. Not the bare IPs, which no certificate covers. Tested on the captures.
-- In the test screen, a "Probe" button takes the ID and tries every candidate, without any login. For each: the kind;
-  what DNS says (nothing, a private address, a public one), since some routers refuse public names that point to a
-  private address; whether the certificate is accepted; the time of a first `discover` and of a second one on the same
-  connection, to tell the cost of connecting from that of the list of APIs; and the same request made by the platform's
-  own HTTP client, because the player is not dsm-client.
-- Two addresses of the relay are tried: the port Synology opens for the NAS on a `synr-…` name, which looks like the
-  other `smartdns` names and may need no cookie, and the web portal's.
-- For the web portal's, the probe only says whether it answers, with and without the cookies and headers it seems to want.
-- **The log must show the shape of these names and hide the rest.** Today it would replace them entirely, and let IPs
-  and the ID through. It will keep the number of labels, the kind of each and Synology's suffix, and mask the ID, every
-  IP and the DDNS name.
+The log of the test app no longer masks names and IPs (author's choice: it is a development tool). Session ids stay
+masked. Nothing changes for the repository, which is public: no real name, ID or IP in it.
 
-Added for apps: nothing yet. The probe is a debug function, not part of the final API.
+## Next step: 3b, one NAS, several addresses (draft, to be completed with the second probe)
 
-Done when: two logs, one at home on Wi-Fi and one on mobile data, and the facts in `spec/`.
+Question: **can the user give a QuickConnect ID once, and listen at home and outside without noticing the change?**
 
-Dependencies: none new. Privacy: the directory receives the ID, only when the button is pressed.
+- **An ID or an address, chosen by the app.** Two ways to build a client. What the user typed is never guessed to be an
+  ID: that would send it to Synology (ADR-0005).
+- **Finding the NAS.** The direct addresses are tried together: LAN, external, DDNS. The LAN is preferred: when another
+  one answers first, the LAN gets a little more time, not its 10 s timeout. The relay is asked for only when no direct
+  address answers. Which of its two addresses: only one whose encryption ends at the NAS.
+- **Remembering.** The list of addresses goes in the `SecretStore`. The next start tries it without asking Synology;
+  the directory is asked again only if none answers (the LAN IP or the relay's port changed).
+- **Changing network.** A call that cannot connect starts one search, shared by all calls, then is made again.
+- **Sessions.** A `sid` obtained at one address may be refused at another (error 150, *reported*): treated as an ended
+  session, which is renewed.
+- **The player** gets the URL of a song at the current address. The test app asks for it at each opening, so a song cut
+  by the change of network resumes at the new address.
+- **Safety.** The certificate is checked against the name used, at each connection: a machine with the same LAN IP on
+  another network never receives the password or the `sid`.
 
-### Then, to be proposed with the results
+Added for apps: the second way to build a client, and `connection()` which tells the kind of address in use (LAN, direct,
+relay), so that an app can lower the quality on the relay. New error: the ID is unknown to Synology.
 
-- `DsmClient` takes an address or a QuickConnect ID, tries the candidates together, and prefers the LAN, then the direct
-  addresses, then the relay if it is usable by a player. The certificate is always checked against the name used, so a
-  machine with the same LAN IP on another network never receives the password.
-- The address that worked is remembered in the `SecretStore`, and the network changing makes one new search. Error 150
-  (session tied to an IP) renews the session; it is not handled today.
-- The keys of a `SecretStore` must not depend on the address: the fork's one is prefixed by the URL, so changing address
-  would lose the device token and ask for an OTP.
-- A faster start, if the probe shows that the list of 982 APIs is what costs: the NAS accepts a short list on `entry.cgi`
-  (captured: 2 names asked, 2 returned), unknown on `query.cgi`.
+Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
+goes on; if not, the call fails and the search finds the LAN. A signal from the app would be added only if the LAN
+proves faster.
+
+The fork's `SecretStore` is keyed by the address typed: with an ID, by the ID. One new login, with an OTP, is expected
+when going from the address to the ID.
+
+Done when:
+1. Tests with `mock-nas` and a mock directory: the LAN preferred, a LAN that never answers, a wrong certificate, a list
+   out of date, an unknown ID, the network changing during a call, error 150, the relay only as last resort.
+2. On the phone, with the ID only: music at home; then outside on mobile data, and home again, without logging in.
+3. On the phone, through the relay only (a switch in the test app): login, a whole song, seeking.
+
+Dependencies: none new.
 
 ## Horizon (one line each, will change)
 
@@ -106,7 +120,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 | Question | How to settle it |
 |---|---|
-| Media URL contract: `_sid` in URL or cookie, TLS trust in the player, relay headers, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Playback step in the fork; then an ADR |
+| Media URL contract: `_sid` in URL or cookie, TLS trust in the player, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Playback step in the fork; then an ADR |
 | What does a `sid` expired by timeout, or closed from DSM, answer? How long does a `format=sid` session last? At least 8 h 39 without use | The log of the test app, over time |
 | Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Only if v7 is ever needed: v6 works |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
@@ -116,13 +130,9 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
 | Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | More captures if someone has another version |
 | Error 150 when switching endpoints with the same `sid` | Step 3 |
-| A `*.quickconnect.to` address typed as the NAS URL gives a `Decode` error: recognise it and resolve the ID, or refuse it with a clear message? | Step 3 |
-| QuickConnect regional variants (`sites` redirect), relay through `request_tunnel` data | Step 3 |
-| Relay: cookies and headers for API calls and for streams played by ExoPlayer | Live test in the fork |
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | When covers and players are done in the fork |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |
 | `profil.json` read through File Station by the fork | When the app needs it |
-| LAN access by IP to a NAS with a valid public certificate (DDNS name), refused today: check the certificate against the expected DDNS name? The author's NAS is in this case | Step 3 |
 
 ## Research and experiments (pick when a step needs them)
 

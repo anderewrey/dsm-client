@@ -282,9 +282,30 @@ Undocumented. Two flows are visible in the community code. Status: *reported* (N
 `/webapi/query.cgi` there answers HTTP 2xx with a body that is not JSON (content not captured), so
 an ID must be resolved first; it cannot be used as a base URL.
 
-*Hypothesis* (design plan): build candidates (smartdns LAN/host/external, DDNS/FQDN, external IP, then relay last), probe
-them in parallel with an unauthenticated `SYNO.API.Info` query, return them ordered. The relay is
-slow (bandwidth-limited): report which kind of endpoint was chosen so apps can warn or lower quality.
+*Verified* (probe on the phone, 2026-12-30, one NAS; two runs on the home Wi-Fi, one on mobile data). Every address
+below answers `SYNO.API.Info` over HTTPS with a certificate accepted as is, by dsm-client and by Android's own HTTP
+client, without any cookie or header:
+
+| Address | Name | Wi-Fi | Mobile data |
+|---|---|---|---|
+| LAN | `<LAN IP with dashes>.<id>.direct.quickconnect.to`, which resolves to the LAN IP | 0.5 s | no answer, 10 s timeout |
+| External | `syn4-<26 chars>-<IP with dashes>.<id>.direct.quickconnect.to` | 0.5 to 0.9 s | 0.6 s |
+| DDNS | the user's `synology.me` name | 0.5 s | 0.6 s |
+| Relay, own port | `synr-<region>.<id>.direct.quickconnect.to:<relay_port>` | 1.1 to 1.5 s | 1.3 s |
+| Relay, web portal | `<id>.<region>.quickconnect.to:443` | 1.1 to 1.7 s | 1.1 s |
+
+(Times: connection and list of all APIs, all addresses tried together.)
+
+- The LAN has HTTPS with a name that can be checked, usable by any player.
+- The public DNS answers the LAN IP even from mobile data: a private address in DNS does not mean that the phone is at
+  home.
+- From home, the external and DDNS addresses work too (the author's router sends them back to the NAS).
+- The port of the relay changes: 16448 in the capture, 19724 here. The portal's address does not contain it.
+- This contradicts the *reported* need for cookies, `Origin` and `Referer`, for `SYNO.API.Info`. Not tested through the
+  relay: a login, a long audio stream, seeking.
+- `query.cgi` accepts a short list: `query=SYNO.API.Auth` answers 92 bytes instead of 112 kB. On an open
+  connection the full list costs 0.08 to 0.5 s on Wi-Fi, 0.2 s on mobile data (direct addresses).
+- `smartdns` gave neither a `host` nor an IPv6 name here, unlike the capture. Not explained.
 
 ### 3.4 Audio Station (`dsm-audiostation`)
 
