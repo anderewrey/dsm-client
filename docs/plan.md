@@ -62,7 +62,7 @@ HTTPS with a valid certificate, for dsm-client and for the platform's HTTP clien
 The log of the test app no longer masks names and IPs (author's choice: it is a development tool). Session ids stay
 masked. Nothing changes for the repository, which is public: no real name, ID or IP in it.
 
-## Done but for one test: step 3b, one NAS, several addresses (2026-12-30)
+## Done: step 3b, one NAS, several addresses (2026-12-30)
 
 With a QuickConnect ID given once, the author listens at home and outside without logging in again. The design is in
 `docs/architecture.md`, the facts in `spec/sources.md` §3.3. On the phone, against the real NAS:
@@ -72,12 +72,11 @@ With a QuickConnect ID given once, the author listens at home and outside withou
 - Relay: login, albums, songs, skips of 60 s. Music starts 0.6 to 1.4 s after the tap, against 0.4 to 1.1 s directly.
 - The start of the app takes 1.3 to 1.7 s, most of it in its first connection. Not explained.
 
-**Left** (put off by the author, blocks nothing): a song of 4 or 5 minutes through the relay, used for about a minute so
-far. Not known: whether it cuts a long connection (the log would show a `getinfo` in the middle of the song), how long
-the tunnel stays open, whether the speed drops. Then an ADR: the relay's address that is used, and the search for
-addresses in `dsm-core`.
+Closed by the author without a whole song through the relay, which was used for about a minute. If music stops there one
+day, look first for a connection cut (a `getinfo` in the middle of the song in the log), a tunnel that expires, or a
+speed that drops. Decisions: ADR-0008.
 
-## Current step: 3c, finishing touches (approved 2026-12-30, code written)
+## Done: step 3c, finishing touches (2026-12-30)
 
 - **One field.** `DsmClient(nas, …)` takes an address or a QuickConnect ID; `DsmClient.quickConnect` is gone. The ID is
   taken out of any `quickconnect.to` address, the web portal's included, because Synology decrypts what goes through
@@ -91,10 +90,8 @@ addresses in `dsm-core`.
 Seen on the phone with the APK v13: login by the ID and by an address, OTP asked for each new form of the address (the
 test app keeps one store per text typed), a wrong OTP refused then a good one accepted.
 
-**Left to close it:**
-1. Phone: Wi-Fi cut during a song, 5 s, then skips of 60 s: how long until the music is back? It was 4.1 s without the
-   signal.
-2. Phone: does Bitwarden offer the account and the password? Does the keyboard offer the code Bitwarden copied?
+Closed by the author without more tests on the phone. Not measured there: how fast the music is back with
+`networkChanged()` (4.1 s without it; tested with `mock-nas` only), and what Bitwarden and the keyboard offer.
 
 The whole CI passes with these changes, Swift included (`05c71b2`). GitHub often has no macOS machine: the Swift job is
 then cancelled after 15 min, which says nothing of the code.
@@ -119,7 +116,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 |---|---|
 | Media URL contract: `_sid` in URL or cookie, TLS trust in the player, expired URL detection (a `sid` after logout gives 200 + error 105), URLs after an endpoint switch. Constraint: URLs that leave the app (media session, widgets, Android Auto) must not carry the `sid` (Sillon F1) | Playback step in the fork; then an ADR |
 | What does a `sid` expired by timeout, or closed from DSM, answer? How long does a `format=sid` session last? At least 8 h 39 without use | The log of the test app, over time |
-| After the phone is removed from DSM's trusted devices: does its open session go on, and is an OTP asked once it ends? The library then forgets the login (tested with the mock only). The NAS decides: no "forget this device" option in the library (2026-12-30) | On the phone: remove the device in DSM, cut its connection there, tap an album, read the log |
+| After the phone is removed from DSM's trusted devices: does its open session go on, and is an OTP asked once it ends? The library then forgets the login (tested with the mock only). The NAS decides: no "forget this device" option in the library (2026-12-30) | If the need arises: remove the device in DSM, cut its connection there, tap an album, read the log |
 | Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Only if v7 is ever needed: v6 works |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | When the app needs it |

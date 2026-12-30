@@ -57,7 +57,7 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
   So is a valid certificate reached by the LAN IP: use the name it was issued for, or QuickConnect, which gives the
   LAN address a name of its own.
 - **Without `networkChanged()`, the first call after a change of network may take about 4 s**: the time to notice that
-  the old address is silent.
+  the old address is silent. With it, there should be no such wait: tested with a mock NAS, not measured on a phone.
 - **A one-word local name needs its `https://`**: `nas` is taken for a QuickConnect ID, `https://nas` is not.
 - **Synology's relay has only been used for about a minute at a time.** Whether it holds for a whole song is not known.
 - **QuickConnect needs DNS**, even at home: without Internet, the name of the LAN address may not resolve.
