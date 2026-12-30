@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/dsm-core", "crates/dsm-ffi", "crates/mock-nas", "crates/uniffi-bindgen"]
+members = ["crates/dsm-audiostation", "crates/dsm-core", "crates/dsm-ffi", "crates/mock-nas", "crates/uniffi-bindgen"]
 
 [workspace.package]
 version = "0.0.0"
@@ -9,6 +9,7 @@ rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]
+dsm-audiostation = { path = "crates/dsm-audiostation" }
 dsm-core = { path = "crates/dsm-core" }
 mock-nas = { path = "crates/mock-nas" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "form", "query"] }

@@ -4,13 +4,16 @@
 //! through `SSL_CERT_FILE`, the standard way to add a CA on Linux. dsm-client is therefore tested
 //! with the certificate verification it ships with: no test hook, no disabled check.
 
+mod fake_dsm;
+
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use http_body_util::Full;
+use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
@@ -22,6 +25,8 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::rustls::pki_types::PrivatePkcs8KeyDer;
+
+pub use fake_dsm::FakeDsm;
 
 /// Fixtures of the author's NAS.
 pub const DSM_741: &str = "dsm-7.4.1-90080-Update-2";
@@ -39,6 +44,33 @@ pub enum Cert {
     SelfSigned,
 }
 
+/// One HTTP request, as the mock received it.
+#[derive(Debug, Clone, Default)]
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    /// The query string as sent.
+    pub raw_query: String,
+    /// Parameters of the query string.
+    pub query: HashMap<String, String>,
+    /// Parameters of a form body.
+    pub form: HashMap<String, String>,
+}
+
+impl Request {
+    /// A parameter, wherever it was sent.
+    pub fn param(&self, name: &str) -> &str {
+        self.form
+            .get(name)
+            .or_else(|| self.query.get(name))
+            .map_or("", String::as_str)
+    }
+}
+
+fn params(encoded: &[u8]) -> HashMap<String, String> {
+    url::form_urlencoded::parse(encoded).into_owned().collect()
+}
+
 /// One HTTP answer.
 #[derive(Debug, Clone)]
 pub struct Reply {
@@ -46,6 +78,8 @@ pub struct Reply {
     pub content_type: String,
     pub body: Vec<u8>,
     pub delay: Duration,
+    /// `Location` header, for redirects.
+    pub location: String,
 }
 
 impl Reply {
@@ -56,6 +90,7 @@ impl Reply {
             content_type: "text/plain; charset=\"UTF-8\"".to_owned(),
             body: body.as_bytes().to_vec(),
             delay: Duration::ZERO,
+            location: String::new(),
         }
     }
 
@@ -88,6 +123,7 @@ impl Reply {
             content_type,
             body: serde_json::to_vec(&response["body"]).unwrap(),
             delay: Duration::ZERO,
+            location: String::new(),
         }
     }
 
@@ -110,10 +146,10 @@ impl Drop for MockNas {
 }
 
 impl MockNas {
-    /// Starts a mock whose `handler` maps a path and query string to a reply.
+    /// Starts a mock whose `handler` maps a request to a reply.
     pub async fn start<F>(cert: Cert, handler: F) -> Self
     where
-        F: Fn(&str, &str) -> Reply + Send + Sync + 'static,
+        F: Fn(&Request) -> Reply + Send + Sync + 'static,
     {
         let acceptor = TlsAcceptor::from(Arc::new(server_config(cert)));
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -130,13 +166,22 @@ impl MockNas {
                     let service = service_fn(move |request: hyper::Request<Incoming>| {
                         let handler = handler.clone();
                         async move {
-                            let uri = request.uri();
-                            let reply = handler(uri.path(), uri.query().unwrap_or(""));
+                            let (head, body) = request.into_parts();
+                            let body = body.collect().await.map(|b| b.to_bytes());
+                            let raw_query = head.uri.query().unwrap_or("").to_owned();
+                            let reply = handler(&Request {
+                                method: head.method.to_string(),
+                                path: head.uri.path().to_owned(),
+                                query: params(raw_query.as_bytes()),
+                                form: params(&body.unwrap_or_default()),
+                                raw_query,
+                            });
                             tokio::time::sleep(reply.delay).await;
                             Ok::<_, Infallible>(
                                 hyper::Response::builder()
                                     .status(reply.status)
                                     .header("Content-Type", reply.content_type)
+                                    .header("Location", reply.location)
                                     .body(Full::new(Bytes::from(reply.body)))
                                     .unwrap(),
                             )
@@ -153,7 +198,7 @@ impl MockNas {
 
     /// A trusted mock that gives the same reply to every request.
     pub async fn always(reply: Reply) -> Self {
-        Self::start(Cert::Trusted, move |_, _| reply.clone()).await
+        Self::start(Cert::Trusted, move |_| reply.clone()).await
     }
 
     pub fn url(&self) -> String {

@@ -1,0 +1,15 @@
+[package]
+name = "dsm-audiostation"
+description = "Synology Audio Station API as typed calls, on top of dsm-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+dsm-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+mock-nas.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

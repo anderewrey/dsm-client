@@ -51,6 +51,13 @@ impl ApiRegistry {
         self.apis.get(api)
     }
 
+    /// Like [`get`](Self::get), as an error when the API is missing.
+    pub(crate) fn require(&self, api: &str) -> Result<&ApiInfo, DsmError> {
+        self.get(api).ok_or_else(|| DsmError::ApiNotFound {
+            api: api.to_owned(),
+        })
+    }
+
     /// Names of the APIs starting with `prefix`, sorted.
     pub fn names_with_prefix(&self, prefix: &str) -> Vec<&str> {
         let mut names: Vec<&str> = self
@@ -66,9 +73,7 @@ impl ApiRegistry {
     /// The version to call: the highest version both the NAS and the library support.
     /// `supported` is the highest version the library implements.
     pub fn version_for(&self, api: &str, supported: u32) -> Result<u32, DsmError> {
-        let info = self.get(api).ok_or_else(|| DsmError::ApiNotFound {
-            api: api.to_owned(),
-        })?;
+        let info = self.require(api)?;
         if supported < info.min_version {
             return Err(DsmError::Unsupported {
                 api: api.to_owned(),

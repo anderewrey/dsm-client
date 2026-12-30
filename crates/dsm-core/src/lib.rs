@@ -3,12 +3,14 @@
 //! Unofficial; not affiliated with Synology. Pure Rust, no FFI concerns: the app-facing
 //! surface lives in `dsm-ffi`.
 
+mod auth;
 mod client;
 mod discovery;
 mod envelope;
 mod error;
 mod log;
 
+pub use auth::{Credentials, SecondFactor, Secret};
 pub use client::Client;
 pub use discovery::{ApiInfo, ApiRegistry};
 pub use error::DsmError;

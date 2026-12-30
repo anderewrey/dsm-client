@@ -13,9 +13,12 @@ async fn discover_error(url: &str) -> DsmError {
 
 #[tokio::test]
 async fn discovers_the_captured_nas() {
-    let nas = MockNas::start(Cert::Trusted, |path, query| {
-        assert_eq!(path, "/webapi/query.cgi");
-        assert_eq!(query, "api=SYNO.API.Info&version=1&method=query&query=all");
+    let nas = MockNas::start(Cert::Trusted, |request| {
+        assert_eq!(request.path, "/webapi/query.cgi");
+        assert_eq!(
+            request.raw_query,
+            "api=SYNO.API.Info&version=1&method=query&query=all"
+        );
         Reply::fixture(DSM_741, "info_query_all")
     })
     .await;
@@ -39,7 +42,7 @@ async fn discovers_the_captured_nas() {
 
 #[tokio::test]
 async fn base_url_with_a_path_prefix() {
-    let nas = MockNas::start(Cert::Trusted, |path, _| match path {
+    let nas = MockNas::start(Cert::Trusted, |request| match request.path.as_str() {
         "/prefix/webapi/query.cgi" => Reply::fixture(DSM_741, "info_query_all"),
         _ => Reply::status(404),
     })
@@ -69,7 +72,7 @@ async fn refuses_certificates_that_do_not_prove_the_nas_identity() {
         (Cert::Expired, "expired"),
         (Cert::WrongName, "not valid for name"),
     ] {
-        let nas = MockNas::start(cert, |_, _| panic!("the request must not be sent")).await;
+        let nas = MockNas::start(cert, |_| panic!("the request must not be sent")).await;
         let err = discover_error(&nas.url()).await;
         assert!(
             matches!(&err, DsmError::Network(m) if m.contains(reason)),

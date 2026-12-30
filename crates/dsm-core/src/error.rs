@@ -15,6 +15,22 @@ pub enum DsmError {
     #[error("HTTP status {0}")]
     HttpStatus(u16),
 
+    /// Wrong account or password. Never retried: DSM blocks an address after a few failures.
+    #[error("wrong account or password")]
+    InvalidCredentials,
+
+    /// The account needs an OTP code: ask the user and log in again with it.
+    #[error("an OTP code is required")]
+    OtpRequired,
+
+    /// DSM refused the OTP code (wrong, expired or already used).
+    #[error("the OTP code was refused")]
+    OtpRejected,
+
+    /// No session yet, or DSM ended it: log in (again).
+    #[error("login required")]
+    LoginRequired,
+
     /// DSM answered `success: false`. Codes are only meaningful together with the API name:
     /// the same number means different things in different API namespaces.
     #[error("{api} returned error {code}")]

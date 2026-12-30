@@ -391,6 +391,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dsm-audiostation"
+version = "0.0.0"
+dependencies = [
+ "dsm-core",
+ "mock-nas",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "dsm-core"
 version = "0.0.0"
 dependencies = [
@@ -407,6 +417,7 @@ dependencies = [
 name = "dsm-ffi"
 version = "0.0.0"
 dependencies = [
+ "dsm-audiostation",
  "dsm-core",
  "jni",
  "mock-nas",
@@ -933,6 +944,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-rustls",
+ "url",
 ]
 
 [[package]]
