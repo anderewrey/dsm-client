@@ -32,7 +32,7 @@ fn info() -> Reply {
 async fn discover_summary_and_logs() {
     let nas = MockNas::always(info()).await;
     let lines = Arc::new(Lines::default());
-    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
+    let client = DsmClient::new(nas.url(), None, Some(lines.clone())).unwrap();
 
     let summary = client.discover().await.unwrap();
 
@@ -47,7 +47,7 @@ async fn discover_summary_and_logs() {
 async fn work_runs_on_the_library_threads() {
     let nas = MockNas::always(info()).await;
     let lines = Arc::new(Lines::default());
-    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
+    let client = DsmClient::new(nas.url(), None, Some(lines.clone())).unwrap();
     client.discover().await.unwrap();
     let lines = lines.0.lock().unwrap();
     assert!(!lines.is_empty());
@@ -60,7 +60,7 @@ async fn work_runs_on_the_library_threads() {
 async fn cancelling_stops_the_request() {
     let nas = MockNas::always(info().after(Duration::from_secs(10))).await;
     let lines = Arc::new(Lines::default());
-    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
+    let client = DsmClient::new(nas.url(), None, Some(lines.clone())).unwrap();
 
     // What a cancelled coroutine does to the Rust future: drop it before completion.
     let result = tokio::time::timeout(Duration::from_millis(300), client.discover()).await;
@@ -80,7 +80,7 @@ async fn cancelling_stops_the_request() {
 async fn an_error_is_not_logged_as_a_cancellation() {
     let nas = MockNas::always(Reply::status(500)).await;
     let lines = Arc::new(Lines::default());
-    let client = DsmClient::new(nas.url(), Some(lines.clone())).unwrap();
+    let client = DsmClient::new(nas.url(), None, Some(lines.clone())).unwrap();
     let err = client.discover().await.unwrap_err();
     assert!(matches!(err, DsmError::HttpStatus { status: 500 }));
     assert!(!lines.contains("dropped before completion"));
@@ -88,6 +88,8 @@ async fn an_error_is_not_logged_as_a_cancellation() {
 
 #[test]
 fn bad_url_is_an_error_not_a_panic() {
-    let err = DsmClient::new("nas.local".into(), None).err().unwrap();
+    let err = DsmClient::new("nas.local".into(), None, None)
+        .err()
+        .unwrap();
     assert!(matches!(err, DsmError::InvalidUrl { .. }));
 }

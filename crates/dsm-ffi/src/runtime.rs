@@ -33,6 +33,17 @@ pub(crate) async fn run<T: Send + 'static>(work: impl Future<Output = T> + Send 
     }
 }
 
+/// Runs a callback of the app that may be slow (disk, keystore) without holding up the library's
+/// threads. To be called from [`run`]; once started, the callback goes to its end.
+pub(crate) async fn blocking<T: Send + 'static>(
+    callback: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    match runtime().spawn_blocking(callback).await {
+        Ok(value) => value,
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    }
+}
+
 /// Dropping a tokio `JoinHandle` leaves its task running; a cancelled call must stop.
 struct AbortOnDrop<T>(JoinHandle<T>);
 

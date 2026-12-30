@@ -11,6 +11,7 @@ crate-type = ["cdylib", "lib"]
 name = "dsm_ffi"
 
 [dependencies]
+dsm-audiostation.workspace = true
 dsm-core.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
