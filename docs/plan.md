@@ -30,8 +30,12 @@ Progress:
   by Android's trust manager): `discover` works, 982 APIs, Auth max v7, 27 Audio Station APIs.
   One run, debug APK with a release `.so`: library load + JNI init 37.5 ms, client creation 19.7 ms,
   first `discover` 1358 ms (DNS, connection, TLS handshake, download and decoding included).
-  Logger callbacks arrive from library threads. Still to run on the phone: repeated calls,
-  cancellation, and the refusal of a LAN IP.
+  Logger callbacks arrive from library threads. Cancelling the coroutine stops the Rust request
+  ("dropped before completion"). Refused connections and the 10 s connect timeout come back as
+  `Network` errors. Not run on the phone: repeated calls (latency once warm) and the refusal of a LAN
+  IP (covered by tests on Linux).
+- **1a is done (2026-12-30): none of ADR-0001's rejection criteria is met.** Waiting for the author's
+  decision to start 1b.
 - The NAS now lists 982 APIs instead of the 987 captured on 2026-11-30: the list changes over time
   (update or package change, not investigated), so nothing may depend on the exact number.
 
