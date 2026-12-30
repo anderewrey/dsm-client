@@ -140,10 +140,11 @@ Musicolet scan):
   [opened it to folders of other apps](https://hydrogenaudio.org/index.php/topic,128884.0.html), and a user reports
   browsing one without a scan. Whether its folder view shows titles or file names is not known.
 - [Resonus](https://github.com/juananzzz/resonus) (GPL-3.0) lists such folders, but keeps only the entries whose
-  document id ends with an audio extension, which the ids of our provider do not. It also makes each folder an album.
+  document id ends with an audio extension: ours do since v18, not tried yet. It also makes each folder an album.
 - Musicolet (free, closed source, local files) accepts our folder and finds the songs, but opens each one. 1316 songs took
   22 min, two at a time, 2 s and 0.4 MB asked for each, so about 2 h 10 for the whole collection; the author stopped it.
-  Not known yet: playback, titles, and whether the next scan opens them again.
+  With less read ahead (v16), 0.5 s each: about 1 h. It shows the id of the chosen folder as a path. A stopped scan starts
+  over. Not known yet: playback, titles, and whether a scan after a finished one opens the songs again.
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
@@ -185,8 +186,8 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 The fork `anderewrey/sillon` pins a dsm-client commit in `dsm-client.properties`; its CI builds the APK "Sillon TEST".
 `scripts/fetch-apk.sh` there waits for that build, downloads the APK and checks that it is signed with the usual key,
-so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v16-…`; the
-last one is v16), and downloads from the run's page as an `.apk`, without a zip. The author tests, then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a
+so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v18-…`; the
+last one is v18), and downloads from the run's page as an `.apk`, without a zip. The author tests, then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a
 repository. The original project, `Inobody92/sillon`, is never touched.
 
 ## Research and experiments (pick when a step needs them)
