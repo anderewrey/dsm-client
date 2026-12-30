@@ -1,6 +1,6 @@
 # ADR-0001: Rust core with UniFFI bindings
 
-Status: proposed
+Status: accepted for Android (2026-12-30); iOS unproven
 Date: 2026-11-25
 
 ## Context
@@ -31,5 +31,12 @@ Implement the stack in Rust and expose it through UniFFI-generated bindings
 − Native binary size to monitor, especially on iOS.
 − UniFFI is pre-1.0; upgrades may need adjustments.
 
-To be confirmed after discussion with the iOS developer and a time-boxed spike
-(login, album list, stream URL integrated in both apps).
+## Evidence (2026-12-30)
+
+The time-boxed spike planned here (login, album list, stream URL) succeeded in an Android app, on a real
+phone against a real NAS: `suspend` functions, cancellation that reaches the Rust request, callbacks
+from library threads, typed exceptions, TLS checked by Android's trust manager. `libdsm_ffi.so` is
+3.6 MB for arm64-v8a. Details: `docs/plan.md` of that date.
+
+Not covered by that evidence: iOS. Nothing has been built or run there, and the iOS developer has not
+been consulted. If iOS turns out not to work, a new ADR revisits this one.
