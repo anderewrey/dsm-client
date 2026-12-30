@@ -23,8 +23,7 @@ It does not play audio, store secrets on disk by itself, or sync a catalog: thos
 
 ```kotlin
 DsmAndroid.init(context)                                 // Android only, once
-val dsm = DsmClient("https://nas.example.com:5001", secretStore, logger)
-// or DsmClient.quickConnect("my-nas", secretStore, logger), which sends the ID to Synology
+val dsm = DsmClient(typed, secretStore, logger)          // "nas.example.com:5001", or a QuickConnect ID: "my-nas"
 
 if (!dsm.resume()) {                                     // nothing remembered
     dsm.login(account, password, "My phone", otpCode = null, remember = true)
@@ -35,6 +34,12 @@ val url = dsm.streamUrl(songs.first().id)                // contains the session
 ```
 
 `secretStore` is written by the app with the secure storage of its platform.
+
+One field is enough for the user. A single word, or any `quickconnect.to` address, is a QuickConnect ID, which is sent
+to Synology to find the NAS. Anything else is an address, `https://` being added if it is missing.
+
+When the phone changes network, call `dsm.networkChanged()`: on Android, from `onAvailable` of a callback given to
+`registerDefaultNetworkCallback`, except the first time, which only tells the current network.
 
 ## Platforms
 
@@ -51,7 +56,9 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 - **HTTPS with a certificate the system trusts, only.** Plain HTTP and self-signed certificates are refused.
   So is a valid certificate reached by the LAN IP: use the name it was issued for, or QuickConnect, which gives the
   LAN address a name of its own.
-- **After a change of network, the first call may take about 4 s**: the time to notice that the old address is silent.
+- **Without `networkChanged()`, the first call after a change of network may take about 4 s**: the time to notice that
+  the old address is silent.
+- **A one-word local name needs its `https://`**: `nas` is taken for a QuickConnect ID, `https://nas` is not.
 - **QuickConnect needs DNS**, even at home: without Internet, the name of the LAN address may not resolve.
 - **After a change of network, ask for a new `streamUrl`.** One given before leads to the old address.
 - **Swift: cancelling a `Task` does not stop the request**, which ends by itself, at worst after a timeout. UniFFI

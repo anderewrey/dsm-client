@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use dsm_ffi::{DsmClient, DsmError, Route, SecretStore, SecretStoreError};
-use dsm_quickconnect::Directory;
+use dsm_quickconnect::{Directory, QuickConnectId};
 use mock_nas::{Cert, FakeDsm, MockNas, Reply};
 
 #[derive(Default)]
@@ -57,7 +57,8 @@ async fn directory(lan: String, relay: String) -> (MockNas, Arc<Mutex<Vec<&'stat
 fn client(server: &MockNas, relay_only: bool, store: &Arc<Store>) -> Arc<DsmClient> {
     let directory = Directory::at(&server.url()).unwrap();
     let store = Some(store.clone() as Arc<dyn SecretStore>);
-    DsmClient::quick_connect_with(directory, "My-NAS", relay_only, store, None).unwrap()
+    let id = QuickConnectId::parse("My-NAS").unwrap();
+    DsmClient::with_directory(directory, id, relay_only, store, None).unwrap()
 }
 
 async fn login(client: &DsmClient, otp: Option<&str>) -> Result<(), DsmError> {
@@ -112,7 +113,7 @@ async fn through_the_relay() {
 }
 
 #[tokio::test]
-async fn ids_that_lead_nowhere() {
+async fn an_id_that_leads_nowhere() {
     let server = MockNas::always(Reply::json(r#"{"errno":4,"suberrno":1}"#)).await;
     let store = Arc::new(Store::default());
     let result = client(&server, false, &store).discover().await;
@@ -120,6 +121,27 @@ async fn ids_that_lead_nowhere() {
         matches!(result, Err(DsmError::UnknownQuickConnectId)),
         "{result:?}"
     );
-    let result = DsmClient::quick_connect("not an id".to_owned(), None, None).err();
-    assert!(matches!(result, Some(DsmError::UnknownQuickConnectId)));
+}
+
+#[tokio::test]
+async fn one_field_for_an_address_or_an_id() {
+    let (nas, _dsm) = FakeDsm::start().await;
+    let without_scheme = nas.url().replace("https://", " ") + " ";
+    for typed in [nas.url(), without_scheme] {
+        let client = DsmClient::new(typed.clone(), None, None).unwrap();
+        // An address is known at once; an ID waits for the first call.
+        assert_eq!(client.route(), Some(Route::Direct), "{typed}");
+        client.discover().await.unwrap();
+    }
+    for typed in ["my-nas", "https://my-nas.us5.quickconnect.to/"] {
+        let client = DsmClient::new(typed.to_owned(), None, None).unwrap();
+        assert_eq!(client.route(), None, "{typed}");
+    }
+    for typed in ["", "a b", "http://nas.example.com"] {
+        let result = DsmClient::new(typed.to_owned(), None, None).err();
+        assert!(
+            matches!(result, Some(DsmError::InvalidUrl { .. })),
+            "{typed}: {result:?}"
+        );
+    }
 }

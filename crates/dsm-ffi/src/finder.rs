@@ -26,19 +26,19 @@ pub(crate) struct Finder {
 
 impl Finder {
     pub fn new(
-        id: &str,
+        id: QuickConnectId,
         directory: Directory,
         relay_only: bool,
         store: Option<Arc<dyn SecretStore>>,
         logger: Option<Arc<dyn Logger>>,
-    ) -> Result<Self, DsmError> {
-        Ok(Self {
-            id: QuickConnectId::parse(id).ok_or(DsmError::UnknownQuickConnectId)?,
+    ) -> Self {
+        Self {
+            id,
             directory,
             vault: Vault::new(store, logger),
             control_host: Mutex::default(),
             relay_only,
-        })
+        }
     }
 
     async fn remembered(&self) -> Vec<Address> {

@@ -98,8 +98,6 @@ relay), so that an app can lower the quality on the relay. New error: the ID is 
 
 Left: a song from start to end through the relay, then an ADR.
 
-To consider: the 3 s of silence. A signal from the app when the network changes would remove them, or a shorter wait.
-
 Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
 goes on, as fast; if not, the call fails and the search finds the LAN.
 
@@ -114,15 +112,25 @@ Done when:
 
 Dependencies: none new.
 
+## Current step: 3c, finishing touches (approved 2026-12-30)
+
+- **One field.** `DsmClient(nas, …)` takes an address or a QuickConnect ID; `DsmClient.quickConnect` is gone. An ID is a
+  single word or any `quickconnect.to` address, the web portal's included: the ID is taken out of it, because Synology
+  decrypts what goes through the portal. Anything else is an address, to which `https://` is added. This replaces
+  "chosen by the app" of step 3b: typing an ID is the choice ADR-0005 asks for.
+- **`networkChanged()`**, called by the app: the next call and those under way look for the NAS at once, without the 3 s
+  of silence. With a single address, a call under way is made again on a new connection.
+- **Test app only:** the account, password and OTP fields are declared as such to password managers, and the OTP has a
+  "Paste" button. Bitwarden on Android fills no OTP field (seen in its source, 2026-12-30): it copies the code instead.
+
+Done when, on the phone: a login by the single field; Wi-Fi cut during a song, then a skip, with music back in about 1 s
+instead of 4; Bitwarden fills the account and the password.
+
 ## Horizon (one line each, will change)
 
 - More of Audio Station, as the author's own app needs it: covers, playlists, ratings, search, random,
   transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
   not an app to finish: replacing all of its `SynoClient.kt` is not a goal.
-- One field for the user: `DsmClient(…)` takes an address or a QuickConnect ID, and `DsmClient.quickConnect` goes away.
-  An ID has no dot (`my-nas`) or ends with `.quickconnect.to`; anything else is an address, to which the library adds
-  `https://` if it is missing. A one-word local name needs its `https://`. Replaces "chosen by the app" of step 3b;
-  ADR-0005 asks that the user chooses QuickConnect: typing an ID is that choice. The test app then loses its checkbox.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 

@@ -112,6 +112,11 @@ fn ids_as_people_type_them() {
         "https://my-nas.quickconnect.to/",
         "https://quickconnect.to/my-nas",
         "quickconnect.to/my-nas",
+        "https://quickconnect.to/my-nas/#/signin",
+        // Copied from a browser: the address Synology decrypts must not be used as it is.
+        "https://my-nas.us5.quickconnect.to/?launchApp=x",
+        "my-nas.us5.quickconnect.to:443",
+        "https://192-168-0-2.my-nas.direct.quickconnect.to:5001",
     ] {
         let id = QuickConnectId::parse(text).unwrap_or_else(|| panic!("{text}"));
         assert_eq!(id.as_str(), "my-nas", "{text}");
@@ -119,9 +124,13 @@ fn ids_as_people_type_them() {
     for text in [
         "",
         "nas.example.com",
+        "nas:5001",
+        "https://nas",
         "https://nas:5001",
+        "192.168.0.2",
         "a b",
         "quickconnect.to",
+        "https://notquickconnect.to/my-nas",
     ] {
         assert_eq!(QuickConnectId::parse(text), None, "{text}");
     }

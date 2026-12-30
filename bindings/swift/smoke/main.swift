@@ -58,16 +58,18 @@ let store = MemoryStore()
 let lines = Lines()
 
 await expect("http is refused", { if case .InvalidUrl = $0 { true } else { false } }) {
-    _ = try DsmClient(baseUrl: "http://nas", secrets: nil, logger: nil)
+    _ = try DsmClient(nas: "http://nas", secrets: nil, logger: nil)
 }
 
-let first = try DsmClient(baseUrl: url, secrets: store, logger: lines)
-await expect("not a QuickConnect ID", { if case .UnknownQuickConnectId = $0 { true } else { false } }) {
-    _ = try DsmClient.quickConnect(id: "no id", secrets: nil, logger: nil)
+let first = try DsmClient(nas: url, secrets: store, logger: lines)
+await expect("neither an address nor an ID", { if case .InvalidUrl = $0 { true } else { false } }) {
+    _ = try DsmClient(nas: "no id", secrets: nil, logger: nil)
 }
-ok("QuickConnect waits for a call", try DsmClient.quickConnect(id: "my-nas", secrets: nil, logger: nil).route() == nil)
+ok("a QuickConnect ID waits for a call", try DsmClient(nas: "my-nas", secrets: nil, logger: nil).route() == nil)
+ok("an address without https", try DsmClient(nas: "nas.example.com:5001", secrets: nil, logger: nil).route() == .direct)
 ok("discover", try await first.discover().audioStationApiCount == 27)
 ok("route", first.route() == .direct)
+first.networkChanged()
 await expect("no session", { if case .LoginRequired = $0 { true } else { false } }) {
     _ = try await first.listAlbums(offset: 0, limit: 1)
 }
@@ -77,7 +79,7 @@ await expect("new device", { if case .OtpRequired = $0 { true } else { false } }
 try await first.login(account: account, password: password, deviceName: device, otpCode: otp, remember: true)
 ok("albums", try await first.listAlbums(offset: 0, limit: 3).total == 720)
 
-let second = try DsmClient(baseUrl: url, secrets: store, logger: lines)
+let second = try DsmClient(nas: url, secrets: store, logger: lines)
 ok("resume after a restart", try await second.resume())
 let before = try second.streamUrl(songId: "music_1")
 _ = try await second.listSongs(album: "end session 105", albumArtist: "", offset: 0, limit: 1)
@@ -90,7 +92,7 @@ ok("logout keeps the device token only", store.keys == ["device-token/\(account)
 // UniFFI's Swift bindings do not forward the cancellation of a Task (0.33: "Cancellation not
 // supported yet"): the request goes on until it ends by itself. When this check fails, UniFFI
 // supports it: expect "dropped before completion" instead, as the Kotlin test does.
-let slow = try DsmClient(baseUrl: url + "/slow", secrets: nil, logger: lines)
+let slow = try DsmClient(nas: url + "/slow", secrets: nil, logger: lines)
 let task = Task { try await slow.discover() }
 try await Task.sleep(nanoseconds: 500_000_000)
 task.cancel()

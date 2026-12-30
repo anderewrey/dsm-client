@@ -170,7 +170,7 @@ impl Client {
         let registry = self.registry(&nas).await?;
         let url = self.url_with(&nas, &registry, sid, api, supported, method, params)?;
         self.log(LogLevel::Debug, || format!("call: {api} {method}"));
-        self.send(api, self.0.http.get(url)).await
+        self.send(api, self.http().get(url)).await
     }
 
     /// `None` if the session is alive, else the code DSM ended it with.
@@ -292,8 +292,7 @@ impl Client {
         let url = nas.endpoint(&registry.require(auth::API)?.path)?;
         self.log(LogLevel::Debug, || format!("login: POST {url}"));
         let request = self
-            .0
-            .http
+            .http()
             .post(url)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .body(client::encode(credentials.form(&version)));

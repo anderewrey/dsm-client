@@ -8,6 +8,7 @@
 //! session id.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -94,6 +95,8 @@ pub(crate) struct Connection {
     pub route: Route,
     pub webapi: Url,
     pub registry: RwLock<Option<Arc<ApiRegistry>>>,
+    /// The network changed since: the NAS may be somewhere else.
+    pub doubtful: AtomicBool,
     /// When the direct addresses were last tried. Only matters on the relay.
     direct_tried: Mutex<Instant>,
 }
@@ -115,6 +118,7 @@ impl Connection {
             route: address.route,
             webapi: base.join("webapi/").map_err(invalid)?,
             registry: RwLock::new(None),
+            doubtful: AtomicBool::new(false),
             direct_tried: Mutex::new(Instant::now()),
         })
     }
@@ -153,6 +157,9 @@ impl Client {
 
     pub(crate) async fn connection(&self) -> Found {
         let nas = match self.current() {
+            Some(nas) if self.0.locator.is_some() && nas.doubtful.load(Ordering::SeqCst) => {
+                self.search(Some(&nas)).await?
+            }
             Some(nas) => nas,
             None => self.search(None).await?,
         };
@@ -176,21 +183,35 @@ impl Client {
         self.search(Some(nas)).await.map(Some)
     }
 
-    /// Resolves if a call at `nas` lasts and another address answers meanwhile. If the NAS is found
-    /// where it was, it is only slow: then this never resolves, and the call goes on.
+    /// Resolves if the call at `nas` had better be made again at the address returned: the network
+    /// changed, or the call lasts and another address answers meanwhile. If the NAS is found where
+    /// it was, it is only slow, and the call goes on.
     pub(crate) async fn better_than(&self, nas: &Arc<Connection>) -> Arc<Connection> {
-        if self.0.locator.is_some() {
-            sleep(PATIENCE).await;
-            self.log(LogLevel::Info, || {
-                "no answer yet: looking around".to_owned()
-            });
-            if let Ok(found) = self.search(Some(nas)).await
-                && found.webapi != nas.webapi
-            {
-                return found;
+        let mut network = self.0.network.subscribe();
+        // A single address: nowhere else to look.
+        let mut patience = self.0.locator.is_some();
+        loop {
+            let changed = tokio::select! {
+                _ = network.changed() => true,
+                () = sleep(PATIENCE), if patience => false,
+            };
+            if changed {
+                // The old connection is dead even if the address is still the right one.
+                if let Ok(found) = self.connection().await {
+                    return found;
+                }
+            } else {
+                patience = false;
+                self.log(LogLevel::Info, || {
+                    "no answer yet: looking around".to_owned()
+                });
+                if let Ok(found) = self.search(Some(nas)).await
+                    && found.webapi != nas.webapi
+                {
+                    return found;
+                }
             }
         }
-        std::future::pending().await
     }
 
     /// Finds the NAS, or waits for the search already running. It runs as its own task: cancelling
@@ -216,7 +237,15 @@ impl Client {
                     let client = self.clone();
                     tokio::spawn(async move {
                         const ALL: [Stage; 3] = [Stage::Remembered, Stage::Directory, Stage::Relay];
-                        let found = client.look(&*locator, &ALL).await;
+                        let mut network = client.0.network.subscribe();
+                        let found = loop {
+                            tokio::select! {
+                                biased;
+                                // What was tried so far was tried on the old network.
+                                _ = network.changed() => {}
+                                found = client.look(&*locator, &ALL) => break found,
+                            }
+                        };
                         let mut search = client.0.search.lock().unwrap();
                         *search = None;
                         *client.0.nas.write().unwrap() = found.as_ref().ok().cloned();

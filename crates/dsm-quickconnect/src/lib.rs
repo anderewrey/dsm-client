@@ -26,18 +26,27 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 pub struct QuickConnectId(String);
 
 impl QuickConnectId {
-    /// Accepts `my-nas`, `my-nas.quickconnect.to` and `https://quickconnect.to/my-nas`.
+    /// Finds the ID in what a user types or copies from a browser: `my-nas`,
+    /// `my-nas.quickconnect.to`, `https://quickconnect.to/my-nas`, `https://my-nas.us5.quickconnect.to/…`.
+    /// `None` for anything else, such as `nas.example.com`, `nas:5001` or `https://nas`.
     pub fn parse(input: &str) -> Option<Self> {
         let text = input.trim().to_ascii_lowercase();
-        let text = text.strip_prefix("https://").unwrap_or(&text);
-        let text = text.trim_end_matches('/');
-        let id = ["quickconnect.to", "quickconnect.cn"]
-            .iter()
-            .find_map(|domain| {
-                text.strip_prefix(&format!("{domain}/"))
-                    .or_else(|| text.strip_suffix(&format!(".{domain}")))
-            })
-            .unwrap_or(text);
+        let (scheme, rest) = match text.split_once("://") {
+            Some((scheme, rest)) => (Some(scheme), rest),
+            None => (None, text.as_str()),
+        };
+        let mut parts = rest.split(['/', '?', '#']);
+        let host = parts.next()?;
+        let id = match host_of_synology(host) {
+            Some("") => parts.next()?,
+            // The NAS's own names, `….my-nas.direct`, or the web portal's, `my-nas.us5`.
+            Some(name) => match name.strip_suffix(".direct") {
+                Some(name) => name.rsplit('.').next()?,
+                None => name.split('.').next()?,
+            },
+            None if scheme.is_none() => rest.trim_end_matches('/'),
+            None => return None,
+        };
         let valid = !id.is_empty()
             && id.len() <= 63
             && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
@@ -47,6 +56,17 @@ impl QuickConnectId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// What comes before QuickConnect's domain; empty for the domain itself.
+fn host_of_synology(host: &str) -> Option<&str> {
+    let host = host.split(':').next()?;
+    ["quickconnect.to", "quickconnect.cn"]
+        .iter()
+        .find_map(|domain| match host.strip_suffix(domain)? {
+            "" => Some(""),
+            name => name.strip_suffix('.'),
+        })
 }
 
 /// What the directory says of a NAS.
@@ -122,6 +142,8 @@ impl Directory {
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(TIMEOUT)
             .timeout(TIMEOUT)
+            // Rarely used, and often just after a change of network, which kills old connections.
+            .pool_max_idle_per_host(0)
             .build()?;
         Ok(Self { http, only: None })
     }

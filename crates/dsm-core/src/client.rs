@@ -4,10 +4,12 @@
 //! HTTP client of one NAS.
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
+use tokio::sync::watch;
 use url::Url;
 
 use crate::DsmError;
@@ -26,7 +28,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct Client(pub(crate) Arc<Inner>);
 
 pub(crate) struct Inner {
-    pub http: reqwest::Client,
+    http: RwLock<reqwest::Client>,
+    /// Counts the changes of network the app told.
+    pub network: watch::Sender<u32>,
     logger: Option<Arc<dyn Logger>>,
     /// The APIs to ask the NAS about; all of them if empty.
     apis: Vec<&'static str>,
@@ -62,17 +66,9 @@ impl Client {
         if !apis.is_empty() {
             apis.extend(session::APIS);
         }
-        let http = reqwest::Client::builder()
-            .https_only(true)
-            // DSM has no reason to redirect its API, and following one could hand the password or
-            // the session id to another host.
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(concat!("dsm-client/", env!("CARGO_PKG_VERSION")))
-            .build()?;
         Ok(Self(Arc::new(Inner {
-            http,
+            http: RwLock::new(new_http()?),
+            network: watch::Sender::new(0),
             logger,
             apis,
             locator,
@@ -82,6 +78,28 @@ impl Client {
             sid: RwLock::new(None),
             renewal: Mutex::default(),
         })))
+    }
+
+    /// To be called when the device changes network: the next call, and those under way, look for
+    /// the NAS at once instead of waiting for an address that no longer answers. Costs nothing if
+    /// no call follows.
+    pub fn network_changed(&self) {
+        // The connections kept open belong to the old network.
+        match new_http() {
+            Ok(http) => *self.0.http.write().unwrap() = http,
+            Err(e) => self.log(LogLevel::Warn, || format!("network changed: {e}")),
+        }
+        if let Some(nas) = self.current() {
+            nas.doubtful.store(true, Ordering::SeqCst);
+        }
+        self.0.network.send_modify(|n| *n += 1);
+        self.log(LogLevel::Debug, || {
+            "the app says the network changed".to_owned()
+        });
+    }
+
+    pub(crate) fn http(&self) -> reqwest::Client {
+        self.0.http.read().unwrap().clone()
     }
 
     pub(crate) fn log(&self, level: LogLevel, message: impl FnOnce() -> String) {
@@ -122,7 +140,7 @@ impl Client {
         const API: &str = "SYNO.API.Info";
         let url = nas.endpoint("query.cgi")?;
         self.log(LogLevel::Debug, || format!("discover: GET {url}"));
-        let request = self.0.http.get(url).query(&[
+        let request = self.http().get(url).query(&[
             ("api", API),
             ("version", "1"),
             ("method", "query"),
@@ -199,4 +217,17 @@ pub(crate) fn encode<'a>(params: impl IntoIterator<Item = (&'a str, &'a str)>) -
         .finish()
         // A literal `+` is already `%2B` here.
         .replace('+', "%20")
+}
+
+fn new_http() -> Result<reqwest::Client, DsmError> {
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        // DSM has no reason to redirect its API, and following one could hand the password or
+        // the session id to another host.
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .user_agent(concat!("dsm-client/", env!("CARGO_PKG_VERSION")))
+        .build()?;
+    Ok(client)
 }

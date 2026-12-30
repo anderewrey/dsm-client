@@ -20,7 +20,7 @@ pub use library::{Album, AlbumPage, Song, SongPage};
 pub use secrets::{SecretStore, SecretStoreError};
 
 use dsm_core::Nas;
-use dsm_quickconnect::Directory;
+use dsm_quickconnect::{Directory, QuickConnectId};
 use finder::Finder;
 use keeper::Keeper;
 
@@ -191,31 +191,35 @@ pub struct DsmClient {
 
 #[uniffi::export]
 impl DsmClient {
-    /// `base_url`: `https://host[:port]`. No network access happens here. Without `secrets`, DSM
-    /// asks for an OTP at every login and nothing survives a restart of the app.
+    /// `nas`: what the user typed, an address or a QuickConnect ID. No network access happens here.
+    ///
+    /// - `nas.example.com:5001`, with or without `https://`: that address, and no other.
+    /// - `my-nas`, or any `quickconnect.to` address: a QuickConnect ID. **It is sent to Synology**,
+    ///   which tells where the NAS is. The first call finds it: directly if possible, else through
+    ///   Synology's relay. A call that fails because the network changed finds it again and is
+    ///   repeated. The addresses are kept in `secrets`, so that Synology is not asked at each start.
+    ///
+    /// A single word is an ID: a local name needs its `https://`.
+    ///
+    /// Without `secrets`, DSM asks for an OTP at every login and nothing survives a restart of the
+    /// app.
     #[uniffi::constructor]
     pub fn new(
-        base_url: String,
+        nas: String,
         secrets: Option<Arc<dyn SecretStore>>,
         logger: Option<Arc<dyn Logger>>,
     ) -> Result<Arc<Self>, DsmError> {
-        Self::build(Nas::At(base_url), secrets, logger)
+        match QuickConnectId::parse(&nas) {
+            Some(id) => Self::with_directory(Directory::new()?, id, false, secrets, logger),
+            None => Self::build(Nas::At(address(&nas)), secrets, logger),
+        }
     }
 
-    /// For a NAS known by its QuickConnect ID, whether the phone is at home or not. The first call
-    /// finds the NAS: directly if possible, else through Synology's relay. Later, a call that
-    /// fails because the network changed finds it again and is repeated.
-    ///
-    /// **The ID is sent to Synology**: only use this if the user chose QuickConnect. Accepts
-    /// `my-nas` and `my-nas.quickconnect.to`. No network access happens here. The addresses found
-    /// are kept in `secrets`, so that Synology is not asked at each start of the app.
-    #[uniffi::constructor]
-    pub fn quick_connect(
-        id: String,
-        secrets: Option<Arc<dyn SecretStore>>,
-        logger: Option<Arc<dyn Logger>>,
-    ) -> Result<Arc<Self>, DsmError> {
-        Self::quick_connect_with(Directory::new()?, &id, false, secrets, logger)
+    /// Call this when the phone changes network: the NAS is then looked for at once, instead of
+    /// after a few seconds without answer. Does nothing by itself, and is harmless if nothing
+    /// changed.
+    pub fn network_changed(&self) {
+        self.inner.network_changed();
     }
 
     /// How the NAS is reached now. `None` until a call finds it, and after it is lost.
@@ -360,28 +364,29 @@ impl DsmClient {
 #[cfg(feature = "test-app")]
 #[uniffi::export]
 impl DsmClient {
-    /// Like `quick_connect`, but never tries the direct addresses.
+    /// Never tries the direct addresses.
     #[uniffi::constructor]
     pub fn quick_connect_by_relay(
         id: String,
         secrets: Option<Arc<dyn SecretStore>>,
         logger: Option<Arc<dyn Logger>>,
     ) -> Result<Arc<Self>, DsmError> {
-        Self::quick_connect_with(Directory::new()?, &id, true, secrets, logger)
+        let id = QuickConnectId::parse(&id).ok_or(DsmError::UnknownQuickConnectId)?;
+        Self::with_directory(Directory::new()?, id, true, secrets, logger)
     }
 }
 
 impl DsmClient {
     /// With a directory of its own for the tests. Not exported to apps.
     #[doc(hidden)]
-    pub fn quick_connect_with(
+    pub fn with_directory(
         directory: Directory,
-        id: &str,
+        id: QuickConnectId,
         relay_only: bool,
         secrets: Option<Arc<dyn SecretStore>>,
         logger: Option<Arc<dyn Logger>>,
     ) -> Result<Arc<Self>, DsmError> {
-        let finder = Finder::new(id, directory, relay_only, secrets.clone(), logger.clone())?;
+        let finder = Finder::new(id, directory, relay_only, secrets.clone(), logger.clone());
         Self::build(Nas::Find(Arc::new(finder)), secrets, logger)
     }
 
@@ -418,6 +423,15 @@ impl DsmClient {
             result
         })
         .await
+    }
+}
+
+/// People rarely type `https://`.
+fn address(typed: &str) -> String {
+    let typed = typed.trim();
+    match typed.contains("://") {
+        true => typed.to_owned(),
+        false => format!("https://{typed}"),
     }
 }
 

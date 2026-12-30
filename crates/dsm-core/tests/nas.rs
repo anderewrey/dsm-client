@@ -219,34 +219,148 @@ async fn leaving_home_during_use() {
     assert!(url(&client).as_str().starts_with(&outside.url()));
 }
 
+/// A NAS known by two addresses, one of which can be made silent.
+struct House {
+    dsm: Arc<FakeDsm>,
+    _home: MockNas,
+    _outside: MockNas,
+    silent: Arc<AtomicBool>,
+    client: Client,
+}
+
+impl House {
+    /// Logged in through the address that `leave` silences.
+    async fn new() -> Self {
+        let dsm = FakeDsm::new();
+        let outside = door(&dsm).await;
+        let silent = Arc::new(AtomicBool::new(false));
+        let (served, is_silent) = (dsm.clone(), silent.clone());
+        let home = MockNas::start(Cert::Trusted, move |request| {
+            let hour = Duration::from_secs(3600);
+            match is_silent.load(Ordering::SeqCst) {
+                true => Reply::status(200).after(hour),
+                false => served.reply(request),
+            }
+        })
+        .await;
+        let book = Arc::new(Book::default());
+        *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
+        let client = client(&book);
+        client.login(&known_device()).await.unwrap();
+        book.remembered
+            .lock()
+            .unwrap()
+            .push(at(Route::Direct, outside.url()));
+        Self {
+            dsm,
+            _home: home,
+            _outside: outside,
+            silent,
+            client,
+        }
+    }
+
+    fn leave(&self) {
+        self.silent.store(true, Ordering::SeqCst);
+    }
+
+    async fn check(&self, start: Instant, limit: Duration) {
+        assert!(start.elapsed() < limit, "{:?}", start.elapsed());
+        assert_eq!(self.client.route(), Some(Route::Direct));
+        assert_eq!(self.dsm.logins().len(), 1);
+    }
+}
+
 #[tokio::test]
 async fn an_address_that_goes_silent_is_not_waited_for() {
+    let house = House::new().await;
+    house.leave();
+    let start = Instant::now();
+    info(&house.client).await.unwrap();
+    house.check(start, Duration::from_secs(5)).await;
+}
+
+#[tokio::test]
+async fn told_that_the_network_changed_the_next_call_does_not_wait() {
+    let house = House::new().await;
+    house.leave();
+    let start = Instant::now();
+    house.client.network_changed();
+    // The player may still ask for a URL before that call.
+    let url = house.client.authenticated_url(INFO.0, INFO.1, INFO.2, &[]);
+    assert!(url.is_ok());
+    info(&house.client).await.unwrap();
+    house.check(start, Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn told_that_the_network_changed_calls_under_way_do_not_wait() {
+    let house = House::new().await;
+    house.leave();
+    let start = Instant::now();
+    let client = house.client.clone();
+    let call = tokio::spawn(async move { info(&client).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    house.client.network_changed();
+    call.await.unwrap().unwrap();
+    house.check(start, Duration::from_secs(2)).await;
+}
+
+#[tokio::test]
+async fn a_search_starts_again_when_the_network_changes() {
+    let house = House::new().await;
+    let book = Arc::new(Book::default());
+    *book.remembered.lock().unwrap() = vec![at(Route::Lan, house._home.url())];
+    let client = client(&book);
+    house.leave();
+    let start = Instant::now();
+    let searching = client.clone();
+    let login = tokio::spawn(async move { searching.login(&known_device()).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    house.silent.store(false, Ordering::SeqCst);
+    client.network_changed();
+    login.await.unwrap().unwrap();
+    assert!(start.elapsed() < Duration::from_secs(2));
+    // The one of `House::new`, and this one, sent once.
+    assert_eq!(house.dsm.logins().len(), 2);
+}
+
+#[tokio::test]
+async fn a_call_under_way_at_a_single_address_is_made_again() {
     let dsm = FakeDsm::new();
-    let outside = door(&dsm).await;
-    let silent = Arc::new(AtomicBool::new(false));
-    let (served, is_silent) = (dsm.clone(), silent.clone());
-    let home = MockNas::start(Cert::Trusted, move |request| {
-        let hour = Duration::from_secs(3600);
-        match is_silent.load(Ordering::SeqCst) {
-            true => Reply::status(200).after(hour),
-            false => served.reply(request),
+    let served = dsm.clone();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let nas = MockNas::start(Cert::Trusted, move |request| {
+        let reply = served.reply(request);
+        match request.param("method") {
+            "getinfo" if count.fetch_add(1, Ordering::SeqCst) == 0 => {
+                reply.after(Duration::from_secs(3600))
+            }
+            _ => reply,
         }
     })
     .await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
-    let client = client(&book);
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
     client.login(&known_device()).await.unwrap();
-
-    book.remembered
-        .lock()
-        .unwrap()
-        .push(at(Route::Direct, outside.url()));
-    silent.store(true, Ordering::SeqCst);
     let start = Instant::now();
+    let calling = client.clone();
+    let call = tokio::spawn(async move { info(&calling).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    client.network_changed();
+    call.await.unwrap().unwrap();
+    assert!(start.elapsed() < Duration::from_secs(2));
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_change_of_network_with_a_single_address() {
+    let (nas, dsm) = FakeDsm::start().await;
+    let client = Client::new(&nas.url(), &[], None, None).unwrap();
+    client.network_changed();
+    client.login(&known_device()).await.unwrap();
+    client.network_changed();
     info(&client).await.unwrap();
-    assert!(start.elapsed() < Duration::from_secs(5), "{start:?}");
-    assert_eq!(client.route(), Some(Route::Direct));
     assert_eq!(dsm.logins().len(), 1);
 }
 

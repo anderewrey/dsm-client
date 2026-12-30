@@ -91,7 +91,7 @@ async fn an_error_is_not_logged_as_a_cancellation() {
 
 #[test]
 fn bad_url_is_an_error_not_a_panic() {
-    let err = DsmClient::new("nas.local".into(), None, None)
+    let err = DsmClient::new("http://nas.local".into(), None, None)
         .err()
         .unwrap();
     assert!(matches!(err, DsmError::InvalidUrl { .. }));
