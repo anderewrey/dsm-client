@@ -59,6 +59,7 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 - **Without `networkChanged()`, the first call after a change of network may take about 4 s**: the time to notice that
   the old address is silent.
 - **A one-word local name needs its `https://`**: `nas` is taken for a QuickConnect ID, `https://nas` is not.
+- **Synology's relay has only been used for about a minute at a time.** Whether it holds for a whole song is not known.
 - **QuickConnect needs DNS**, even at home: without Internet, the name of the LAN address may not resolve.
 - **After a change of network, ask for a new `streamUrl`.** One given before leads to the old address.
 - **Swift: cancelling a `Task` does not stop the request**, which ends by itself, at worst after a timeout. UniFFI

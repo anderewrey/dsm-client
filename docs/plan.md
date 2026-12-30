@@ -96,7 +96,9 @@ relay), so that an app can lower the quality on the relay. New error: the ID is 
 - The short list of APIs works with several names. The start of the app still takes 1.7 s: the first connection takes
   1.3 s of it, whatever the size of the list. A second connection in the same run takes 0.25 to 0.4 s.
 
-Left: a song from start to end through the relay, then an ADR.
+Left, put off by the author (2026-12-30), and blocking nothing: a song of 4 or 5 minutes through the relay, then an ADR.
+The relay was used for about a minute in all. Not known: whether it cuts a long connection (the log would show a
+`getinfo` in the middle of the song), how long the tunnel stays open, whether the speed drops.
 
 Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
 goes on, as fast; if not, the call fails and the search finds the LAN.
