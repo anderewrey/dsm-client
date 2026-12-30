@@ -19,7 +19,8 @@ allow = [
     "MPL-2.0",
     "Unicode-3.0",
 ]
-# The workspace crates are unpublished and have no licence chosen yet.
+# Licences allowed for dependencies, all compatible with ours (LGPL-3.0-or-later).
+# The workspace crates themselves are not checked.
 private = { ignore = true }
 
 [bans]

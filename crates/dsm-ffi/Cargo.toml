@@ -4,6 +4,9 @@ description = "UniFFI facade of dsm-client, the only crate exposed to apps"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 
 [lib]

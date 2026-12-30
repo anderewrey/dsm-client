@@ -127,7 +127,7 @@ Not in this step: several addresses for one NAS (goes with QuickConnect), covers
 - More of Audio Station, as the author's own app needs it: covers, playlists, ratings, search, random,
   transcode. Each is tried in the test screen of the Sillon fork, which is a sandbox to develop dsm-client,
   not an app to finish: replacing all of its `SynoClient.kt` is not a goal.
-- Hardening: stable FFI surface, CHANGELOG, licence, release process, automatic Android init.
+- Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
 ## Open questions
@@ -144,7 +144,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | Capture in the parity step |
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |
 | Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
-| Session resume across app restarts (former ADR-0006 idea) | Step 2, part 2b |
+| Session resume across app restarts | Step 2, part 2b |
 | Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | More captures if someone has another version |
 | Error 150 when switching endpoints with the same `sid` | Live test (LAN, then mobile data) |
 | A `*.quickconnect.to` address typed as the NAS URL gives a `Decode` error: recognise it and resolve the ID, or refuse it with a clear message? | QuickConnect step |
