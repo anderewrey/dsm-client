@@ -43,7 +43,12 @@ Progress:
   parameter.
 - 1b on the phone (2026-12-30): login on the real NAS works and lists its 720 albums. `listSongs`
   returned no song for any album tried; suspected cause: spaces sent as `+` (now `%20`, for the
-  password too). Playback not reached yet. Calls on an open connection take 86 to 190 ms.
+  password too). Calls on an open connection take 86 to 190 ms.
+- **1b works end to end on the phone (2026-12-30)**: login, albums, songs of an album, and a song
+  streamed from the real NAS by ExoPlayer from `streamUrl`. This is ADR-0001's own criterion for
+  Android. The fix changed two things at once (`%20`, and no more `sort_by=track`), so which one made
+  the songs appear is not isolated. Still to confirm on the phone: a login without OTP thanks to the
+  device token, the order of the songs, FLAC, and the delay between the tap and the sound.
 - Choices made in 1b: one login request, never retried; redirects are not followed (they could carry
   the password to another host); secrets only in POST bodies; a failing `SecretStore` costs an OTP,
   never a login; a device token DSM refuses is forgotten. Audio Station calls are GETs with the `sid`

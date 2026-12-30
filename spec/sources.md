@@ -319,8 +319,10 @@ Parameters seen in community clients (*reported*: geloczi, jimrobs, Sillon's beh
   albums: `name`, `album_artist`, `year`, `time`), `sort_direction`.
   A server-side `random` sort would make random sampling a cheap primitive.
 - Spaces in parameters: send `%20`, not `+` (*reported*: py-synologydsm-api had to switch; Sillon sends
-  `%20`). Consistent with a live test on 2026-12-30 where `Song.list` filtered with `+` found no song
-  for existing albums; the cause is not isolated yet.
+  `%20`). Live tests on 2026-12-30: `Song.list` filtered by `album` and `album_artist` found no song
+  with `+` and `sort_by=track`, and works with `%20` and no sort. Not isolated: which of the two mattered.
+- *Verified* (live test on the phone, 2026-12-30): `Song.list` with `album` + `album_artist` returns
+  the songs of an album, and `Stream` with `method=stream` and `_sid` in the URL plays in ExoPlayer.
 - Filters: `album`, `album_artist`, `artist`, `genre`, `composer`, `filter`/`keyword`, `title`.
 - Covers: `getcover` with `album_name` + `album_artist_name`, `getsongcover` with `id`.
 - Stream: `method=stream` (original) or `transcode` with `format=mp3|wav`, `bitrate` (bit/s),
