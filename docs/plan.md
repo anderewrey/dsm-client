@@ -141,8 +141,9 @@ Musicolet scan):
   browsing one without a scan. Whether its folder view shows titles or file names is not known.
 - [Resonus](https://github.com/juananzzz/resonus) (GPL-3.0) lists such folders, but keeps only the entries whose
   document id ends with an audio extension, which the ids of our provider do not. It also makes each folder an album.
-- Musicolet (free, closed source, local files) accepts our folder and finds the songs, but opens each one: about 1.7 s per
-  song, so hours for the whole collection. Not known yet: playback, titles, and whether the next scan opens them again.
+- Musicolet (free, closed source, local files) accepts our folder and finds the songs, but opens each one. 1316 songs took
+  22 min, two at a time, 2 s and 0.4 MB asked for each, so about 2 h 10 for the whole collection; the author stopped it.
+  Not known yet: playback, titles, and whether the next scan opens them again.
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
