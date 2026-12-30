@@ -282,30 +282,33 @@ Undocumented. Two flows are visible in the community code. Status: *reported* (N
 `/webapi/query.cgi` there answers HTTP 2xx with a body that is not JSON (content not captured), so
 an ID must be resolved first; it cannot be used as a base URL.
 
-*Verified* (probe on the phone, 2026-12-30, one NAS; two runs on the home Wi-Fi, one on mobile data). Every address
-below answers `SYNO.API.Info` over HTTPS with a certificate accepted as is, by dsm-client and by Android's own HTTP
-client, without any cookie or header:
+*Verified* (probes on the phone, 2026-12-30, one NAS, home Wi-Fi and mobile data). Every address below answers
+`SYNO.API.Info` over HTTPS with a certificate accepted as is, by dsm-client and by Android's own HTTP client, without
+any cookie or header. Times are those of dsm-client, one address at a time: new connection and list of all APIs.
 
-| Address | Name | Wi-Fi | Mobile data |
-|---|---|---|---|
-| LAN | `<LAN IP with dashes>.<id>.direct.quickconnect.to`, which resolves to the LAN IP | 0.5 s | no answer, 10 s timeout |
-| External | `syn4-<26 chars>-<IP with dashes>.<id>.direct.quickconnect.to` | 0.5 to 0.9 s | 0.6 s |
-| DDNS | the user's `synology.me` name | 0.5 s | 0.6 s |
-| Relay, own port | `synr-<region>.<id>.direct.quickconnect.to:<relay_port>` | 1.1 to 1.5 s | 1.3 s |
-| Relay, web portal | `<id>.<region>.quickconnect.to:443` | 1.1 to 1.7 s | 1.1 s |
+| Address | Name | Certificate | Wi-Fi | Mobile data |
+|---|---|---|---|---|
+| LAN | `<LAN IP with dashes>.<id>.direct.quickconnect.to`, which resolves to the LAN IP | the NAS's, `*.<id>.direct.quickconnect.to` | 0.2 s | no answer, 10 s timeout |
+| External | `syn4-<26 chars>-<IP with dashes>.<id>.direct.quickconnect.to` | the same | 0.2 s | 0.8 s |
+| DDNS | the user's `synology.me` name | another one of the NAS, for that name | 0.2 to 0.3 s | 0.9 s |
+| Relay, own port | `synr-<region>.<id>.direct.quickconnect.to:<relay_port>` | the same as the LAN, **same key** | 1.1 s | 1.3 s |
+| Relay, web portal | `<id>.<region>.quickconnect.to:443` | **Synology's**, `*.<region>.quickconnect.to` | 0.8 s | 1.2 s |
 
-(Times: connection and list of all APIs, all addresses tried together.)
-
+- **On the relay's own port, encryption ends at the NAS**: the key is the one seen on the LAN. **On the web portal's
+  address it ends at Synology**, which can read what goes through, passwords and `sid` included.
 - The LAN has HTTPS with a name that can be checked, usable by any player.
 - The public DNS answers the LAN IP even from mobile data: a private address in DNS does not mean that the phone is at
   home.
-- From home, the external and DDNS addresses work too (the author's router sends them back to the NAS).
-- The port of the relay changes: 16448 in the capture, 19724 here. The portal's address does not contain it.
+- From home, the external and DDNS addresses work too, as fast as the LAN (the author's router sends them back to the
+  NAS; others may not).
+- The port of the relay changes: 16448 in the capture, 19724 here.
 - This contradicts the *reported* need for cookies, `Origin` and `Referer`, for `SYNO.API.Info`. Not tested through the
   relay: a login, a long audio stream, seeking.
-- `query.cgi` accepts a short list: `query=SYNO.API.Auth` answers 92 bytes instead of 112 kB. On an open
-  connection the full list costs 0.08 to 0.5 s on Wi-Fi, 0.2 s on mobile data (direct addresses).
-- `smartdns` gave neither a `host` nor an IPv6 name here, unlike the capture. Not explained.
+- `query.cgi` accepts a short list: `query=SYNO.API.Auth` answers 92 bytes instead of 112 kB. With Android's client,
+  that saves about 0.03 s at home, 0.3 to 0.4 s on mobile data, 0.1 to 0.5 s through the relay.
+- `smartdns.host` is empty and there is no IPv6 name here, unlike the capture, however the question is asked. Not
+  explained, and not needed.
+- An app sent to the background lost its network at once (`Software caused connection abort`, then no DNS).
 
 ### 3.4 Audio Station (`dsm-audiostation`)
 

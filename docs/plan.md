@@ -42,42 +42,37 @@ Swift, and on the phone against the real NAS. What it taught:
   it would answer, and how long a session lasts, stay open questions.
 - Resume after a restart without typing anything; log out asks for the password again, not for the OTP.
 - Times on the phone: renewal 1.1 to 1.5 s, almost all of it the login. Start of the app 1.6 to 3.7 s, of which 0.7
-  to 2.4 s to connect and list 982 APIs. Step 3a shows that most of it is the connection, not the list. A song starts 0.45 s after the tap.
+  to 2.4 s to connect and list 982 APIs. Step 3a shows that at home
+  the list itself takes 0.1 s: most of it is the first connection of the app. Not explained. A song starts 0.45 s after the tap.
 - iOS: builds for device and simulator, with `IPHONEOS_DEPLOYMENT_TARGET` set (else aws-lc does not link). The Swift
   bindings pass the smoke test on macOS. UniFFI does not forward the cancellation of a Swift `Task`. Nothing has run
   on an iPhone.
 - Keeping the password and the session in the app's `SecretStore`: ADR-0007.
 
-## Current step: 3a, what can reach the NAS (approved 2026-12-30)
+## Done: step 3a, what can reach the NAS (2026-12-30)
 
-Question: **from the author's phone, which addresses given by QuickConnect work, at home and outside, for dsm-client
-and for the app's player?**
+Two probes from the test app, at home on Wi-Fi and on mobile data. All the addresses given by QuickConnect work over
+HTTPS with a valid certificate, for dsm-client and for the platform's HTTP client. Facts and times in
+`spec/sources.md` §3.3. What it decides:
 
-**Answer, first probe (2026-12-30):** all of them, over HTTPS with a valid certificate, for dsm-client and for the
-platform's HTTP client: LAN (at home only), external, DDNS, and both addresses of the relay, without cookies. Facts and
-times in `spec/sources.md` §3.3.
-
-Left, with a second probe:
-- **Who can read what goes through the relay?** Its two addresses may differ: the certificate of the web portal's may be
-  Synology's own, and then Synology could read the password and the `sid`. The probe now shows the names, the issuer and
-  the key of each certificate: the NAS's own key on the relay means that only the NAS can read.
-- **Where does the time of the first connection go?** dsm-client takes about 0.5 s, Android's client about 0.1 s, but
-  not under the same conditions. The probe now measures one address at a time, with the same request. A suspect, not
-  verified: the check of the certificate by Android, which dsm-client asks for at each new client.
-- Why `smartdns` gave two names fewer than in the capture, which asked the question in another form.
+- The LAN works with a name of Synology's: no need to trust anything special, and the player can use it.
+- Relay: only the address on its own port. The web portal's is decrypted by Synology, so it is never used.
+- At home, the LAN is not faster than the external address: no need to prefer it, the first to answer wins.
 
 The log of the test app no longer masks names and IPs (author's choice: it is a development tool). Session ids stay
 masked. Nothing changes for the repository, which is public: no real name, ID or IP in it.
 
-## Next step: 3b, one NAS, several addresses (draft, to be completed with the second probe)
+## Next step: 3b, one NAS, several addresses (proposed, waiting for the author's approval)
 
 Question: **can the user give a QuickConnect ID once, and listen at home and outside without noticing the change?**
 
 - **An ID or an address, chosen by the app.** Two ways to build a client. What the user typed is never guessed to be an
   ID: that would send it to Synology (ADR-0005).
-- **Finding the NAS.** The direct addresses are tried together: LAN, external, DDNS. The LAN is preferred: when another
-  one answers first, the LAN gets a little more time, not its 10 s timeout. The relay is asked for only when no direct
-  address answers. Which of its two addresses: only one whose encryption ends at the NAS.
+- **Finding the NAS.** The direct addresses are tried together: LAN, external, DDNS. The first to answer as a DSM wins.
+  The relay is asked for only when none answers, on its own port, never on the web portal's address.
+  While the relay is in use, the direct addresses are tried again from time to time, so as not to stay on it.
+- **One request less.** The question asked to each address is the list of the APIs the library calls: the same answer
+  finds the NAS and replaces the full list, which costs 0.3 s more on mobile data. `discover()` does not change.
 - **Remembering.** The list of addresses goes in the `SecretStore`. The next start tries it without asking Synology;
   the directory is asked again only if none answers (the LAN IP or the relay's port changed).
 - **Changing network.** A call that cannot connect starts one search, shared by all calls, then is made again.
@@ -92,14 +87,13 @@ Added for apps: the second way to build a client, and `connection()` which tells
 relay), so that an app can lower the quality on the relay. New error: the ID is unknown to Synology.
 
 Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
-goes on; if not, the call fails and the search finds the LAN. A signal from the app would be added only if the LAN
-proves faster.
+goes on, as fast; if not, the call fails and the search finds the LAN.
 
 The fork's `SecretStore` is keyed by the address typed: with an ID, by the ID. One new login, with an OTP, is expected
 when going from the address to the ID.
 
 Done when:
-1. Tests with `mock-nas` and a mock directory: the LAN preferred, a LAN that never answers, a wrong certificate, a list
+1. Tests with `mock-nas` and a mock directory: a LAN that never answers, a wrong certificate, a list
    out of date, an unknown ID, the network changing during a call, error 150, the relay only as last resort.
 2. On the phone, with the ID only: music at home; then outside on mobile data, and home again, without logging in.
 3. On the phone, through the relay only (a switch in the test app): login, a whole song, seeking.
