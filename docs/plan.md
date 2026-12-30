@@ -86,10 +86,19 @@ Question: **can the user give a QuickConnect ID once, and listen at home and out
 Added for apps: the second way to build a client, and `route()` which tells the kind of address in use (LAN, direct,
 relay), so that an app can lower the quality on the relay. New error: the ID is unknown to Synology.
 
-**State:** written, criterion 1 met (`crates/dsm-core/tests/nas.rs`, `crates/dsm-ffi/tests/quickconnect.rs`). The probe
-of step 3a is removed: the library logs each address it tries, with the time and the reason of a failure.
-To check on the phone: `query.cgi` was only seen with one name in the short list, not several (if it answers
-something else, the library falls back to the full list).
+**State:** criteria 1 and 2 met, 3 but for the whole song. On the phone (2026-12-30), with the ID only:
+
+- One login with an OTP, then none: at home by the LAN, Wi-Fi cut during a song, back on Wi-Fi, relay, LAN again. The
+  same session was used all along, without any renewal.
+- The music went on from the player's buffer when the Wi-Fi was cut. The first request to the NAS after that took 4.1 s:
+  3 s of silence from the LAN address, 0.35 s to find another one, then the song.
+- Relay: login, albums, songs, skips of 60 s. Music starts 0.6 to 1.4 s after the tap, against 0.4 to 1.1 s directly.
+- The short list of APIs works with several names. The start of the app still takes 1.7 s: the first connection takes
+  1.3 s of it, whatever the size of the list. A second connection in the same run takes 0.25 to 0.4 s.
+
+Left: a song from start to end through the relay, then an ADR.
+
+To consider: the 3 s of silence. A signal from the app when the network changes would remove them, or a shorter wait.
 
 Not included: going back to the LAN when coming home. If the router sends the external address back to the NAS, music
 goes on, as fast; if not, the call fails and the search finds the LAN.
@@ -132,7 +141,6 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |
 | Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
 | Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | More captures if someone has another version |
-| Error 150 when switching endpoints with the same `sid` | Step 3 |
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | When covers and players are done in the fork |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |
 | `profil.json` read through File Station by the fork | When the app needs it |

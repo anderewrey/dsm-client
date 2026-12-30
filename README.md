@@ -40,7 +40,7 @@ val url = dsm.streamUrl(songs.first().id)                // contains the session
 
 | | State |
 |---|---|
-| Android (Kotlin) | Used on a real phone with a real NAS: login, browsing, playback, session renewal. QuickConnect: tested against a mock |
+| Android (Kotlin) | Used on a real phone with a real NAS: login, browsing, playback, session renewal. QuickConnect, relay included |
 | iOS (Swift) | Builds for device and simulator. The bindings are tested on macOS; nothing has run on an iPhone |
 | Linux | Development and tests |
 
@@ -51,7 +51,7 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 - **HTTPS with a certificate the system trusts, only.** Plain HTTP and self-signed certificates are refused.
   So is a valid certificate reached by the LAN IP: use the name it was issued for, or QuickConnect, which gives the
   LAN address a name of its own.
-- **QuickConnect: new, not yet used with a real NAS.** The login and the music have not been tried through the relay.
+- **After a change of network, the first call may take about 4 s**: the time to notice that the old address is silent.
 - **QuickConnect needs DNS**, even at home: without Internet, the name of the LAN address may not resolve.
 - **After a change of network, ask for a new `streamUrl`.** One given before leads to the old address.
 - **Swift: cancelling a `Task` does not stop the request**, which ends by itself, at worst after a timeout. UniFFI
