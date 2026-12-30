@@ -103,14 +103,15 @@ maintain and with nothing more installed on the NAS? The collection is organised
 wrong. The player must be free, show folders first, and give each song of a mixed folder its own title and artist.
 No new dependency. Search, playlists and album covers wait.
 
-- **4a, capture** (approved, script ready, to be run by the author): `capture.py --folders`. Done when the fixtures say
+- **4a, capture** (approved, to be run by the author): `capture.py --folders`, or the button "Capture folders" on
+  the Debug page of the test app, which makes the same calls and replaces every name on the phone. Done when the fixtures say
   how to list a folder and page through it, how to tell folders from songs, and what listing every song with its path
   costs.
-- **4b, throwaway integration** in the test app of the Sillon fork (not started). Android's own `DocumentsProvider`
+- **4b, throwaway integration** in the test app of the Sillon fork (approved 2026-12-30, built, not tried on a phone yet). Android's own `DocumentsProvider`
   shows the NAS as a folder that players can open; dsm-client gives the URLs, the provider reads the bytes, and the
-  `sid` stays in the app. One folder of songs from several albums, with the functions that exist today. Done when each
+  `sid` stays in the app. It shows the albums, a mix of songs from several albums, and the real folders through a raw call that moves to
+  dsm-client in 4c. A foreground service keeps the app alive while the player reads. Done when each
   song keeps its own title and artist, seeking works, and the next song starts with the screen off.
-  First: the author tries the player with a folder copied to the phone. To be approved after that.
 - **4c, dsm-client:** songs with their path, listed all at once or folder by folder (4a decides), and the URL of a
   folder's cover. Tests with `mock-nas`, from Rust and Kotlin.
 - **4d, the whole collection** in the player. Done when a badly tagged folder is found and played, and the music
