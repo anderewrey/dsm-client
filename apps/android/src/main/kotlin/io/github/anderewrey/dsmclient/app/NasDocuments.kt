@@ -23,8 +23,12 @@ import android.provider.DocumentsProvider
 import android.system.ErrnoException
 import android.system.OsConstants
 import io.github.anderewrey.dsmclient.DsmClient
+import io.github.anderewrey.dsmclient.DsmException
 import io.github.anderewrey.dsmclient.Song
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 
@@ -40,14 +44,16 @@ class NasDocuments : DocumentsProvider() {
     private val tree = NasTree(root, KEEP_MS, SystemClock::elapsedRealtime) { parent ->
         AppLog.init(context!!)
         val start = SystemClock.elapsedRealtime()
-        nas { list(it, parent.key.takeIf { key -> key != ROOT }) }.also {
+        nas { list(it, parent) }.also {
             AppLog.add("documents: ${it.size} items in ${SystemClock.elapsedRealtime() - start} ms for $callingPackage")
             PlayerTrace.note { "the NAS lists \"${parent.id}\": ${it.joinToString(" | ") { item -> if (item.folder) item.name + "/" else item.name }}" }
         }
     }
 
+    @Volatile private var noFilesUntil = 0L
+
     private val scan = ScanAhead(
-        SharedNas.blocks, tree::listed, { SharedNas.unmetered(context!!) },
+        SharedNas.blocks, { tree.listed(it)?.filterNot(PlaylistFiles::isOne) }, { SharedNas.unmetered(context!!) },
         fetch = { song, index -> fetchBlock(SharedNas.http, nas { it.streamUrl(song) }, index, BLOCK_SIZE) },
         log = AppLog::add, now = SystemClock::elapsedRealtime, blockSize = BLOCK_SIZE,
     )
@@ -109,6 +115,7 @@ class NasDocuments : DocumentsProvider() {
         if (mode != "r") throw FileNotFoundException("read only")
         val item = find(documentId)
         if (item.folder) throw FileNotFoundException("not a song")
+        if (PlaylistFiles.isOne(item)) return openPlaylist(item)
         val song = item.key
         val caller = callingPackage
         val context = context!!
@@ -170,6 +177,27 @@ class NasDocuments : DocumentsProvider() {
         }
     }
 
+    /** From a copy, deleted at once: it lives until the player closes it. */
+    private fun openPlaylist(file: NasItem): ParcelFileDescriptor = try {
+        val bytes = PlaylistFiles.read(SharedNas.http) { failed ->
+            nas { dsm ->
+                if (failed) dsm.checkSession()
+                dsm.fileUrl(file.key)
+            }
+        }
+        AppLog.add("documents: a playlist file of ${bytes.size} bytes for $callingPackage")
+        val copy = File.createTempFile("playlist", null, context!!.cacheDir)
+        try {
+            copy.writeBytes(bytes)
+            ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY)
+        } finally {
+            copy.delete()
+        }
+    } catch (e: IOException) {
+        AppLog.add("documents: a playlist file failed, ${e.message}")
+        throw FileNotFoundException("the NAS does not give this file")
+    }
+
     // -- What this provider does not offer: only to see in the log that a player asks for it.
 
     override fun openDocumentThumbnail(documentId: String, sizeHint: Point?, signal: CancellationSignal?): AssetFileDescriptor? =
@@ -207,7 +235,7 @@ class NasDocuments : DocumentsProvider() {
     override fun deleteDocument(documentId: String) =
         PlayerTrace.call(callingPackage, { "delete \"$documentId\"" }) { super.deleteDocument(documentId) }
 
-    // -- What the NAS holds. The key of a folder or of a song is its Audio Station id.
+    // -- What the NAS holds. The key of a folder or a song is its Audio Station id, the one of a playlist file its path.
 
     /** Calls the NAS from one of the provider's own threads. */
     private fun <T> nas(work: suspend (DsmClient) -> T): T = try {
@@ -227,13 +255,33 @@ class NasDocuments : DocumentsProvider() {
         throw FileNotFoundException(e.message)
     }
 
-    /** The music of the NAS as it is in its folders: [folder] null for the top. */
-    private suspend fun list(dsm: DsmClient, folder: String?) = buildList {
+    /** A folder of the NAS as it is: other folders, songs, then the playlist files. */
+    private suspend fun list(dsm: DsmClient, folder: NasItem): List<NasItem> = coroutineScope {
+        val files = async { if (folder.path.isEmpty()) null else playlistFiles(dsm, folder.path) }
+        val music = music(dsm, folder.key.takeIf { it != ROOT })
+        // Audio Station does not say where the top of the music is: where its folders are.
+        music + (files.await() ?: music.firstOrNull { it.path.isNotEmpty() }?.let { playlistFiles(dsm, it.path.substringBeforeLast('/')) }.orEmpty())
+    }
+
+    private suspend fun music(dsm: DsmClient, folder: String?) = buildList {
         do {
             val page = dsm.listFolder(folder, size.toUInt(), 1000u)
-            page.folders.forEach { add(NasItem(it.id, it.name, Document.MIME_TYPE_DIR, folder = true)) }
+            page.folders.forEach { add(NasItem(it.id, it.name, Document.MIME_TYPE_DIR, folder = true, path = it.path)) }
             page.songs.forEach { add(fileOf(it)) }
         } while (page.folders.size + page.songs.size > 0 && size < page.total.toInt())
+    }
+
+    /** None if File Station says no: the music does not depend on it. It is then left alone for a while. */
+    private suspend fun playlistFiles(dsm: DsmClient, folder: String): List<NasItem> {
+        if (SystemClock.elapsedRealtime() < noFilesUntil) return emptyList()
+        return try {
+            dsm.listFiles(folder, PlaylistFiles.PATTERN).map { NasItem(it.path, it.name, PlaylistFiles.mimeOf(it.name), size = it.size?.toLong()) }
+                .also { if (it.isNotEmpty()) AppLog.add("documents: ${it.size} playlist files") }
+        } catch (e: DsmException) {
+            AppLog.add("documents: no playlist files, File Station answers ${e::class.simpleName} ${e.message.orEmpty()}")
+            if (e !is DsmException.Network) noFilesUntil = SystemClock.elapsedRealtime() + KEEP_MS
+            emptyList()
+        }
     }
 
     /** Under the name of its file. */

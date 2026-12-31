@@ -12,7 +12,10 @@ It does not play music, and installs nothing on the NAS.
 1. Log in with the address of the NAS or its QuickConnect ID. The OTP is asked once.
 2. In the player, choose to add a folder. In Android's picker, open the menu and choose DSM Audio: it opens on the
    music folders of the NAS. Take one of them, or several, one after the other.
-3. For the playlists of Audio Station, add a folder again and choose "DSM Audio: playlists": it holds a folder per playlist.
+
+The playlist files of the NAS (`.m3u`, `.m3u8`, `.pls`) are in their folder, next to the songs, as they are. For them, the
+account also needs the File Station permission in DSM (Control Panel, Application Privileges), and to read the folder.
+Without it, only the songs show, and the log of the app says "no playlist files".
 
 | Player | State |
 |---|---|
@@ -27,9 +30,8 @@ These trials were made with the test app this one comes from.
 - The certificate of the NAS must be one that Android trusts, as for the library.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
 - No covers besides those inside the songs, nothing offline yet.
-- Playlists are read only, and not tried on a phone yet. Their songs are numbered, `001 song.mp3`, for the players that sort
-  by file name. A player that keeps a library, such as Musicolet, may show a song twice: once from its folder, once from
-  the playlist.
+- Playlist files are not tried on a real NAS or a phone yet. The app does not change them: if the player finds the songs depends on how
+  the file names them. A folder that Audio Station does not show, because it has no music, is not shown for its playlists either.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
 ## Build

@@ -6,7 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 
-/** A folder or a song as [NasDocuments] shows it. [key] is what to ask the NAS for, [id] what the players know. */
+/** A folder, a song or a playlist file as [NasDocuments] shows it. [key] is what to ask the NAS for, [id] what the players know. */
 data class NasItem(
     val key: String,
     val name: String,
@@ -15,6 +15,8 @@ data class NasItem(
     val size: Long? = null,
     val tags: Map<String, Any?> = emptyMap(),
     val id: String = "",
+    /** Where a folder is on the NAS. */
+    val path: String = "",
 )
 
 /**
