@@ -216,14 +216,13 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     One cover of some 40 was still missing: its file has a tag just under the size from which more was kept, or not of the MP3 kind; the log cannot
     tell which. Both are handled now, and what a player has to download for a cover is kept, whatever the reason. And a song that is not
     on the phone held the player for 24 s, again and again.
-  - What a player is told then is a setting (author's choice), end of file or error. End of file by default: Android's own MP3 reader takes it
-    for the normal end of the song, and an error for an error (`MP3Extractor.cpp`). What Musicolet does with each is not known: the log
-    tells the answer given, and what is opened next. No end is told in the tags, nor at a place that only a scan reads: the player could
-    keep a wrong title or length.
-  - The next song (logs of 2026-12-31, a build of that day): Musicolet opens it about 5 s before the end of the one that plays, reading
-    only its start and its end. That is certain, and enough at home, where a song comes in a few seconds. In 7 songs in a row the
-    next one was the next file of the folder; shuffle and queues were not seen. If a slow network needs more: take the song opened during
-    the last seconds as played, and guess by the folder only after two songs followed its order.
+  - What a player is told then is a setting (author's choice). Tried in Musicolet by the author on build 135, with an end of file and with an
+    error alike: the 128 KB kept play for 2 to 3 s, Musicolet opens the next song under the title of the first, and when that one stops too it opens
+    nothing more and falls silent. So the song must fail before it plays. Two more choices, to try: the song is refused (the default), or opened with its tags but
+    zeros for its sound, which may keep its cover. A play cannot be told from a cover when a song is opened, so refusing takes both.
+  - A song cut in the middle ends in the same way. If the next one is whole, it plays; if not, it is now refused. What Musicolet then does is to see.
+  - The next song is never guessed (author, 2026-12-31): the order may be random. Musicolet itself opens it only some 5 s before the end of the
+    one that plays.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):

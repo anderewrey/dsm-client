@@ -139,6 +139,7 @@ class NasDocuments : DocumentsProvider() {
         if (item.folder) throw FileNotFoundException("not a song")
         if (item.mime.startsWith("image/")) return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
         val song = item.key
+        val silent = absent(item)
         val caller = callingPackage
         val context = context!!
         AppLog.init(context)
@@ -158,9 +159,9 @@ class NasDocuments : DocumentsProvider() {
         }
         val reader = RangeReader(
             SharedNas.http, BLOCK_SIZE, song = song, cache = SharedNas.blocks, kept = kept, media = media,
-            log = { AppLog.add("documents: $song $it") }, cutOff = SharedNas::cutOff, url = url,
+            log = { AppLog.add("documents: $song $it") }, cutOff = { SharedNas.cutOff(context) }, url = url,
         )
-        val listening = whole?.let {
+        val listening = whole?.takeIf { !silent }?.let {
             keeper.Listening(item, reader, it) { index, failed ->
                 SharedNas.blocks.get(song, index, remember = false) { fetchBlock(SharedNas.http, url(failed), index, BLOCK_SIZE) }
             }
@@ -176,6 +177,7 @@ class NasDocuments : DocumentsProvider() {
             override fun onGetSize() = attempt { reader.size }
 
             override fun onRead(offset: Long, size: Int, data: ByteArray): Int = attempt {
+                if (silent && kept != null) return@attempt kept.silent(offset, size, data).also { bytes += it }
                 if (offset >= end) return@attempt 0
                 SharedNas.readAt = SystemClock.elapsedRealtime()
                 try {
@@ -193,8 +195,8 @@ class NasDocuments : DocumentsProvider() {
 
             /** The user's choice of what a player is told: the song ends there, or null for an error. */
             private fun unread(offset: Long, size: Int, data: ByteArray): Int? {
-                val why = if (SharedNas.cutOff()) "no network" else "no answer from the NAS"
-                val ends = NasLibrary.Sync(context).endUnread
+                val why = if (SharedNas.cutOff(context)) "no network" else "no answer from the NAS"
+                val ends = NasLibrary.Sync(context).unread != NasLibrary.Unread.ERROR
                 val here = if (ends) reader.readToEnd(offset, size, data) else null
                 AppLog.add(
                     "documents: $song, $why at $offset of ${reader.size}: " + when {
@@ -254,6 +256,22 @@ class NasDocuments : DocumentsProvider() {
             thread.quitSafely()
             throw FileNotFoundException("no file descriptor: ${e.message}")
         }
+    }
+
+    /**
+     * Without a network, a song that is not whole on the phone: refused here, or true if it must be opened without its sound. Told
+     * only once it plays, that it cannot go on, Musicolet falls silent after the next song.
+     */
+    private fun absent(item: NasItem): Boolean {
+        val context = context!!
+        val choice = NasLibrary.Sync(context).unread
+        val cache = NasLibrary.cache(context) ?: return false
+        if (choice.ordinal > NasLibrary.Unread.SILENT.ordinal || cache.media.hasWhole(item) || !SharedNas.cutOff(context)) return false
+        // A scan would take it for a damaged song.
+        val silent = choice == NasLibrary.Unread.SILENT && cache.scan.wasScanned(item) && cache.scan.open(item)?.close() != null
+        AppLog.add("documents: ${item.key} is not whole here and there is no network: ${if (silent) "opened WITHOUT SOUND" else "REFUSED"} for $callingPackage")
+        if (!silent) throw FileNotFoundException("no network")
+        return true
     }
 
     // -- What this provider does not offer: only to see in the log that a player asks for it.

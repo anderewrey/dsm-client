@@ -39,9 +39,11 @@ These trials were made with the test app this one comes from.
 - A song is kept once the player reads on for more than 3 seconds. The next song of the player is not downloaded before its turn.
 - The cache holds these songs, and the start and the end of the others once prepared, for covers. An hour after a player has scanned a
   song, the places that only a scan reads leave. To scan everything again then takes the NAS, about as without preparation.
-- Without a network, a song that is not on the phone cannot be played to its end. At its start it gives up at once, 10 s after Android lost the
-  network; one that plays waits about 30 s for it. The player is then told that the song ends there, or that the read failed: a choice in
-  Settings, as players differ. A player told of an end may count the song as heard. What was received stays, and is never taken for the whole song.
+- Without a network, a song that is not whole on the phone cannot be played. From 10 s after Android lost the network, a player that opens it is
+  refused, or gets the song without its sound, or its start then an end or an error: a choice in Settings, as players differ. Musicolet falls silent
+  with the last two. Refused, the song does not show the cover inside it either. With a network but no answer from the NAS, only
+  the last two apply.
+- A song that loses the network while it plays waits about 30 s for it, then ends. What was received stays, and is never taken for the whole song.
 - The first time, a cover waits for the NAS. Later it comes from the phone, and a change on the NAS shows one time later.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.

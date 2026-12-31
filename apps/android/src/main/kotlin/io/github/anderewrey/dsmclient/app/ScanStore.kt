@@ -418,6 +418,24 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             while (true) at = files.maxOf { it.here(at) }.takeIf { it > at } ?: return at
         }
 
+        /**
+         * The song without its sound: its tags as they are, zeros for the rest. A player shows the cover, but cannot start it.
+         * Nothing at all of an MP4 file, which would still look right. Never asks the NAS.
+         */
+        fun silent(position: Long, count: Int, data: ByteArray): Int {
+            val size = minOf(count.toLong(), total - position).coerceAtLeast(0).toInt()
+            data.fill(0, 0, size)
+            val kind = ByteArray(8)
+            if (read(0, minOf(8, total).toInt(), kind) && String(kind, 4, 4, Charsets.ISO_8859_1) == "ftyp") return size
+            val layout = layout()
+            for ((from, to) in listOf(0L to layout.head, minOf(ScanSync.endOf(total), layout.tail) to total)) {
+                val first = maxOf(from, position)
+                val part = ByteArray((minOf(to, position + size) - first).coerceAtLeast(0).toInt())
+                if (part.isNotEmpty() && read(first, part.size, part)) part.copyInto(data, (first - position).toInt())
+            }
+            return size
+        }
+
         internal fun layout() = Layout.of(total) { at, count -> ByteArray(count).takeIf { read(at, count, it) } }
 
         override fun close() = files.forEach(Parts::close)

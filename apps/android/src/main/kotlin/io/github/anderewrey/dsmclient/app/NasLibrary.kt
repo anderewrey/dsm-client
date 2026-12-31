@@ -219,6 +219,14 @@ object NasLibrary {
         return State(title, lines.joinToString("\n\n"), now != null, prepared, left, songs, percent, cache.used, known = true)
     }
 
+    /**
+     * What a player is told of a song that is not whole on the phone, without a network: that it is not there, a song without sound,
+     * or what is there and then an end or an error. No player is known to go on to the next song with all of them.
+     */
+    enum class Unread(val label: Int) {
+        REFUSE(R.string.unread_refuse), SILENT(R.string.unread_silent), END(R.string.unread_end), ERROR(R.string.unread_error)
+    }
+
     /** The user's choices. */
     class Sync(context: Context) {
         private val prefs = context.applicationContext.getSharedPreferences("sync", Context.MODE_PRIVATE)
@@ -232,10 +240,10 @@ object NasLibrary {
             get() = prefs.getInt("limit_gb", 10)
             set(value) = prefs.edit().putInt("limit_gb", value).apply()
 
-        /** A song that cannot be read ends there for the player, or gives an error. */
-        var endUnread: Boolean
-            get() = prefs.getBoolean("end_unread", true)
-            set(value) = prefs.edit().putBoolean("end_unread", value).apply()
+        /** For a song that cannot be read. */
+        var unread: Unread
+            get() = Unread.entries.find { it.name == prefs.getString("unread", null) } ?: Unread.REFUSE
+            set(value) = prefs.edit().putString("unread", value.name).apply()
 
         /** Or on any network, at the user's cost. */
         var wifiOnly: Boolean

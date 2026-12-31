@@ -52,7 +52,7 @@ class MediaTest {
         }
     }
     private val http = OkHttpClient()
-    private val keeper = MediaKeeper({ waiting }, { log += it }, { time }, retryMs = 20, yieldMs = 2)
+    private val keeper = MediaKeeper({ waiting }, { log += it }, { time }, playingMs = PLAYING, retryMs = 20, yieldMs = 2)
     private var limit = 1_000_000_000L
     private lateinit var cache: SongCache
     private val store get() = cache.media
@@ -84,7 +84,7 @@ class MediaTest {
         /** Reads the start, listens for a while, reads on. */
         fun play() {
             read(0, 5000)
-            time += 4000
+            time += PLAYING + 100
             read(5000, 1000)
         }
 
@@ -353,5 +353,9 @@ class MediaTest {
             assertTrue(e is ChangedException)
         }
         media.release()
+    }
+
+    private companion object {
+        const val PLAYING = 500L
     }
 }

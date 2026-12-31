@@ -59,10 +59,12 @@
     <string name="sync_start">Prepare the songs</string>
     <string name="sync_stop">Stop</string>
     <string name="unread_title">When a song cannot be read</string>
-    <string name="unread_help">Without a network or the NAS, for a song that is not on this phone. Players do not all go on to the next song in the same way: try both. It applies at once.</string>
-    <string name="unread">Tell the player: %1$s</string>
-    <string name="unread_end">End of file</string>
-    <string name="unread_error">Read error</string>
+    <string name="unread_help">Without a network, for a song that is not whole on this phone. Players do not all go on to the next song in the same way: try each choice, it applies at once. With “Refuse to open it”, the cover inside such a song does not show either. A song that stops while it plays ends there, except with “then read error”.</string>
+    <string name="unread">%1$s</string>
+    <string name="unread_refuse">Refuse to open it</string>
+    <string name="unread_silent">Open it without its sound</string>
+    <string name="unread_end">Play its start, then end of file</string>
+    <string name="unread_error">Play its start, then read error</string>
     <string name="cache">Cache</string>
     <string name="cache_space">%1$s used on this phone. A song you listen to is kept whole, and plays again without the NAS. Nothing leaves below the size chosen here. Above it, the songs played least recently leave first, and the covers and tags last.</string>
     <string name="cache_clear">Clear cache</string>

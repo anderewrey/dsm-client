@@ -261,6 +261,23 @@ class ScanSyncTest {
         cut(songs[1]).use { assertNull("in its cover", it.readToEnd(131_072, 131072, data)) }
     }
 
+    @Test fun `a song without its sound still has its tags and its end`() {
+        store.add(songs[0], file.size.toLong(), listOf(Piece(0, file.copyOf(500_000))))
+        store.complete(songs[0], file.size.toLong(), listOf(Piece(file.size - 8000L, file.copyOfRange(file.size - 8000, file.size))))
+        val tag = ScanAhead.tagSize(file).toInt()
+        store.open(songs[0])!!.use {
+            val data = ByteArray(131072) { 7 }
+            assertEquals(131072, it.silent(262_144, 131072, data))
+            assertArrayEquals(file.copyOfRange(262_144, tag), data.copyOf(tag - 262_144))
+            assertTrue((tag - 262_144 until 131072).all { at -> data[at] == 0.toByte() })
+            assertEquals(4096, it.silent(1_000_000, 4096, data))
+            assertTrue((0 until 4096).all { at -> data[at] == 0.toByte() })
+            assertEquals(4000, it.silent(file.size - 4000L, 131072, data))
+            assertArrayEquals(file.copyOfRange(file.size - 4000, file.size), data.copyOf(4000))
+            assertEquals(0, it.silent(file.size.toLong(), 10, data))
+        }
+    }
+
     @Test fun `songs scanned without their parts get them, but only in free room`() {
         songs.take(2).forEach(store::scanned)
         assertEquals(ScanSync.End.DONE, sync(limit = 1000).run(songs.take(2)))

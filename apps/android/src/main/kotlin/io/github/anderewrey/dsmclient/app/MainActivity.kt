@@ -293,7 +293,7 @@ class MainActivity : Activity() {
 
     private fun showUnread() {
         findViewById<Button>(R.id.unread).text =
-            getString(R.string.unread, getString(if (NasLibrary.Sync(this).endUnread) R.string.unread_end else R.string.unread_error))
+            getString(R.string.unread, getString(NasLibrary.Sync(this).unread.label))
     }
 
     /** Read again at each failure: applies at once. */
@@ -301,9 +301,9 @@ class MainActivity : Activity() {
         val choice = NasLibrary.Sync(this)
         AlertDialog.Builder(this)
             .setTitle(R.string.unread_title)
-            .setSingleChoiceItems(arrayOf(getString(R.string.unread_end), getString(R.string.unread_error)), if (choice.endUnread) 0 else 1) { dialog, which ->
-                choice.endUnread = which == 0
-                AppLog.add("settings: a song that cannot be read gives ${if (choice.endUnread) "END OF FILE" else "an ERROR"}")
+            .setSingleChoiceItems(NasLibrary.Unread.entries.map { getString(it.label) }.toTypedArray(), choice.unread.ordinal) { dialog, which ->
+                choice.unread = NasLibrary.Unread.entries[which]
+                AppLog.add("settings: for a song that cannot be read, ${choice.unread}")
                 dialog.dismiss()
                 showUnread()
             }
