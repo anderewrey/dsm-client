@@ -61,7 +61,7 @@ pub struct FolderPage {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SongPage {
-    /// Number of songs in the album or playlist, not in this page.
+    /// Number of songs in the album, playlist or library, not in this page.
     pub total: u32,
     pub offset: u32,
     pub songs: Vec<Song>,

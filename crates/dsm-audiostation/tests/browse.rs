@@ -4,8 +4,8 @@
 //! Browsing and streaming against a fake DSM replaying the captured fixtures.
 
 use dsm_audiostation::{
-    FolderItem, list_albums, list_folder, list_playlist_songs, list_playlists, list_songs,
-    stream_url,
+    FolderItem, list_albums, list_all_songs, list_folder, list_playlist_songs, list_playlists,
+    list_songs, stream_url,
 };
 use dsm_core::{Client, Credentials, DsmError, SecondFactor, Secret};
 use mock_nas::{Cert, FakeDsm, MockNas, Request};
@@ -169,4 +169,15 @@ async fn nothing_works_without_a_session() {
     let required = |e| matches!(e, DsmError::LoginRequired);
     assert!(required(list_albums(&client, 0, 1).await.unwrap_err()));
     assert!(required(stream_url(&client, "music_1").unwrap_err()));
+}
+
+#[tokio::test]
+async fn every_song() {
+    let (_nas, client, requests) = logged_in().await;
+    let page = list_all_songs(&client, 0, 3).await.unwrap();
+    assert_eq!((page.total, page.items.len()), (7642, 3));
+    assert!(page.items.iter().all(|s| !s.path.is_empty()));
+    let requests = requests.lock().unwrap();
+    let sent = requests.last().unwrap();
+    assert_eq!((sent.param("album"), sent.param("library")), ("", "all"));
 }

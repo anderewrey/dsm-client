@@ -360,6 +360,16 @@ impl DsmClient {
         .await
     }
 
+    /// Every song of the library, in the order of DSM. For an app that keeps a catalog: ask for pages of 1000 until `total`. The
+    /// `path` of the songs tells the folders.
+    pub async fn list_all_songs(&self, offset: u32, limit: u32) -> Result<SongPage, DsmError> {
+        self.run("list_all_songs", |client| async move {
+            let page = dsm_audiostation::list_all_songs(&client, offset, limit).await?;
+            Ok(page.into())
+        })
+        .await
+    }
+
     /// What is directly in a folder, by title. Without `folder_id`, the folders at the top of the library.
     pub async fn list_folder(
         &self,

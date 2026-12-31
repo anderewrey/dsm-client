@@ -220,6 +220,28 @@ pub async fn list_songs(
     })
 }
 
+/// Every song of the library, in the order of DSM: the fastest way to know all its folders too, from the paths. A page may be
+/// large: 1000 songs took 0.8 s (*verified*, 7642 songs).
+pub async fn list_all_songs(
+    client: &Client,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<Song>, DsmError> {
+    let (offset, limit) = (offset.to_string(), limit.to_string());
+    let params = [
+        ("offset", offset.as_str()),
+        ("limit", &limit),
+        ("library", "all"),
+        ("additional", "song_tag,song_audio"),
+    ];
+    let list: SongList = client.call(SONG, 3, "list", &params).await?;
+    Ok(Page {
+        total: list.total,
+        offset: list.offset,
+        items: list.songs,
+    })
+}
+
 /// Folders and songs directly in a folder, by title. Without `folder_id`, those at the top of the library.
 /// `total` counts both.
 pub async fn list_folder(
