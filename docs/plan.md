@@ -165,7 +165,13 @@ Musicolet scan):
     test app took 0.4 s instead of 6.3 s. The songs come in the order of our listing (781 times out of 781), and each is
     read at its start, at 20, 40, 60 and 80 %, and, by one of the two scanners of Musicolet, at its end.
   - So since v22 the test app fetches the next four songs ahead once it recognises a scan, four requests at a time, only on
-    an unmetered network and while no song plays. Not measured on the phone yet.
+    an unmetered network and while no song plays. Measured on the phone: 275 songs never scanned before in 79 s, 0.29 s per
+    song instead of 0.43 to 0.54 s (v21, other folders), 1.04 MB downloaded per song, no failed read.
+  - What is left is the NAS or the network answering, about 28 blocks (3.6 MB) per second, and the change of folder: the
+    songs of the next folder are not known in advance, and the first one of each takes 0.7 s instead of about 0.2 s. More
+    requests at a time might help; not worth it for a scan that is done once.
+  - Musicolet also opens a few songs in a row to show their covers. v22 took this for a scan and prepared songs for nothing;
+    v23 waits until a song of the row was read at four places or more.
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
@@ -207,8 +213,8 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 The fork `anderewrey/sillon` pins a dsm-client commit in `dsm-client.properties`; its CI builds the APK "Sillon TEST".
 `scripts/fetch-apk.sh` there waits for that build, downloads the APK and checks that it is signed with the usual key,
-so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v22-…`; the
-last one is v22), and downloads from the run's page as an `.apk`, without a zip. The author tests,
+so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v23-…`; the
+last one is v23), and downloads from the run's page as an `.apk`, without a zip. The author tests,
 then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a repository. Since
 v19 it also traces every call of a player with the names of folders and files; `tracePlayers=false` in the fork's
 `gradle.properties` leaves that code out, for a build that others would use. The original project, `Inobody92/sillon`, is never touched.
