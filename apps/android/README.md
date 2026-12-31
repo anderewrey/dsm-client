@@ -13,6 +13,10 @@ It does not play music, and installs nothing on the NAS.
 2. In the player, choose to add a folder. In Android's picker, open the menu and choose DSM Audio: it opens on the
    music folders of the NAS. Take one of them, or several, one after the other.
 
+The app has three screens. **Home**: the login, and the preparation of the songs for a faster scan. **Explore**: what Audio Station
+answers right now, beside what the app offers to the players and what they last asked for, to tell where a problem comes from.
+**Settings**: the space and the network allowed, the log, the logout. It plays nothing.
+
 | Player | State |
 |---|---|
 | [Fermata](https://github.com/AndreyPavlenko/Fermata) | Tried on a phone and in a car. Opens a folder at once |
@@ -25,8 +29,10 @@ These trials were made with the test app this one comes from.
 - Android 9 or later.
 - The certificate of the NAS must be one that Android trusts, as for the library.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
-- No covers besides those inside the songs, nothing offline yet.
-- No playlists: make them in the player. Those of Audio Station do not show.
+- Besides the covers inside the songs, only one per folder, for a player that looks for a file named `folder.jpg`. Audio Station
+  chooses it: a file such as `cover.jpg` in the folder, else maybe the cover of one of its songs. Not tried with a player yet.
+- Nothing offline yet.
+- No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
 ## Build
@@ -71,4 +77,6 @@ Made once by the owner of the repository, from any browser:
 | `ScanAhead` | Recognises a player that scans tags, and fetches the next songs. Never on a metered network |
 | `ShareService` | Keeps the app alive while a player reads |
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |
+| `FolderCovers` | The cover of a folder, asked of the NAS when a player looks for `folder.jpg` |
 | `MainActivity`, `LogActivity`, `AppLog` | The screens and the log |
+| `ExploreView`, `NasReport`, `PlayerCalls` | The Explore screen, what it asks of the NAS, and what the players asked of the app |

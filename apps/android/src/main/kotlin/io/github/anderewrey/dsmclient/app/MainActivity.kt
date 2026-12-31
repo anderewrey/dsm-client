@@ -4,15 +4,22 @@
 package io.github.anderewrey.dsmclient.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.text.format.Formatter
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.TextView
+import android.window.OnBackInvokedDispatcher
 import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.DsmException
 import kotlinx.coroutines.CancellationException
@@ -24,7 +31,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The only screen: log in, see that the NAS is shared, log out. The players do the rest through [NasDocuments]. */
+/**
+ * Three screens: Home (login and preparation), Explore (what the NAS holds and what the players get), Settings. To check and to
+ * choose, never to listen: the players do that, through [NasDocuments].
+ */
 class MainActivity : Activity() {
     private val scope = MainScope()
     private var job: Job? = null
@@ -42,7 +52,16 @@ class MainActivity : Activity() {
     private val syncStatus by lazy { findViewById<TextView>(R.id.sync_status) }
     private val syncAction by lazy { findViewById<Button>(R.id.sync_action) }
     private val syncLimit by lazy { findViewById<Button>(R.id.sync_limit) }
+    private val syncPercent by lazy { findViewById<TextView>(R.id.sync_percent) }
+    private val syncBar by lazy { findViewById<ProgressBar>(R.id.sync_bar) }
+    private val syncSpace by lazy { findViewById<TextView>(R.id.sync_space) }
+    private val logout by lazy { findViewById<View>(R.id.log_out) }
+    private val explore by lazy { findViewById<ViewGroup>(R.id.explore) }
+    private val screens by lazy { listOf(findViewById(R.id.home), explore, findViewById<View>(R.id.settings)) }
+    private val tabs by lazy { listOf<Button>(findViewById(R.id.tab_home), findViewById(R.id.tab_explore), findViewById(R.id.tab_settings)) }
+    private var tab = HOME
     private var watch: Job? = null
+    private var state: NasLibrary.State? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,18 +71,27 @@ class MainActivity : Activity() {
         AppLog.hide(login.nas)
         nas.setText(login.nas)
         account.setText(login.account)
-        action.setOnClickListener {
-            when {
-                job != null -> job?.cancel()
-                loggedIn -> logout()
-                else -> login()
-            }
-        }
+        action.setOnClickListener { if (job != null) job?.cancel() else login() }
+        logout.setOnClickListener { logout() }
+        tabs.forEachIndexed { index, button -> button.setOnClickListener { choose(index) } }
         retry.setOnClickListener { resume() }
         findViewById<View>(R.id.log).setOnClickListener { startActivity(Intent(this, LogActivity::class.java)) }
         syncAction.setOnClickListener { prepare() }
         syncLimit.setOnClickListener { chooseLimit() }
+        findViewById<CheckBox>(R.id.sync_wifi).apply {
+            isChecked = NasLibrary.Sync(context).wifiOnly
+            setOnCheckedChangeListener { _, on -> wifiOnly(on) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
+        }
+        choose(savedInstanceState?.getInt("tab") ?: HOME)
         if (login.nas.isEmpty()) show(getString(R.string.logged_out)) else resume()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
     }
 
     override fun onStart() {
@@ -85,6 +113,32 @@ class MainActivity : Activity() {
         super.onDestroy()
         // The client stays: a player may be reading from the NAS.
         scope.cancel()
+    }
+
+    @Deprecated("Android 12 and older")
+    @SuppressLint("GestureBackNavigation")
+    override fun onBackPressed() = back()
+
+    private fun back() {
+        if (tab == EXPLORE && (explore.getChildAt(0) as? ExploreView)?.back() == true) return
+        if (tab != HOME) choose(HOME) else finish()
+    }
+
+    private fun choose(index: Int) {
+        tab = index
+        screens.forEachIndexed { at, view -> view.visibility = if (at == index) View.VISIBLE else View.GONE }
+        tabs.forEachIndexed { at, button ->
+            button.isSelected = at == index
+            button.setTypeface(null, if (at == index) Typeface.BOLD else Typeface.NORMAL)
+            button.alpha = if (at == index) 1f else 0.7f
+        }
+        if (index == EXPLORE) showExplore()
+    }
+
+    private fun showExplore() {
+        if (loggedIn && explore.getChildAt(0) is ExploreView) return
+        explore.removeAllViews()
+        if (loggedIn) explore.addView(ExploreView(this, scope)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
     }
 
     /** Takes up the remembered login. A client already in use by a player is kept. */
@@ -130,6 +184,8 @@ class MainActivity : Activity() {
         NasLibrary.Sync(this).on = false
         NasLibrary.forget(this)
         loggedIn = false
+        choose(HOME)
+        explore.removeAllViews()
         show(getString(R.string.logged_out))
     }
 
@@ -141,33 +197,53 @@ class MainActivity : Activity() {
         NasLibrary.refresh(this)
         if (NasLibrary.Sync(this).on) scope.launch(Dispatchers.Default) { SyncJob.start(this@MainActivity, shown = true) }
         show(getString(R.string.shared, Login(this).nas, getString(R.string.app_name)))
+        if (tab == EXPLORE) showExplore()
     }
 
     private suspend fun showSync() {
         sync.visibility = if (loggedIn) View.VISIBLE else View.GONE
-        if (!loggedIn) return
-        val state = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
-        if (syncStatus.text.toString() != state.text) syncStatus.text = state.text
-        val on = NasLibrary.Sync(this).on && state.left > 0 && NasLibrary.lastEnd.let { it == null || it == ScanSync.End.FAILED }
-        syncAction.setText(if (state.running || on) R.string.sync_stop else if (state.left == 0) R.string.sync_again else R.string.sync_start)
-        syncAction.isEnabled = NasLibrary.catalog(this) != null
         syncLimit.text = getString(R.string.sync_limit, NasLibrary.Sync(this).limitGb)
+        if (!loggedIn) return
+        val now = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
+        state = now
+        val done = if (now.songs == 0) 0 else ((now.songs - now.left) * 100L / now.songs).toInt()
+        syncPercent.text = getString(R.string.sync_percent, done)
+        syncBar.progress = done
+        syncBar.isIndeterminate = now.songs == 0
+        syncSpace.text = getString(R.string.sync_space, Formatter.formatShortFileSize(this, now.used), Formatter.formatShortFileSize(this, now.limit))
+        if (syncStatus.text.toString() != now.text) syncStatus.text = now.text
+        syncAction.setText(if (going(now)) R.string.sync_stop else if (now.left == 0) R.string.sync_again else R.string.sync_start)
+        syncAction.isEnabled = now.songs > 0
     }
 
+    /** Running, or to go on by itself. */
+    private fun going(now: NasLibrary.State) = now.running ||
+        NasLibrary.Sync(this).on && now.left > 0 && NasLibrary.lastEnd.let { it == null || it == ScanSync.End.FAILED }
+
     private fun prepare() {
+        val now = state ?: return
         val choice = NasLibrary.Sync(this)
-        when (syncAction.text) {
-            getString(R.string.sync_stop) -> {
-                choice.on = false
-                SyncJob.cancel(this)
-            }
-            else -> {
-                if (syncAction.text == getString(R.string.sync_again)) NasLibrary.store(this)?.forgetScans()
-                choice.on = true
-                SyncJob.start(this, shown = true)
-            }
+        if (going(now)) {
+            choice.on = false
+            SyncJob.cancel(this)
+        } else {
+            if (now.left == 0) NasLibrary.store(this)?.forgetScans()
+            choice.on = true
+            SyncJob.start(this, shown = true)
         }
         scope.launch { showSync() }
+    }
+
+    /** A download under way keeps the network it was started for: started again. */
+    private fun wifiOnly(on: Boolean) {
+        val choice = NasLibrary.Sync(this)
+        choice.wifiOnly = on
+        if (!choice.on || !loggedIn) return
+        SyncJob.cancel(this)
+        scope.launch {
+            while (NasLibrary.sync != null) delay(100)
+            if (choice.on) SyncJob.start(this@MainActivity, shown = true)
+        }
     }
 
     private fun chooseLimit() {
@@ -205,9 +281,12 @@ class MainActivity : Activity() {
     private fun show(message: CharSequence, canRetry: Boolean = false) {
         status.text = message
         val busy = job != null
+        if (!loggedIn) sync.visibility = View.GONE
         form.visibility = if (loggedIn) View.GONE else View.VISIBLE
         for (field in listOf(nas, account, password, otp)) field.isEnabled = !busy
-        action.setText(if (busy) R.string.cancel else if (loggedIn) R.string.log_out else R.string.log_in)
+        action.visibility = if (loggedIn && !busy) View.GONE else View.VISIBLE
+        action.setText(if (busy) R.string.cancel else R.string.log_in)
+        logout.visibility = if (loggedIn && !busy) View.VISIBLE else View.GONE
         retry.visibility = if (canRetry) View.VISIBLE else View.GONE
     }
 
@@ -229,5 +308,10 @@ class MainActivity : Activity() {
             is DsmException.ApiNotFound -> getString(R.string.error_no_audio_station)
             else -> getString(R.string.error_other, e::class.simpleName)
         }
+    }
+
+    private companion object {
+        const val HOME = 0
+        const val EXPLORE = 1
     }
 }

@@ -37,6 +37,8 @@ private fun mimeOf(extension: String) = when (extension.lowercase()) {
 class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long) {
     private val folders = HashMap<String, List<NasItem>>()
 
+    private val top = tops.keys.map { it.substringBeforeLast('/') }.toSet().ifEmpty { songs.map { it.path.substringBeforeLast('/') }.toSet() }
+
     /** The songs in the order of the folders, which is the one in which a player scans them. */
     val files: List<NasItem>
 
@@ -46,9 +48,8 @@ class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long
 
     init {
         val children = HashMap<String, LinkedHashMap<String, NasItem>>()
-        val top = tops.keys.map { it.substringBeforeLast('/') }.toSet().ifEmpty { songs.map { it.path.substringBeforeLast('/') }.toSet() }
         for (song in songs) {
-            var folder = pathOf(song.path, top)
+            var folder = folderOf(song.path)
             if (folder == null) {
                 astray++
                 continue
@@ -72,7 +73,7 @@ class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long
     }
 
     /** The folder of a song as the players see it: `/Artist/Album`, or nothing for the top. */
-    private fun pathOf(song: String, top: Set<String>): String? {
+    fun folderOf(song: String): String? {
         val folder = song.substringBeforeLast('/')
         if (folder in top) return ""
         var path = folder

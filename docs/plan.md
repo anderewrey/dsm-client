@@ -154,15 +154,17 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - The user starts it. Then new songs are prepared by themselves. It waits while a player reads.
   - To see on the phone: the time it takes, how long the scan then takes, and whether Android lets it run with the screen off.
   - Listening offline can use the same store: a part may be the whole song.
-- **4h, covers and three screens: on trial in the test app of the fork** (asked by the author, 2026-12-31), then to move here.
-  - Musicolet asks the storage for `folder.jpg`, `cover.jpg` and other usual names. Audio Station lists no image, but its own web page
-    shows the one of a folder, chosen by its name (the author renamed one to `cover.jpg`: shown at once). The trial asks for it
-    with `getfoldercover`, which gives that image (`spec/sources.md`), and offers it as `folder.jpg`. For a folder without an
-    image file, the answer may be the cover of one of its songs. To see on the phone: that Musicolet shows it, and that a
-    song with a cover of its own keeps it.
+- **4h, covers and three screens: written, not run on a phone** (asked by the author, 2026-12-31). First tried in the test app of the
+  fork (v26 to v29), then moved here.
+  - Library: `coverUrl` for a song or a folder, `listArtists`, `listArtistAlbums`. No covers of albums or artists: the calls tried
+    mostly answered 404 (`spec/sources.md`). To capture: the lists of artists, and the albums of one.
+  - App: Musicolet asks the storage for `folder.jpg`, `cover.jpg` and other usual names. Audio Station lists no image, but gives the one
+    of a folder with `getfoldercover`: offered as `folder.jpg`. For a folder without an image file, the answer may be the cover of
+    one of its songs. To see on the phone: that Musicolet shows it, and that a song with a cover of its own keeps it. If not,
+    `FolderCovers` is the only place to change.
   - Home (login, preparation), Explore (what Audio Station answers now, beside what the storage offers and what the player last
     asked for), Settings. It is there to check and to choose, never to listen. Playlists are shown there, not offered to players.
-  - To move here, the library needs a cover URL, and lists of artists. Not designed yet.
+    The names it shows never reach the log.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
@@ -236,7 +238,6 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Do API calls work with a v7 `sid` without Noise and without sending the `synotoken`? | Only if v7 is ever needed: v6 works |
 | `requestFormat: JSON` encoding of string parameters | Capture or live test when first needed |
 | Does a song keep its id after Audio Station indexes the collection again? | Compare two captures; matters as soon as an integration keeps ids |
-| Folder covers: `getfoldercover` gave 404 for the folder tried. No cover there, or a missing parameter? | Capture with a folder that has a cover in Audio Station; else use the cover of a song |
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | When the app needs it |
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | When browsing by artist is added |
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |

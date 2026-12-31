@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.SystemClock
+import io.github.anderewrey.dsmclient.CoverOf
 import io.github.anderewrey.dsmclient.DsmAndroid
 import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.LogLevel
@@ -82,6 +83,8 @@ object SharedNas {
         client = null
         dsm.close()
     }
+
+    suspend fun cover(dsm: DsmClient, of: CoverOf): CoverReply = fetchCover(http, { dsm.coverUrl(of) }, dsm::checkSession)
 
     /** Wi-Fi without a limit, say: whether data may be spent on a guess. */
     fun unmetered(context: Context): Boolean = !context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered

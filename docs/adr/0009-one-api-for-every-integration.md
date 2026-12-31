@@ -44,11 +44,11 @@ rest: find the NAS, stay logged in, list, and fetch a song from a given byte.
 
 | Principle | Today | Missing |
 |---|---|---|
-| 1 | `streamUrl`, size of a song | MIME type, cover URLs. `StreamSource` is designed in `architecture.md`, not written |
+| 1 | `streamUrl`, `coverUrl` of a song or folder, size of a song | MIME type, covers of albums and artists. `StreamSource` is designed in `architecture.md`, not written |
 | 2 | Said in the documentation of `streamUrl` | Nothing in the library |
 | 3 | `checkSession`, `streamUrl`, `networkChanged` | The recipe in the README. An ended session answers HTTP 200 with JSON: the integration must check the answer |
 | 4 | Tags and path | DSM itself gives some songs the name of their file as title |
-| 5 | Folders, albums | Artists |
+| 5 | Folders, albums, artists | |
 | 6 | Pages of folders, of albums, and of the songs of an album | All songs at once; what to do when the total changes on the way |
 | 7 | Async calls, `resume`, `SecretStore` | Two processes sharing one `SecretStore`: never studied |
 | 8 | Typed errors | A song that no longer exists: answer of DSM unknown |

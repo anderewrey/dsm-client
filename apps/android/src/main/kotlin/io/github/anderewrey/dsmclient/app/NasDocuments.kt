@@ -22,10 +22,13 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.system.ErrnoException
 import android.system.OsConstants
+import io.github.anderewrey.dsmclient.CoverOf
 import io.github.anderewrey.dsmclient.DsmClient
 import kotlinx.coroutines.runBlocking
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Shows the music of the NAS as a folder in Android's file picker, so that a music player can browse it and play from it.
@@ -84,11 +87,11 @@ class NasDocuments : DocumentsProvider() {
         }
 
     override fun getDocumentType(documentId: String): String =
-        PlayerTrace.call(callingPackage, { "type of \"$documentId\"" }, { it }) { find(documentId).mime }
+        PlayerTrace.call(callingPackage, { "type of \"$documentId\"" }, { it }) { noted(documentId, "type", { it }) { find(documentId).mime } }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
         PlayerTrace.call(callingPackage, { "about \"$documentId\", ${asked(projection)}" }, { "answered" }) {
-            MatrixCursor(projection ?: COLUMNS).apply { add(find(documentId)) }
+            noted(documentId, "type", { it.mime }) { find(documentId) }.let { item -> MatrixCursor(projection ?: COLUMNS).apply { add(item) } }
         }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
@@ -98,7 +101,7 @@ class NasDocuments : DocumentsProvider() {
         ) {
             val cursor = MatrixCursor(projection ?: COLUMNS)
             try {
-                tree.children(find(parentDocumentId)).forEach { cursor.add(it) }
+                noted(parentDocumentId, "list", { "${it.size}" }) { tree.children(find(parentDocumentId)) }.forEach { cursor.add(it) }
             } catch (e: IOException) {
                 // Shown by Android's file picker.
                 cursor.extras = Bundle().apply { putString(DocumentsContract.EXTRA_ERROR, e.message) }
@@ -106,15 +109,33 @@ class NasDocuments : DocumentsProvider() {
             cursor
         }
 
+    /** Remembers for [ExploreView] what a player asked. Not what that screen asks itself. */
+    private fun <T> noted(id: String, what: String, answer: (T) -> String, work: () -> T): T {
+        val player = callingPackage
+        if (player == context!!.packageName) return work()
+        try {
+            return work().also { PlayerCalls.add(player, id, what, answer(it)) }
+        } catch (e: IOException) {
+            PlayerCalls.add(player, id, what, if (e is FileNotFoundException) "not found" else "failed")
+            throw e
+        }
+    }
+
     private fun asked(projection: Array<out String>?) = "columns ${projection?.joinToString(",") ?: "by default"}"
 
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
-        PlayerTrace.call(callingPackage, { "open \"$documentId\", mode $mode" }, { "opened" }) { open(documentId, mode) }
+        PlayerTrace.call(callingPackage, { "open \"$documentId\", mode $mode" }, { "opened" }) {
+            noted(documentId, "open", { "ok" }) { open(documentId, mode) }
+        }
 
     private fun open(documentId: String, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw FileNotFoundException("read only")
         val item = find(documentId)
         if (item.folder) throw FileNotFoundException("not a song")
+        if (item.mime.startsWith("image/")) {
+            if (callingPackage != context!!.packageName) AppLog.add("covers: $callingPackage opens folder #${ScanStore.hash(tree.parentOf(item.id))}, ${item.size} bytes")
+            return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
+        }
         val song = item.key
         val caller = callingPackage
         val context = context!!
@@ -234,9 +255,42 @@ class NasDocuments : DocumentsProvider() {
     private fun find(id: String): NasItem = try {
         tree.find(id)
     } catch (e: FileNotFoundException) {
-        throw e
+        cover(id) ?: throw e
     } catch (e: IOException) {
         throw FileNotFoundException(e.message)
+    }
+
+    // -- The cover of a folder, as the image file that Musicolet looks for by name. It is in no listing.
+
+    private val covers = FolderCovers({ NasLibrary.covers(context!!) }, AppLog::add) { id -> nas { SharedNas.cover(it, CoverOf.Folder(id)) } }
+    private val folderIds = ConcurrentHashMap<String, String>()
+    @Volatile private var coversOf = -1
+
+    private fun cover(id: String): NasItem? {
+        val folder = tree.parentOf(id)
+        if (id.substringAfterLast('/') != FolderCovers.NAME || folder == ROOT || !tree.contains(ROOT, id)) return null
+        // Another login, or a new list of songs.
+        if (coversOf != NasLibrary.version) {
+            coversOf = NasLibrary.version
+            covers.forget()
+            folderIds.clear()
+        }
+        return try {
+            val cover = covers.of(folder) { folderId(folder) } ?: return null
+            NasItem(cover.file.path, FolderCovers.NAME, cover.mime, size = cover.file.length(), id = id)
+        } catch (e: IOException) {
+            AppLog.add("covers: ${e::class.simpleName}")
+            null
+        }
+    }
+
+    /** The list on the phone has no ids for the folders: found from the top. */
+    private fun folderId(path: String): String? {
+        folderIds[path]?.let { return it }
+        val parent = tree.parentOf(path)
+        val above = if (parent == ROOT) null else folderId(parent) ?: return null
+        nas { list(it, above) }.filter { it.folder }.forEach { folderIds["${parent.removeSuffix("/")}/${it.name}"] = it.key }
+        return folderIds[path]
     }
 
     /** The music of the NAS as it is in its folders: [folder] null for the top. */
