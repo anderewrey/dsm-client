@@ -178,7 +178,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     more the first time in a folder, to find its id. 28 prepared songs were scanned in 1.5 s with no download, 105 that were
     not in 56 s. The preparation did 561 songs in 161 s, then lost the network: it could not find the NAS again by itself, twice,
     until a player did. Corrected, not seen on the phone yet. Still to see: a song with a cover of its own.
-- **4i, the LAN preferred: written on the work branch, waits for the author's approval** (ADR-0011, proposed: it replaces a point of the accepted
+- **4i, the LAN preferred: approved by the author, to see on the phone** (2026-12-31; ADR-0011, proposed until then: it replaces a point of the accepted
   ADR-0008). An external address won twice on Wi-Fi on 2026-12-31. To see on the phone, at home: `Lan from now on` in the log.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
