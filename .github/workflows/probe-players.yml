@@ -20,6 +20,10 @@ jobs:
             code: 75
           - package: io.github.zyrouge.symphony
             code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
@@ -44,8 +48,12 @@ jobs:
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
       - name: Drive the player
         run: |
-          adb shell mkdir -p "'/sdcard/Music/Test songs'"
-          adb push songs/. "/sdcard/Music/Test songs/"
+          adb root; adb wait-for-device
+          for i in 1 2 3 4 5 6 7 8; do
+            sleep 3
+            adb shell mkdir -p /sdcard/Music/Tests && adb push songs/. /sdcard/Music/Tests/ && break
+          done
+          adb shell ls -l /sdcard/Music/Tests
           adb install -g player.apk
           adb logcat -c
           timeout 400 python3 probe/drive.py ${{ matrix.package }}

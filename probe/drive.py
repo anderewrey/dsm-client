@@ -42,12 +42,22 @@ def state(what):
     print("AUDIO", *[l.strip() for l in pl.splitlines() if "type:" in l][-4:], sep="\n   ", flush=True)
 
 
+VIEW = pkg in ("org.videolan.vlc", "is.xyz.mpv")
+if VIEW:
+    print(sh("am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "audio/mpeg", "--grant-read-uri-permission", "-p", pkg,
+             "-d", "content://com.android.externalstorage.documents/document/primary%3AMusic%2FTests%2FA.mp3"))
+    time.sleep(6)
+    print("SCREEN", " | ".join(label(n) for n in screen() if label(n))[:600])
+    state("after opening A.mp3 by its address")
+    print("FD", sh("ls -l /proc/$(pidof " + pkg + ")/fd | grep -iE 'mp3|fuse'")[:300])
+    sh("cmd media_session dispatch pause"); time.sleep(2); state("after pause")
+    sh("am force-stop " + pkg)
 sh("monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1")
 time.sleep(6)
-WANT = [r"use this folder", r"^allow$", r"^test songs$", r"^music$", r"^(add|new) .*(folder|location|source)|^(select|choose|pick|add)( a| music| media)* folders?|grant|^add$|^load music|^media folders?$",
+WANT = [r"use this folder", r"^allow$", r"^tests$", r"^music$", r"^(add|new) .*(folder|location|source)|^(select|choose|pick|add)( a| music| media)* folders?|grant|^add$|^load music|^media folders?$",
         r"^(let.s|get started|continue|next|done|ok|save|close|start|got it|finish)", r"^shuffle|^play$|play all|song (one|a)$"]
 seen = {}
-for step in range(22):
+for step in range(8 if VIEW else 22):
     nodes = screen()
     front = nodes[0].get("package") if nodes else "?"
     texts = [label(n) for n in nodes if label(n)]
