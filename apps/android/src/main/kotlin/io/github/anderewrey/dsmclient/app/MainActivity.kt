@@ -81,6 +81,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.debug).setOnClickListener { startActivity(Intent(this, DebugActivity::class.java)) }
         syncAction.setOnClickListener { prepare() }
         syncLimit.setOnClickListener { chooseLimit() }
+        findViewById<TextView>(R.id.about).text =
+            getString(R.string.unofficial, getString(R.string.app_name), packageManager.getPackageInfo(packageName, 0).versionName)
         cacheClear.setOnClickListener { clearCache() }
         syncBattery.setOnClickListener {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))

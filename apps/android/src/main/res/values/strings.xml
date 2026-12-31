@@ -11,7 +11,7 @@
     <string name="retry">Try again</string>
     <string name="cancel">Cancel</string>
     <string name="debug">Debug</string>
-    <string name="unofficial">Unofficial: not affiliated with Synology. Free software, LGPL-3.0-or-later.</string>
+    <string name="unofficial">%1$s %2$s\n\nUnofficial: not affiliated with Synology. Free software, LGPL-3.0-or-later.</string>
 
     <string name="connecting">Connecting…</string>
     <string name="logged_out">Log in to share the music of the NAS.</string>

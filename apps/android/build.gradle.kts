@@ -29,7 +29,7 @@ android {
         minSdk = 28 // The Kotlin bindings call Reference.reachabilityFence.
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-        versionName = "0.1.0"
+        versionName = "0.1.$versionCode"
         resValue("string", "app_name", setting("appName"))
         // Which code wrote a shared log.
         resValue("string", "commit", System.getenv("GITHUB_SHA")?.take(7) ?: "local")
