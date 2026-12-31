@@ -79,7 +79,6 @@ fun main() = runBlocking {
         val folder = dsm.listFolder("dir_514", 11u, 3u)
         ok("folders", dsm.listFolder(null, 0u, 3u).folders.size == 3 && folder.folders.size == 1)
         ok("a song of a folder", folder.songs.single().run { path.startsWith("/music/") && fileSize == 3107331uL })
-        ok("a file", dsm.listFiles("/music/REDACTED-LIB_DIR-2", "*.m3u").single().run { size == 22uL && "_sid=" in dsm.fileUrl(path) })
         val playlist = dsm.listPlaylists(0u, 3u).playlists[1]
         ok("a playlist", dsm.listPlaylistSongs(playlist.id, 0u, 10u).run { total == 4u && songs[0] == songs[2] })
         ok("a record", albums.albums[0] is Album && albums.albums[1].year == null)

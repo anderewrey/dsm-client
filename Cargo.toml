@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/dsm-audiostation", "crates/dsm-core", "crates/dsm-ffi", "crates/dsm-filestation", "crates/dsm-quickconnect", "crates/mock-nas", "crates/uniffi-bindgen"]
+members = ["crates/dsm-audiostation", "crates/dsm-core", "crates/dsm-ffi", "crates/dsm-quickconnect", "crates/mock-nas", "crates/uniffi-bindgen"]
 
 [workspace.package]
 version = "0.0.0"
@@ -14,7 +14,6 @@ publish = false
 [workspace.dependencies]
 dsm-audiostation = { path = "crates/dsm-audiostation" }
 dsm-core = { path = "crates/dsm-core" }
-dsm-filestation = { path = "crates/dsm-filestation" }
 dsm-quickconnect = { path = "crates/dsm-quickconnect" }
 mock-nas = { path = "crates/mock-nas" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "query"] }
