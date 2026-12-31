@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: 2026 anderewrey
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# Real open source players on DSM Audio, in an emulator: see apps/android/players.
+name: Players
+
+on:
+  push:
+    branches: [claude/project-thread-qiczhv]
+    paths: [.github/workflows/players.yml, apps/android/players/**]
+
+concurrency:
+  group: players-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  player:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: org.oxycblt.auxio
+            code: 75
+          - package: io.github.zyrouge.symphony
+            code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the emulator, the player and three songs
+        timeout-minutes: 5
+        run: |
+          sudo chmod 666 /dev/kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq ffmpeg > apt.log 2>&1
+          mkdir songs
+          for n in One Two Three; do ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=40" -metadata title="Title $n" -metadata artist="Artist $n" -metadata album=Tests "songs/$n.mp3"; done
+          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
+          sha256sum player.apk
+          image="system-images;android-34;google_apis;x86_64"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image" > sdk.log 2>&1 || tail sdk.log
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n probe -k "$image" -d pixel_5
+      - name: Start it
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb root; adb wait-for-device
+          timeout 60 bash -c 'until adb shell mkdir -p /sdcard/Music/Tests && adb push songs/. /sdcard/Music/Tests/; do sleep 3; done'
+          adb install -g player.apk
+      - name: Look
+        run: timeout 420 python3 apps/android/players/recon.py ${{ matrix.package }}
