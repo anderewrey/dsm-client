@@ -15,7 +15,7 @@ It does not play music, and installs nothing on the NAS.
 
 The app has three screens. **Home**: the login, and the preparation of the songs for a faster scan. **Explore**: what Audio Station
 answers right now, beside what the app offers to the players and what they last asked for, to tell where a problem comes from.
-**Settings**: the size of the cache and a button to clear it, the network allowed, **Debug** (the log for now), the logout. The app is in English only. It plays nothing.
+**Settings**: the size of the one cache and a button to clear it, the network allowed, **Debug** (the log for now), the logout. The app is in English only. It plays nothing.
 
 | Player | State |
 |---|---|
@@ -34,8 +34,12 @@ These trials were made with the test app this one comes from.
 - The preparation goes on while the phone sleeps when it was started from the screen, on Android 14 and later. Otherwise the
   sleep of the phone puts it off. When the network or the NAS is gone, it waits and goes on by itself. Two things stop it that the app cannot
   change: a battery setting that restricts the app (it then shows a button to the setting), and Samsung's "sleeping apps".
-- The cache holds the start, the end and a few places of each song, for scans, covers and the first seconds: not whole songs.
-- Nothing offline yet.
+- Offline, only the songs listened to play: a song is downloaded whole while it plays, on mobile data too, and kept. One left
+  before its end is kept in part, and goes on the next time. No folder can be marked to be kept.
+- A song is kept once the player reads on for more than 3 seconds. The next song of the player is not downloaded before its turn.
+- The cache holds these songs, and the start and the end of the others once prepared, for covers. An hour after a player has scanned a
+  song, the places that only a scan reads leave. To scan everything again then takes the NAS, about as without preparation.
+- The first time, a cover waits for the NAS. Later it comes from the phone, and a change on the NAS shows one time later.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
@@ -83,6 +87,8 @@ over the app.
 | `BlockCache` | The blocks read last, in memory |
 | `Catalog` | Every song of the NAS, kept on disk: the folders are listed from it, at once |
 | `ScanStore`, `ScanSync` | The parts of the songs that a scan reads, kept on disk, and their download ahead |
+| `MediaStore`, `MediaKeeper` | The songs played, kept whole on disk, and their download ahead of the player |
+| `SongCache` | Both stores as the one cache of the user: its size, and what leaves first |
 | `SyncJob` | Runs that download in the background, on an unmetered network only |
 | `Power` | What the battery settings of the phone let it do, for the log and the screen |
 | `NasLibrary` | What of these belongs to the NAS of the last login. Erased at logout |

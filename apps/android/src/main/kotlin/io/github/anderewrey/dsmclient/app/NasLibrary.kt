@@ -25,9 +25,9 @@ object NasLibrary {
     private const val STALE_METERED_MS = 24 * 3_600_000L // A list is some 4 MB for 7600 songs.
     private const val TRY_MS = 60_000L
 
-    val limits = listOf(2, 4, 6, 8)
+    val limits = listOf(2, 5, 10, 20, 50)
 
-    private class Kept(val dir: File, var catalog: Catalog?, val store: ScanStore)
+    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val updating = Mutex()
@@ -44,7 +44,13 @@ object NasLibrary {
 
     fun catalog(context: Context): Catalog? = kept(context)?.catalog
 
-    fun store(context: Context): ScanStore? = kept(context)?.store
+    fun cache(context: Context): SongCache? = kept(context)?.cache
+
+    /** The parts of the songs that a scan and a cover need. */
+    fun store(context: Context): ScanStore? = cache(context)?.scan
+
+    /** The songs played. */
+    fun media(context: Context): MediaStore? = cache(context)?.media
 
     /** The images of [FolderCovers]. */
     fun covers(context: Context): File? = kept(context)?.dir?.resolve("covers")
@@ -53,6 +59,7 @@ object NasLibrary {
     @Synchronized
     private fun kept(context: Context): Kept? {
         kept?.let { return it }
+        val app = context.applicationContext
         val nas = Login(context).nas
         if (nas.isBlank()) return null
         val dir = File(home(context), ScanStore.hash(SharedNas.keyOf(nas)))
@@ -61,7 +68,7 @@ object NasLibrary {
         dir.mkdirs()
         val catalog = Catalog.load(File(dir, "songs"))
         if (catalog != null) AppLog.add("list: ${catalog.songs.size} songs from the phone")
-        return Kept(dir, catalog, ScanStore(File(dir, "scan"))).also {
+        return Kept(dir, catalog, SongCache(ScanStore(File(dir, "scan")), MediaStore(File(dir, "media"))) { limit(app, it) }).also {
             kept = it
             versions.incrementAndGet()
         }
@@ -73,6 +80,7 @@ object NasLibrary {
     @Synchronized
     fun forget(context: Context) {
         SyncJob.cancel(context)
+        kept?.cache?.media?.clear() // One may be growing.
         kept = null
         lastEnd = null
         triedAt = 0
@@ -141,20 +149,21 @@ object NasLibrary {
         tidy(context)
     }
 
-    /** Makes room if the songs kept take more than the user wants. */
+    /** What is not needed any more leaves, and more if the songs kept take more than the user wants. */
     fun tidy(context: Context) {
         val now = kept(context) ?: return
         val songs = now.catalog?.files ?: return
-        val before = now.store.used
-        now.store.clean(songs, limit(context))
-        if (now.store.used < before) AppLog.add("cache: ${(before - now.store.used) / 1_000_000} MB left the phone")
+        val parts = now.cache.scan.used
+        val played = now.cache.media.used
+        now.cache.tidy(songs)
+        if (now.cache.used < parts + played) {
+            AppLog.add("cache: ${(parts - now.cache.scan.used) / 1_000_000} MB of parts and ${(played - now.cache.media.used) / 1_000_000} MB of songs left the phone")
+        }
     }
 
-    /** What the parts may take on disk: the user's limit, or less when the phone is short of room. */
-    fun limit(context: Context): Long {
-        val store = store(context) ?: return 0
-        return minOf(Sync(context).limitGb * GB, store.used + home(context).usableSpace - LEFT_FREE).coerceAtLeast(0)
-    }
+    /** What the songs kept may take on disk: the user's limit, or less when the phone is short of room. */
+    private fun limit(context: Context, used: Long) =
+        minOf(Sync(context).limitGb * GB, used + home(context).usableSpace - LEFT_FREE).coerceAtLeast(0)
 
     /** [prepared] songs are on the phone, [left] are not and no player has [scanned] them. */
     class State(
@@ -172,7 +181,8 @@ object NasLibrary {
         val scanned = catalog.files.count(store::wasScanned)
         val songs = catalog.files.size
         val prepared = catalog.files.count(store::has)
-        val limit = limit(context)
+        val cache = cache(context) ?: return State("", "")
+        val limit = cache.limit
         val now = sync
         val on = now != null || Sync(context).on
         val done = left == 0 && (on || prepared == songs)
@@ -194,16 +204,19 @@ object NasLibrary {
             lastEnd == ScanSync.End.LOGIN -> context.getString(R.string.sync_login)
             on && lastEnd != ScanSync.End.DONE -> context.getString(R.string.sync_later)
             else -> context.getString(
-                R.string.sync_needs, songs - prepared, English.size(context, minOf(ScanSync.estimate(songs - prepared, store.used, limit), limit)),
+                R.string.sync_needs, songs - prepared, English.size(context, minOf(ScanSync.estimate(songs - prepared), limit)),
                 English.size(context, home(context).usableSpace),
             )
         }
         // Without it, "0 B" looks like a failure when nothing was asked.
-        if (on || store.used > 0) {
-            lines += context.getString(R.string.sync_space, prepared, songs, English.size(context, store.used), English.size(context, limit))
+        if (on || cache.used > 0) {
+            lines += context.getString(
+                R.string.sync_space, prepared, songs, English.size(context, store.used), cache.media.wholeSongs, English.size(context, cache.media.used),
+                English.size(context, cache.used), English.size(context, limit),
+            )
         }
         if (scanned > 0) lines += context.getString(R.string.sync_scanned, scanned)
-        return State(title, lines.joinToString("\n\n"), now != null, prepared, left, songs, percent, store.used, known = true)
+        return State(title, lines.joinToString("\n\n"), now != null, prepared, left, songs, percent, cache.used, known = true)
     }
 
     /** The user's choices. */
@@ -216,7 +229,7 @@ object NasLibrary {
             set(value) = prefs.edit().putBoolean("on", value).apply()
 
         var limitGb: Int
-            get() = prefs.getInt("limit_gb", 4)
+            get() = prefs.getInt("limit_gb", 10)
             set(value) = prefs.edit().putInt("limit_gb", value).apply()
 
         /** Or on any network, at the user's cost. */

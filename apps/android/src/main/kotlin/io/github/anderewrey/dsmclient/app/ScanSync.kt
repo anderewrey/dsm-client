@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class ScanSync(
     private val store: ScanStore,
-    private val limit: () -> Long,
+    /** Makes room for a song and that many bytes. */
+    private val room: (NasItem, Long) -> Boolean,
     private val busy: () -> Boolean,
     private val gentle: () -> Boolean = { false },
     private val log: (String) -> Unit = {},
@@ -93,8 +94,6 @@ class ScanSync(
         val wanted = songs.filter(store::wants)
         // Then what is missing of the others.
         val todo = wanted + songs.filter { !store.wants(it) && store.lacks(it) }
-        // The longer parts spare a scan more requests, when there is room for them all.
-        val sound = if (store.used + wanted.size * LONG_SONG <= limit()) LONG else SHORT
         val next = AtomicInteger()
         val again = ConcurrentLinkedQueue<NasItem>() // Those that failed, tried again at the end.
         val lost = AtomicInteger() // In a row.
@@ -119,13 +118,13 @@ class ScanSync(
                     val song = todo.getOrNull(at) ?: again.poll() ?: break
                     if (!store.lacks(song)) continue
                     val wants = store.wants(song)
-                    if (!store.room(song, MARGIN, limit())) {
+                    if (!room(song, MARGIN)) {
                         if (!wants) continue // Played longer ago than all that is here.
                         full.set(true)
                         break
                     }
                     try {
-                        prepare(song, sound)
+                        prepare(song)
                         lost.set(0)
                     } catch (e: Exception) {
                         // The kind only: a message can quote the URL, which carries the session.
@@ -153,7 +152,7 @@ class ScanSync(
 
     /** A player reads the last bytes too, tags of another kind, each time it shows the cover. */
     private fun end(song: NasItem, total: Long) {
-        val from = maxOf(0, total - END) / PAGE * PAGE
+        val from = endOf(total)
         val block = fetch(song.key, from, total - 1)
         if (block.total != total) {
             store.drop(song)
@@ -162,11 +161,12 @@ class ScanSync(
         store.addEnd(song, total, Piece(from, block.bytes))
     }
 
-    private fun prepare(song: NasItem, sound: Int) {
+    /** Without the places of the sound if the song was scanned: they serve only that. */
+    private fun prepare(song: NasItem) {
         if (store.has(song)) return end(song, store.total(song))
         val start = fetch(song.key, 0, FIRST - 1L)
         val pieces = mutableListOf(Piece(0, start.bytes))
-        for (range in rest(start, sound)) {
+        for (range in rest(start, if (store.wasScanned(song)) 0 else SOUND)) {
             if (stopped) return
             val block = fetch(song.key, range.first, range.last)
             if (block.total != start.total) throw IOException("changed")
@@ -182,10 +182,8 @@ class ScanSync(
         private const val END = 8192L
         private const val AFTER_TAG = 24 * 1024L
         private const val MAX_TAG = 2 * 1024 * 1024L
-        private const val SHORT = 44 * 1024
-        private const val LONG = 108 * 1024
-        private const val LONG_SONG = 600 * 1024L
-        private const val SHORT_SONG = 340 * 1024L
+        private const val SOUND = 44 * 1024
+        private const val SONG = 340 * 1024L
         private const val MARGIN = 3 * 1024 * 1024L // One song with a big cover.
         private const val MAX_LOST = 12 // Though the NAS answers.
         private const val MAX_PAUSE = 60_000L
@@ -194,10 +192,16 @@ class ScanSync(
         fun needed(songs: List<NasItem>, store: ScanStore, limit: Long) =
             songs.any { store.wants(it) || store.lacks(it) && store.mayEnter(it, MARGIN, limit) }
 
-        /** About what [songs] more take on disk, given the room: measured on 1605 songs. */
-        fun estimate(songs: Int, used: Long, limit: Long) = songs * (if (used + songs * LONG_SONG <= limit) LONG_SONG else SHORT_SONG)
+        /** About what [songs] more take on disk: measured on 1605 songs. */
+        fun estimate(songs: Int) = songs * SONG
 
-        /** The parts to fetch once the [start] is there, without going over it. [sound] is the length of each one after the tag. */
+        /** Where the start of a song ends, if its tag has that many bytes: cover included, and the first seconds of sound. */
+        fun startOf(tag: Long) = if (tag > 0) maxOf(FIRST.toLong(), minOf(tag, MAX_TAG) + AFTER_TAG) else FIRST.toLong()
+
+        /** Where the end of a song of [total] bytes begins. */
+        fun endOf(total: Long) = maxOf(0, total - END) / PAGE * PAGE
+
+        /** The parts to fetch once the [start] is there, without going over it. [sound] is the length of each one after the tag, 0 for none. */
         fun rest(start: Block, sound: Int): List<LongRange> {
             val total = start.total
             val tag = ScanAhead.tagSize(start.bytes).takeIf { it < total } ?: 0
@@ -209,8 +213,8 @@ class ScanSync(
                 ranges += range
                 from = range.last + 1
             }
-            if (tag > 0) add(0, minOf(tag, MAX_TAG) + AFTER_TAG)
-            for (part in 1..4) {
+            if (tag > 0) add(0, startOf(tag))
+            if (sound > 0) for (part in 1..4) {
                 val at = (tag + (total - tag) * part / 5) / PAGE * PAGE
                 add(at - PAGE, at + sound)
             }

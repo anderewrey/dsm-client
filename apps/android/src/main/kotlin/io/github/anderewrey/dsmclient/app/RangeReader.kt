@@ -25,7 +25,8 @@ import java.util.concurrent.atomic.AtomicLong
  * are fetched at once, so that playing stays ahead on a slow network. A block the player waits for never queues behind
  * those read ahead.
  *
- * A block of [song] that [cache] holds is not downloaded again, nor what [kept] holds on disk.
+ * A block of [song] that [cache] holds is not downloaded again, nor what [kept] or [media] hold on disk. [media] can come
+ * later, once the song is really played: every block goes there from then on.
  *
  * [url] gives the URL of the song; it is told when the last one failed. Called from any thread.
  */
@@ -39,12 +40,16 @@ class RangeReader(
     private val cache: BlockCache = BlockCache(0, 0) { 0 },
     private val kept: ScanStore.Kept? = null,
     private val log: (String) -> Unit = {},
+    media: MediaStore.Media? = null,
     private val url: (failed: Boolean) -> String,
 ) : AutoCloseable {
+    /** Released when this reader closes. */
+    @Volatile var media: MediaStore.Media? = media
+
     private val pool = Executors.newFixedThreadPool(4) { Thread(it, "nas-read").apply { isDaemon = true } }
     private val blocks = TreeMap<Long, FutureTask<Block>>()
     @Volatile private var closed = false
-    @Volatile private var known: Long = kept?.total ?: -1
+    @Volatile private var known: Long = media?.total ?: kept?.total ?: -1
     private val received = AtomicLong()
 
     // The last block read, and how many were read in a row up to it. Guarded by [blocks].
@@ -72,6 +77,20 @@ class RangeReader(
         runs
     }
 
+    /** The block read last. */
+    val place: Long get() = synchronized(blocks) { last.coerceAtLeast(0) }
+
+    /** Several blocks were read in a row, up to now. */
+    val readsOn: Boolean get() = synchronized(blocks) { row >= ON }
+
+    /** The last block of the file was read last. */
+    val atEnd: Boolean get() = known > 0 && place == (known - 1) / blockSize
+
+    val readAll: Boolean get() = known > 0 && runs().singleOrNull() == 0..(known - 1) / blockSize
+
+    /** Some block is on its way. */
+    val loading: Boolean get() = synchronized(blocks) { blocks.values.any { !it.isDone } }
+
     /** Size of the file. Asks for its first block if it is not known yet. */
     val size: Long get() = if (known >= 0) known else block(0).total
 
@@ -79,8 +98,10 @@ class RangeReader(
     fun read(position: Long, count: Int, data: ByteArray): Int {
         val end = minOf(position + count, size)
         var at = position
-        if (at < end && kept?.read(at, (end - at).toInt(), data) == true) {
+        if (at < end && (media?.read(at, (end - at).toInt(), data) == true || kept?.read(at, (end - at).toInt(), data) == true)) {
             for (index in at / blockSize..(end - 1) / blockSize) follow(index)
+            // Where the song stops being on the phone, the next blocks are on their way already.
+            if (media != null) readAhead((end - 1) / blockSize)
             return (end - at).toInt()
         }
         if (at < end) {
@@ -118,8 +139,8 @@ class RangeReader(
 
     /** None ahead of the first three blocks in a row, then 2, 4, 8... up to [ahead]. */
     private fun readAhead(index: Long) {
-        val count = synchronized(blocks) { if (row < 4) 0 else minOf(ahead, 1 shl minOf(row - 3, 10)) }
-        for (next in index + 1..index + count) if (next * blockSize < known) start(next, ahead = true)
+        val count = synchronized(blocks) { if (row < ON) 0 else minOf(ahead, 1 shl minOf(row - ON + 1, 10)) }
+        for (next in index + 1..index + count) if (next * blockSize < known && media?.has(next) != true) start(next, ahead = true)
     }
 
     private fun block(index: Long): Block {
@@ -136,10 +157,12 @@ class RangeReader(
     private fun start(index: Long, ahead: Boolean): FutureTask<Block> = synchronized(blocks) {
         if (closed) throw IOException("closed")
         blocks[index]?.let { return it }
-        val block = FutureTask { cache.get(song, index) { fetch(index) }.also {
+        val block = FutureTask { cache.get(song, index) { media?.block(index) ?: fetch(index) }.also {
             // Nothing of the two files must mix: the player opens the song again.
-            if (kept != null && it.total != kept.total) throw ChangedException()
+            if (known >= 0 && it.total != known) throw ChangedException()
             known = it.total
+            // Not the player's trouble if the phone is full.
+            runCatching { media?.write(index, it) }
         } }
         blocks[index] = block
         while (blocks.size > this.ahead + 4) {
@@ -179,6 +202,12 @@ class RangeReader(
         pool.shutdownNow()
         synchronized(blocks) { blocks.clear() }
         kept?.close()
+        media?.release()
+    }
+
+    private companion object {
+        /** That many blocks in a row: the player reads on. */
+        const val ON = 4
     }
 }
 

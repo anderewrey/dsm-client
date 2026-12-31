@@ -278,7 +278,7 @@ class MainActivity : Activity() {
                 SyncJob.cancel(this)
                 scope.launch {
                     while (NasLibrary.sync != null) delay(100)
-                    withContext(Dispatchers.Default) { NasLibrary.store(this@MainActivity)?.empty() }
+                    withContext(Dispatchers.Default) { NasLibrary.cache(this@MainActivity)?.clear() }
                     SharedNas.blocks.clear()
                     AppLog.add("cache: cleared")
                     showSync()
@@ -289,10 +289,12 @@ class MainActivity : Activity() {
 
     private fun chooseLimit() {
         val choice = NasLibrary.Sync(this)
+        // The choice of an older version may not be in the list.
+        val limits = (NasLibrary.limits + choice.limitGb).distinct().sorted()
         AlertDialog.Builder(this)
             .setTitle(R.string.sync_limit_title)
-            .setSingleChoiceItems(NasLibrary.limits.map { getString(R.string.sync_gb, it) }.toTypedArray(), NasLibrary.limits.indexOf(choice.limitGb)) { dialog, which ->
-                choice.limitGb = NasLibrary.limits[which]
+            .setSingleChoiceItems(limits.map { getString(R.string.sync_gb, it) }.toTypedArray(), limits.indexOf(choice.limitGb)) { dialog, which ->
+                choice.limitGb = limits[which]
                 dialog.dismiss()
                 tidy()
             }

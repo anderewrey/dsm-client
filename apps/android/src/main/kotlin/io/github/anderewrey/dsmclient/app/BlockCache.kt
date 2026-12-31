@@ -23,8 +23,11 @@ class BlockCache(private val maxBytes: Long, private val keepMs: Long, private v
     private val coming = HashMap<Key, CompletableFuture<Block>>()
     private var bytes = 0L
 
-    /** The block kept, or the one that another opening of the song is fetching, or else what [fetch] gives. */
-    fun get(song: String, index: Long, fetch: () -> Block): Block {
+    /**
+     * The block kept, or the one that another opening of the song is fetching, or else what [fetch] gives. That one is not
+     * remembered without [remember].
+     */
+    fun get(song: String, index: Long, remember: Boolean = true, fetch: () -> Block): Block {
         val key = Key(song, index)
         val mine = CompletableFuture<Block>()
         while (true) {
@@ -43,7 +46,7 @@ class BlockCache(private val maxBytes: Long, private val keepMs: Long, private v
         }
         try {
             val block = fetch()
-            synchronized(this) { if (coming.remove(key, mine)) keep(key, block) }
+            synchronized(this) { if (coming.remove(key, mine) && remember) keep(key, block) }
             mine.complete(block)
             return block
         } catch (e: Throwable) {

@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** The one dsm-client of the process: the screen and [NasDocuments] share its session. */
 object SharedNas {
@@ -43,6 +44,9 @@ object SharedNas {
 
     /** When a player last had to wait for the NAS, or a scan was helped: nothing else may take its place then. */
     @Volatile var waitedAt = -3_600_000L
+
+    /** How many reads of players are under way. */
+    val reading = AtomicInteger()
 
     /** A read this long came from the NAS, not from the phone. */
     const val WAIT_MS = 20L

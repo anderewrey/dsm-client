@@ -274,7 +274,10 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
             val store = NasLibrary.store(context)
             val item = catalog.files.find { it.key == of.id }
             if (store != null && item != null) {
-                lines += getString(if (store.has(item)) R.string.report_prepared else R.string.report_not_prepared)
+                lines += getString(
+                    if (NasLibrary.media(context)?.hasWhole(item) == true) R.string.report_whole
+                    else if (store.has(item)) R.string.report_prepared else R.string.report_not_prepared,
+                )
                 if (store.wasScanned(item)) lines += getString(R.string.report_scanned)
             }
             return lines.joinToString("\n")

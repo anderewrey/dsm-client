@@ -61,7 +61,7 @@ class SyncJob : JobService() {
         if (NasLibrary.catalog(app) == null) runBlocking { NasLibrary.update(app) }
         val songs = NasLibrary.catalog(app)?.files ?: return ScanSync.End.STOPPED
         val sync = ScanSync(
-            store, limit = { NasLibrary.limit(app) }, log = AppLog::add,
+            store, room = { song, bytes -> NasLibrary.cache(app)?.roomToScan(song, bytes) == true }, log = AppLog::add,
             busy = { SystemClock.elapsedRealtime() - SharedNas.waitedAt < QUIET_MS },
             gentle = { SystemClock.elapsedRealtime() - SharedNas.readAt < LISTENING_MS },
             answers = { answers(app) },
@@ -144,7 +144,7 @@ class SyncJob : JobService() {
             val catalog = NasLibrary.catalog(context)
             val store = NasLibrary.store(context) ?: return
             val left = catalog?.files?.count(store::wants)
-            if (catalog != null && !ScanSync.needed(catalog.files, store, NasLibrary.limit(context))) {
+            if (catalog != null && !ScanSync.needed(catalog.files, store, NasLibrary.cache(context)?.scanLimit ?: 0)) {
                 if (shown && catalog.files.any(store::lacks)) NasLibrary.lastEnd = ScanSync.End.FULL
                 return
             }
@@ -156,7 +156,7 @@ class SyncJob : JobService() {
                 val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .apply { if (wifiOnly) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-                val bytes = ScanSync.estimate((left ?: 1000).coerceAtLeast(1), store.used, NasLibrary.limit(context))
+                val bytes = ScanSync.estimate((left ?: 1000).coerceAtLeast(1))
                 val asked = runCatching {
                     scheduler.schedule(job().setUserInitiated(true).setRequiredNetwork(network).setEstimatedNetworkBytes(bytes, 0).build())
                 }

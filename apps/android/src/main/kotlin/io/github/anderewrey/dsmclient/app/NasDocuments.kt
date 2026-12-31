@@ -64,6 +64,8 @@ class NasDocuments : DocumentsProvider() {
         log = AppLog::add, now = SystemClock::elapsedRealtime, blockSize = BLOCK_SIZE,
     )
 
+    private val keeper = MediaKeeper({ SharedNas.reading.get() > 0 }, { AppLog.add("media: $it") }, SystemClock::elapsedRealtime)
+
     override fun onCreate() = true
 
     override fun onLowMemory() = SharedNas.blocks.clear()
@@ -145,10 +147,22 @@ class NasDocuments : DocumentsProvider() {
         val opening = scan.opened(item)
         val store = NasLibrary.store(context)
         val kept = store?.open(item)
-        val reader = RangeReader(SharedNas.http, BLOCK_SIZE, song = song, cache = SharedNas.blocks, kept = kept, log = { AppLog.add("documents: $song $it") }) { failed ->
+        val whole = NasLibrary.cache(context)
+        val songs = whole?.media
+        val media = songs?.open(item)
+        val url = { failed: Boolean ->
             nas { dsm ->
                 if (failed) dsm.checkSession()
                 dsm.streamUrl(song)
+            }
+        }
+        val reader = RangeReader(
+            SharedNas.http, BLOCK_SIZE, song = song, cache = SharedNas.blocks, kept = kept, media = media,
+            log = { AppLog.add("documents: $song $it") }, url = url,
+        )
+        val listening = whole?.let {
+            keeper.Listening(item, reader, it) { index, failed ->
+                SharedNas.blocks.get(song, index, remember = false) { fetchBlock(SharedNas.http, url(failed), index, BLOCK_SIZE) }
             }
         }
         val thread = HandlerThread("nas-$song").apply { start() }
@@ -166,18 +180,25 @@ class NasDocuments : DocumentsProvider() {
                     bytes += it
                     reads.add(offset, it)
                     samples.read(offset, it, data, reader.size)
+                    listening?.read()
                 }
             }
 
             private fun <T> attempt(work: () -> T): T {
                 val start = SystemClock.elapsedRealtime()
+                SharedNas.reading.incrementAndGet()
                 try {
                     return work()
                 } catch (e: Exception) {
-                    if (e is ChangedException) store?.drop(item)
+                    if (e is ChangedException) {
+                        store?.drop(item)
+                        songs?.drop(item)
+                        SharedNas.blocks.clear()
+                    }
                     AppLog.add("documents: $song failed, ${e::class.simpleName}")
                     throw ErrnoException("read", OsConstants.EIO)
                 } finally {
+                    SharedNas.reading.decrementAndGet()
                     val took = SystemClock.elapsedRealtime() - start
                     if (took > SharedNas.WAIT_MS) SharedNas.waitedAt = SystemClock.elapsedRealtime()
                     if (!asked || took > 1000) AppLog.add("documents: $song waited $took ms")
@@ -186,12 +207,13 @@ class NasDocuments : DocumentsProvider() {
             }
 
             override fun onRelease() {
-                AppLog.add("documents: close $song, $bytes bytes read, ${reader.downloaded} downloaded, blocks ${reader.places}, ${reader.remembered} from ${if (kept == null) "memory" else "the phone"}")
+                AppLog.add("documents: close $song, $bytes bytes read, ${reader.downloaded} downloaded, blocks ${reader.places}, ${reader.remembered} from ${if (kept == null && media == null) "memory" else "the phone"}")
                 val places = reader.runs().size
                 opening.close(reader.downloaded, places, samples.all)
                 if (opening.wasScan(places, samples.all)) runCatching { store?.scanned(item) }
                 if (opening.playing) runCatching { store?.played(item) }
                 PlayerTrace.note { "$caller closes \"$documentId\" ($song), ${item.size} bytes long, reads $reads" }
+                listening?.close()
                 reader.close()
                 thread.quitSafely()
             }

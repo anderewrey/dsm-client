@@ -59,7 +59,7 @@
     <string name="sync_start">Prepare the songs</string>
     <string name="sync_stop">Stop</string>
     <string name="cache">Cache</string>
-    <string name="cache_space">%1$s used on this phone. Nothing leaves below the size chosen here. Above it, the songs played least recently leave first.</string>
+    <string name="cache_space">%1$s used on this phone. A song you listen to is kept whole, and plays again without the NAS. Nothing leaves below the size chosen here. Above it, the songs played least recently leave first, and the covers and tags last.</string>
     <string name="cache_clear">Clear cache</string>
     <string name="cache_clear_help">What is kept of the songs leaves this phone, and the preparation stops. You stay logged in, and your player keeps its folders.</string>
     <string name="sync_limit">Clean up above: %1$d GB</string>
@@ -70,7 +70,7 @@
     <string name="explore">Explore</string>
     <string name="settings">Settings</string>
     <string name="explore_logged_out">Log in first, on the Home screen.</string>
-    <string name="sync_space">Songs on this phone: %1$d of %2$d. Space used: %3$s of %4$s.</string>
+    <string name="sync_space">Covers and tags: %3$s, for %1$d of %2$d songs.\nSongs played, whole: %4$d. They take %5$s.\nSpace used: %6$s of %7$s.</string>
     <string name="sync_wifi">Prepare the songs on Wi-Fi only</string>
 
     <string name="report_title">Audio Station</string>
@@ -104,6 +104,7 @@
     <string name="report_from_list">From the list kept on the phone, read on %1$s:</string>
     <string name="report_not_offered">Not offered to the players.</string>
     <string name="report_prepared">Its parts for a scan are on the phone.</string>
+    <string name="report_whole">The whole song is on the phone.</string>
     <string name="report_not_prepared">Its parts for a scan are not on the phone.</string>
     <string name="report_scanned">A player has scanned it.</string>
     <string name="report_offers">Offers %1$d folder(s) and %2$d song(s).</string>

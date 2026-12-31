@@ -149,7 +149,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     and the cover, then 32 or 100 KB at 20, 40, 60 and 80 % of the sound. Fetched ahead: the start, the tag and 24 KB after it, then
     44 KB at each place (0.34 MB per song, 55 % of the songs need nothing more, 1.2 request more on average), or 108 KB when all
     of it fits in the limit (0.6 MB, 74 %, 0.5 request).
-  - For 7642 songs: about 2.6 GB, or 4.6 GB with a limit of 6 GB. The limit is a setting, 4 GB by default (not the author's choice yet),
+  - For 7642 songs: about 2.6 GB, or 4.6 GB with a limit of 6 GB. The limit is a setting,
     and 2 GB of the phone stay free. What is kept is a cache (author's choice, 2026-12-31): nothing leaves below the
     size chosen in Settings, "Clean up above". Above it the songs played least recently leave first, a tenth of the size at once. A song that
     left comes back once played, or when the user starts the preparation again. Showing a cover or scanning is not playing.
@@ -161,7 +161,6 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     ([change](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/90bf48b3741814624217f388cb97dd68cd750241)), so the battery exemption is not asked for.
     What Samsung adds is not documented for them: the log now tells the state of the battery at each start, and when Android blocks the network.
   - To see on the phone: the time it takes for all, and whether it goes on for hours with the screen off.
-  - Listening offline can use the same store: a part may be the whole song.
 - **4h, covers and three screens: on the author's phone since 2026-12-31** (asked by the author, 2026-12-31). First tried in the test app of the
   fork (v26 to v29), then moved here.
   - Library: `coverUrl` for a song or a folder, `listArtists`, `listArtistAlbums`. No covers of albums or artists: the calls tried
@@ -197,6 +196,21 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
 - **4i, the LAN preferred: done, seen on the phone** (2026-12-31; ADR-0011: it replaces a point of the accepted
   ADR-0008). An external address won twice on Wi-Fi on 2026-12-31. Seen on the phone at home the same day: the LAN took over 6 ms after an
   external address, and the scan above went through it.
+- **4j, the songs played are kept: written, to try on the phone** (asked by the author, 2026-12-31: a cache of the files themselves, filled
+  at the app's own speed while a song plays, before any "keep offline"; then one cache for the user, not two).
+  - A song is kept once a player still reads on 3 s after it opened it: a cover, a scan, or a song opened ahead of its turn reads a few places
+    at once, then nothing. Blocks of 128 KB, one request at a time, from where the player is to the end, then the gaps. It waits
+    while a player waits for the NAS. It stops with a song left before its end, and goes on the next time. Mobile data too.
+  - What a player asks before it plays comes from the phone: the list, the type, the size, and the cover of the folder once seen.
+    Tested with the network cut in the middle, a seek beyond what is there, a song skipped, and a restart without any network.
+  - One size for all, 10 GB unless chosen otherwise, 2 GB of the phone left free. When it is full, what leaves first: the places that only
+    served a scan already done, the songs played least recently, then starts and ends. The places leave anyway an hour after the scan:
+    about half of the 2.6 GB of the preparation, by the figures of 4g. Musicolet did not open again the 85 songs of an unchanged folder in its normal
+    scan; its full scan does, and then needs the NAS for them.
+  - The next song (logs of 2026-12-31, a build of that day): Musicolet opens it about 5 s before the end of the one that plays, reading
+    only its start and its end. That is certain, and enough at home, where a song comes in a few seconds. In 7 songs in a row the
+    next one was the next file of the folder; shuffle and queues were not seen. If a slow network needs more: take the song opened during
+    the last seconds as played, and guess by the folder only after two songs followed its order.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
@@ -251,10 +265,7 @@ Musicolet scan):
 - More of Audio Station: search, album covers, playlists, ratings, random, transcode. Each is tried in the test app of
   the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
   `SynoClient.kt` is not a goal.
-- Listening offline, once the player is chosen (asked by the author, 2026-12-30). It belongs to the small app that holds
-  the provider: it keeps songs on the phone, those played and the folders marked for it, and the player sees the same
-  folder. It also keeps the list of folders and songs, and shows all of it offline, so that no player takes the missing
-  songs for deleted ones. dsm-client does not change (ADR-0002).
+- Listening offline: folders marked to be kept, on top of the songs played (4j). Postponed by the author (2026-12-31).
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
