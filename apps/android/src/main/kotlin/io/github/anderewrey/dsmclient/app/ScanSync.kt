@@ -4,6 +4,7 @@
 package io.github.anderewrey.dsmclient.app
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -43,6 +44,7 @@ class ScanSync(
         // The longer parts spare a scan more requests, when there is room for them all.
         val sound = if (store.used + todo.size * LONG_SONG <= limit()) LONG else SHORT
         val next = AtomicInteger()
+        val again = ConcurrentLinkedQueue<NasItem>() // Those that failed, tried once more at the end.
         val lost = AtomicInteger() // In a row.
         val full = AtomicBoolean()
         val pool = Executors.newFixedThreadPool(threads) { Thread(it, "nas-sync").apply { isDaemon = true } }
@@ -55,7 +57,8 @@ class ScanSync(
                         continue
                     }
                     waiting = false
-                    val song = todo.getOrNull(next.getAndIncrement()) ?: break
+                    val at = next.getAndIncrement()
+                    val song = todo.getOrNull(at) ?: again.poll() ?: break
                     if (!store.wants(song)) continue // Scanned meanwhile.
                     if (!store.room(MARGIN, limit())) {
                         full.set(true)
@@ -67,7 +70,9 @@ class ScanSync(
                     } catch (e: Exception) {
                         // The kind only: a message can quote the URL, which carries the session.
                         log("sync: ${song.key} failed, ${e::class.simpleName}")
-                        lost.incrementAndGet()
+                        if (at < todo.size) again += song
+                        // Longer and longer: the network often comes back within seconds.
+                        repeat(lost.incrementAndGet()) { if (!stopped) Thread.sleep(pauseMs) }
                     }
                 }
             }

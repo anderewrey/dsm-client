@@ -3,6 +3,7 @@
 
 package io.github.anderewrey.dsmclient.app
 
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -196,6 +197,19 @@ fun fetchRange(http: OkHttpClient, url: String, first: Long, last: Long): Block 
         if (bytes.size.toLong() != minOf(last + 1, total) - first) throw NotAudioException()
         return Block(bytes, total)
     }
+}
+
+/**
+ * Does [work] again after a failure, once [check] found the address and the session of now. dsm-client gives no URL either
+ * while the NAS is lost: only a call finds it again.
+ */
+inline fun <T> finding(check: () -> Unit, work: () -> T): T = try {
+    work()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    check()
+    work()
 }
 
 private class NotAudioException : IOException()

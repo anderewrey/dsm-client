@@ -118,6 +118,16 @@ class ScanSyncTest {
         assertEquals(ScanSync.End.DONE, sync().run(songs))
     }
 
+    @Test fun `a short loss of the network leaves no song out`() {
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        val sync = ScanSync(store, { 1_000_000_000 }, { false }, threads = 2, pauseMs = 1) { _, from, to ->
+            if (failures.incrementAndGet() <= 5) throw IllegalStateException("lost")
+            Block(file.copyOfRange(from.toInt(), minOf(to + 1, file.size.toLong()).toInt()), file.size.toLong())
+        }
+        assertEquals(ScanSync.End.DONE, sync.run(songs))
+        assertEquals(0, songs.count(store::wants))
+    }
+
     @Test fun `gives up when nothing answers`() {
         cut = true
         assertEquals(ScanSync.End.FAILED, sync().run(songs))

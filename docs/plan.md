@@ -165,6 +165,11 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Home (login, preparation), Explore (what Audio Station answers now, beside what the storage offers and what the player last
     asked for), Settings. It is there to check and to choose, never to listen. Playlists are shown there, not offered to players.
     The names it shows never reach the log.
+  - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once
+    per folder, then opens it again and again (64 times in half a minute), from the phone in a few ms. The NAS takes about 0.1 s for an image, twice or
+    more the first time in a folder, to find its id. 28 prepared songs were scanned in 1.5 s with no download, 105 that were
+    not in 56 s. The preparation did 561 songs in 161 s, then lost the network: it could not find the NAS again by itself, twice,
+    until a player did. Corrected, not seen on the phone yet. Still to see: a song with a cover of its own.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):

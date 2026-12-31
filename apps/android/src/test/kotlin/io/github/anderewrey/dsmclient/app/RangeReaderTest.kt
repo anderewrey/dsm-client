@@ -145,3 +145,12 @@ class RangeReaderTest {
         assertEquals(100, reader.read(9_000, 100, ByteArray(100)))
     }
 }
+
+class FindingTest {
+    @Test fun `a failure of any kind makes it look for the NAS, once`() {
+        var checks = 0
+        assertEquals(1, finding({ checks++ }) { if (checks == 0) throw IllegalStateException("lost") else checks })
+        assertThrows(IllegalStateException::class.java) { finding({ checks++ }) { throw IllegalStateException("lost") } }
+        assertEquals(2, checks)
+    }
+}

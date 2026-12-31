@@ -21,7 +21,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import kotlinx.coroutines.runBlocking
-import java.io.IOException
 import kotlin.concurrent.thread
 
 /**
@@ -63,13 +62,8 @@ class SyncJob : JobService() {
             store, limit = { NasLibrary.limit(app) }, log = AppLog::add,
             busy = { SystemClock.elapsedRealtime() - SharedNas.readAt < QUIET_MS },
         ) { song, from, to ->
-            try {
-                fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to)
-            } catch (e: IOException) {
-                // Another address, or another session.
-                val dsm = runBlocking { SharedNas.open(app).also { it.checkSession() } }
-                fetchRange(SharedNas.http, dsm.streamUrl(song), from, to)
-            }
+            val dsm = runBlocking { SharedNas.open(app) }
+            finding({ runBlocking { dsm.checkSession() } }) { fetchRange(SharedNas.http, dsm.streamUrl(song), from, to) }
         }
         this.sync = sync
         NasLibrary.sync = sync

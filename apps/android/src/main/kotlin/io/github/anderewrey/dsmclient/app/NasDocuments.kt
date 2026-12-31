@@ -132,10 +132,7 @@ class NasDocuments : DocumentsProvider() {
         if (mode != "r") throw FileNotFoundException("read only")
         val item = find(documentId)
         if (item.folder) throw FileNotFoundException("not a song")
-        if (item.mime.startsWith("image/")) {
-            if (callingPackage != context!!.packageName) AppLog.add("covers: $callingPackage opens folder #${ScanStore.hash(tree.parentOf(item.id))}, ${item.size} bytes")
-            return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
-        }
+        if (item.mime.startsWith("image/")) return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
         val song = item.key
         val caller = callingPackage
         val context = context!!

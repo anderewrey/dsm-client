@@ -30,13 +30,10 @@ class CoverReply(val status: Int, val type: String, val bytes: ByteArray) {
  * the cover asked for again if that changed the URL. The same error for a missing permission changes nothing.
  */
 suspend fun fetchCover(http: OkHttpClient, url: () -> String, check: suspend () -> Unit): CoverReply {
-    val used = url()
-    val first = try {
+    var used = ""
+    val first = finding({ check() }) {
+        used = url()
         fetchCover(http, used)
-    } catch (e: IOException) {
-        // The NAS may be at another address now.
-        check()
-        return fetchCover(http, url())
     }
     if (first.mime != null || first.status != 200) return first
     check()

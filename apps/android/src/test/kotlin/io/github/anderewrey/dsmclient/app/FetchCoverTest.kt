@@ -43,6 +43,14 @@ class FetchCoverTest {
         assertEquals(1 to 1, checks to nas.requestCount)
     }
 
+    @Test fun `asks again when the NAS was lost`() = runBlocking {
+        nas.enqueue(MockResponse().setBody(image.clone()))
+        var found = false
+        // What dsm-client throws then is not an IOException.
+        val url = { if (found) nas.url("/cover").toString() else throw IllegalStateException("lost") }
+        assertEquals("image/jpeg", fetchCover(OkHttpClient(), url) { found = true }.mime)
+    }
+
     @Test fun `no cover is an answer`() {
         sid = "none"
         assertEquals(404, fetch(renews = true).status)
