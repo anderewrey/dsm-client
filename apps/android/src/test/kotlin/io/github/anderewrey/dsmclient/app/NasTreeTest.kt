@@ -63,6 +63,24 @@ class NasTreeTest {
         assertFalse("another root", tree.contains("/", "playlists:/Rock"))
     }
 
+    @Test fun `a playlist has its order, and ids that do not depend on it`() {
+        var songs = listOf(song("music_2", "b.mp3"), song("music_1", "a.mp3"), song("music_2", "b.mp3"))
+        val tree = NasTree(dir("root", "").copy(id = "playlists:"), 1000, { time }) {
+            if (it.key == "root") listOf(dir("playlist_1", "Rock")) else ranked(songs)
+        }
+        assertEquals("playlist_1", tree.find("playlists:/Rock").key)
+        val listed = tree.children(tree.find("playlists:/Rock"))
+        assertEquals(listOf("001 b.mp3", "002 a.mp3", "003 b (2).mp3"), listed.map { it.rank + it.name })
+        assertEquals("playlists:/Rock/a.mp3", listed[1].id)
+        assertEquals("music_2", tree.find("playlists:/Rock/b (2).mp3").key)
+        songs = songs.drop(1)
+        time = 5000
+        assertEquals("playlists:/Rock/a.mp3", tree.children(tree.find("playlists:/Rock"))[0].id)
+        assertEquals("0001 ", ranked(List(1000) { songs[0] })[0].rank)
+        assertTrue("playlists:/Rock" in tree)
+        assertFalse("/Rock" in tree)
+    }
+
     @Test fun `says so when a song is gone`() {
         assertThrows(FileNotFoundException::class.java) { tree().find("/()Mix/b.mp3") }
         assertThrows(FileNotFoundException::class.java) { tree().find("dir_378") }

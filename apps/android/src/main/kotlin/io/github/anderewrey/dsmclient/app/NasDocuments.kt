@@ -35,19 +35,26 @@ import java.io.IOException
  * Besides the columns of a document it answers the ones of MediaStore (title, artist…), which Fermata asks of it.
  */
 class NasDocuments : DocumentsProvider() {
-    private val root = NasItem(ROOT, "", Document.MIME_TYPE_DIR, folder = true, id = ROOT)
+    /** The folders of the NAS. */
+    private val music = tree(MUSIC) { dsm, folder -> listFolder(dsm, folder.key.takeIf { folder.id != MUSIC }) }
 
-    private val tree = NasTree(root, KEEP_MS, SystemClock::elapsedRealtime) { parent ->
-        AppLog.init(context!!)
-        val start = SystemClock.elapsedRealtime()
-        nas { list(it, parent.key.takeIf { key -> key != ROOT }) }.also {
-            AppLog.add("documents: ${it.size} items in ${SystemClock.elapsedRealtime() - start} ms for $callingPackage")
-            PlayerTrace.note { "the NAS lists \"${parent.id}\": ${it.joinToString(" | ") { item -> if (item.folder) item.name + "/" else item.name }}" }
+    /** One folder per playlist. Apart, so that a player given the music does not find each song twice. */
+    private val playlists = tree(PLAYLISTS) { dsm, folder -> if (folder.id == PLAYLISTS) listPlaylists(dsm) else listPlaylist(dsm, folder.key) }
+
+    private fun tree(root: String, list: suspend (DsmClient, NasItem) -> List<NasItem>) =
+        NasTree(NasItem(root, "", Document.MIME_TYPE_DIR, folder = true, id = root), KEEP_MS, SystemClock::elapsedRealtime) { parent ->
+            AppLog.init(context!!)
+            val start = SystemClock.elapsedRealtime()
+            nas { list(it, parent) }.also {
+                AppLog.add("documents: ${it.size} items in ${SystemClock.elapsedRealtime() - start} ms for $callingPackage")
+                PlayerTrace.note { "the NAS lists \"${parent.id}\": ${it.joinToString(" | ") { item -> if (item.folder) item.name + "/" else item.name }}" }
+            }
         }
-    }
+
+    private fun treeOf(id: String) = if (id in playlists) playlists else music
 
     private val scan = ScanAhead(
-        SharedNas.blocks, tree::listed, { SharedNas.unmetered(context!!) },
+        SharedNas.blocks, { treeOf(it).listed(it) }, { SharedNas.unmetered(context!!) },
         fetch = { song, index -> fetchBlock(SharedNas.http, nas { it.streamUrl(song) }, index, BLOCK_SIZE) },
         log = AppLog::add, now = SystemClock::elapsedRealtime, blockSize = BLOCK_SIZE,
     )
@@ -62,18 +69,25 @@ class NasDocuments : DocumentsProvider() {
         )
         PlayerTrace.note { "$callingPackage asks for the roots" }
         return MatrixCursor(columns).apply {
-            newRow().add(Root.COLUMN_ROOT_ID, "nas")
-                .add(Root.COLUMN_DOCUMENT_ID, ROOT)
-                .add(Root.COLUMN_TITLE, context!!.getString(R.string.app_name))
-                .add(Root.COLUMN_SUMMARY, "Audio Station")
-                .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD)
-                .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
+            for ((root, id) in listOf("nas" to MUSIC, "playlists" to PLAYLISTS)) {
+                newRow().add(Root.COLUMN_ROOT_ID, root)
+                    .add(Root.COLUMN_DOCUMENT_ID, id)
+                    .add(Root.COLUMN_TITLE, title(id))
+                    .add(Root.COLUMN_SUMMARY, "Audio Station")
+                    .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_IS_CHILD)
+                    .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
+            }
         }
+    }
+
+    private fun title(root: String): String {
+        val app = context!!.getString(R.string.app_name)
+        return if (root == PLAYLISTS) context!!.getString(R.string.playlists, app) else app
     }
 
     /** Android asks this before each access through a chosen folder, and a player to tell if two folders overlap. */
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean =
-        tree.contains(parentDocumentId, documentId).also {
+        treeOf(parentDocumentId).contains(parentDocumentId, documentId).also {
             if (!it) PlayerTrace.note { "$callingPackage: \"$documentId\" is not in \"$parentDocumentId\"" }
         }
 
@@ -92,7 +106,7 @@ class NasDocuments : DocumentsProvider() {
         ) {
             val cursor = MatrixCursor(projection ?: COLUMNS)
             try {
-                tree.children(find(parentDocumentId)).forEach { cursor.add(it) }
+                treeOf(parentDocumentId).children(find(parentDocumentId)).forEach { cursor.add(it) }
             } catch (e: IOException) {
                 // Shown by Android's file picker.
                 cursor.extras = Bundle().apply { putString(DocumentsContract.EXTRA_ERROR, e.message) }
@@ -207,7 +221,7 @@ class NasDocuments : DocumentsProvider() {
     override fun deleteDocument(documentId: String) =
         PlayerTrace.call(callingPackage, { "delete \"$documentId\"" }) { super.deleteDocument(documentId) }
 
-    // -- What the NAS holds. The key of a folder or of a song is its Audio Station id.
+    // -- What the NAS holds. The key of a folder, a playlist or a song is its Audio Station id.
 
     /** Calls the NAS from one of the provider's own threads. */
     private fun <T> nas(work: suspend (DsmClient) -> T): T = try {
@@ -220,7 +234,7 @@ class NasDocuments : DocumentsProvider() {
     }
 
     private fun find(id: String): NasItem = try {
-        tree.find(id)
+        treeOf(id).find(id)
     } catch (e: FileNotFoundException) {
         throw e
     } catch (e: IOException) {
@@ -228,12 +242,33 @@ class NasDocuments : DocumentsProvider() {
     }
 
     /** The music of the NAS as it is in its folders: [folder] null for the top. */
-    private suspend fun list(dsm: DsmClient, folder: String?) = buildList {
+    private suspend fun listFolder(dsm: DsmClient, folder: String?) = buildList {
         do {
             val page = dsm.listFolder(folder, size.toUInt(), 1000u)
             page.folders.forEach { add(NasItem(it.id, it.name, Document.MIME_TYPE_DIR, folder = true)) }
             page.songs.forEach { add(fileOf(it)) }
         } while (page.folders.size + page.songs.size > 0 && size < page.total.toInt())
+    }
+
+    private suspend fun listPlaylists(dsm: DsmClient) = buildList {
+        var asked = 0
+        do {
+            val page = dsm.listPlaylists(asked.toUInt(), 500u)
+            asked += page.playlists.size
+            // Audio Station keeps the shared songs in a playlist of its own, which it does not show either.
+            page.playlists.filter { "__SYNO_" !in it.id }.forEach { add(NasItem(it.id, it.name, Document.MIME_TYPE_DIR, folder = true)) }
+        } while (page.playlists.isNotEmpty() && asked < page.total.toInt())
+    }
+
+    /** Players sort a folder by name: the rank of each song comes first. */
+    private suspend fun listPlaylist(dsm: DsmClient, playlist: String): List<NasItem> {
+        val songs = buildList {
+            do {
+                val page = dsm.listPlaylistSongs(playlist, size.toUInt(), 500u)
+                addAll(page.songs)
+            } while (page.songs.isNotEmpty() && size < page.total.toInt())
+        }
+        return ranked(songs.map { fileOf(it) })
     }
 
     /** Under the name of its file. */
@@ -251,7 +286,7 @@ class NasDocuments : DocumentsProvider() {
     private fun MatrixCursor.add(item: NasItem) {
         val row = newRow()
         row.add(Document.COLUMN_DOCUMENT_ID, item.id)
-            .add(Document.COLUMN_DISPLAY_NAME, item.name.ifEmpty { context!!.getString(R.string.app_name) })
+            .add(Document.COLUMN_DISPLAY_NAME, if (item.name.isEmpty()) title(item.id) else item.rank + item.name)
             .add(Document.COLUMN_MIME_TYPE, item.mime)
             .add(Document.COLUMN_SIZE, item.size)
             .add(Document.COLUMN_FLAGS, 0)
@@ -267,8 +302,9 @@ class NasDocuments : DocumentsProvider() {
     }
 
     private companion object {
-        /** The ids of the folders begin with `/`. Another root, such as playlists, needs ids that do not: `playlists:/…`. */
-        const val ROOT = "/"
+        // The ids of the folders begin with `/`: those of another root do not, so that none is ever taken for a folder.
+        const val MUSIC = "/"
+        const val PLAYLISTS = "playlists:"
         const val BLOCK_SIZE = 128 * 1024
         const val KEEP_MS = 10 * 60_000L
 

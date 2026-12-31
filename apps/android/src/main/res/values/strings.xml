@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- app_name comes from gradle.properties. -->
 <resources>
+    <string name="playlists">%1$s: playlists</string>
+
     <string name="intro">Opens the music of your Synology NAS to the music players of this phone.</string>
     <string name="nas">Address or QuickConnect ID</string>
     <string name="account">Account</string>
