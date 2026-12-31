@@ -1,15 +1,18 @@
 # dsm-client
 
-A client library for the Synology DSM Web API, written once in Rust and used from Kotlin and Swift.
-It handles what every app that talks to a NAS has to get right: HTTPS, login with 2FA, sessions that
-DSM ends without notice. Audio Station is the first package covered.
+Makes the music of a Synology NAS available to the music players you already have. Two products:
+
+- **[DSM Audio](apps/android/README.md)**, an Android app, shares the music of Audio Station as a folder of Android's file
+  picker, which players such as Musicolet and Fermata can open. It is not a player, and installs nothing on the NAS.
+- **The library** that it is built on: a client of the DSM Web API, written once in Rust and used from Kotlin and Swift. It
+  handles what every app that talks to a NAS has to get right: HTTPS, login with 2FA, sessions that DSM ends without notice.
 
 **Unofficial.** Not affiliated with or endorsed by Synology; DSM and Synology are their trademarks. The
 Audio Station Web API is not officially documented.
 
-**Early development.** No release, no stable API.
+**Early development.** No release of either, no stable API. The rest of this page is about the library.
 
-## What it does today
+## What the library does today
 
 - Finds the APIs a NAS offers and picks compatible versions.
 - Finds the NAS at the address the user gives, or from a QuickConnect ID: directly if possible, else through
@@ -19,7 +22,7 @@ Audio Station Web API is not officially documented.
 - Browses the library by folder or by album, with the path and tags of each song, and gives the URL of a song to the
   app's own player.
 
-It does not play audio, store secrets on disk by itself, or sync a catalog: those belong to the app
+The library does not play audio, store secrets on disk by itself, or sync a catalog: those belong to the app
 (see [`docs/adr/`](docs/adr)).
 
 ```kotlin
@@ -66,6 +69,7 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 - **After a change of network, ask for a new `streamUrl`.** One given before leads to the old address.
 - **Swift: cancelling a `Task` does not stop the request**, which ends by itself, at worst after a timeout. UniFFI
   does not support it yet; Kotlin is not affected.
+- **Android 9 (API 28) or later**: the generated Kotlin calls a function that older versions lack.
 - **Android: `DsmAndroid.init(context)` is mandatory.** Without it, the first connection panics.
 - **No packages.** Apps build the library from source: see [`bindings/kotlin`](bindings/kotlin/README.md).
 - 2FA by OTP code only: no approval on another device, no passkey.
@@ -78,7 +82,7 @@ bindings/smoke.sh kotlin      # generates, compiles and runs the Kotlin bindings
 bindings/smoke.sh swift       # same for Swift, on macOS; adds a test CA to the system keychain
 ```
 
-No test talks to a real NAS.
+No test talks to a real NAS. The Android app is built apart: see [its page](apps/android/README.md#build).
 
 ## Licence
 

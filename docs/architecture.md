@@ -10,7 +10,7 @@ language, on at least Android, iOS and Linux, without imposing the app's languag
 ## Layers
 
 ```
-Apps (Kotlin / Swift / Python / …)       UI, playback, sync policy, storage
+Apps (Kotlin / Swift / Python / …)       UI, playback, sync policy, storage      apps/android is one of them
         │
 Generated bindings (UniFFI)
         │
@@ -104,6 +104,7 @@ spec/                   DSM Web API description and sources
 fixtures/               anonymized JSON responses, per DSM version
 tools/capture/          capture + anonymization script
 bindings/kotlin|swift|python/   packaging + smoke tests
+apps/android/           the Android app: its own Gradle build, public API of dsm-ffi only
 examples/dsm-cli/
 docs/architecture.md
 docs/adr/
@@ -121,5 +122,5 @@ docs/adr/
 Does: fmt, clippy, tests, cargo-deny, Android cross-compilation, Kotlin and Python binding smoke tests,
 FFI surface change detection; on main/releases also iOS build and Swift tests; on tags, build and publish artifacts.
 
-Does not: talk to a real NAS, capture or update fixtures, build or publish apps, run device/emulator UI tests,
+Does not: talk to a real NAS, capture or update fixtures, run device/emulator UI tests,
 commit generated code.

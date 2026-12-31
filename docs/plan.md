@@ -124,8 +124,11 @@ No new dependency. Search, playlists and album covers wait.
   That trip was with the version before `listFolder`: the next one uses it. To be observed in normal use, without a test
   session: a song that follows by itself with the screen off, a badly tagged folder, and `listFolder` on the phone.
 
-Decided with it: ADR-0009, proposed. Next, to be decided by the author: whether the small app that holds the provider
-leaves the fork for a repository of its own.
+Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provider is a product of this repository.
+
+- **4e, the app moves here:** in progress (2026-12-31). `apps/android`, "DSM Audio", takes over from the test app of the fork:
+  same provider, a new screen, addresses masked in the log. It has a new identifier, so the author logs in, picks the
+  folders and lets Musicolet scan once more. Waits for the signing key (`apps/android/README.md`). Not run on a phone yet.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
@@ -211,13 +214,13 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 ## How the phone tests go
 
-The fork `anderewrey/sillon` pins a dsm-client commit in `dsm-client.properties`; its CI builds the APK "Sillon TEST".
-`scripts/fetch-apk.sh` there waits for that build, downloads the APK and checks that it is signed with the usual key,
-so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v23-…`; the
-last one is v23), and downloads from the run's page as an `.apk`, without a zip. The author tests,
-then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a repository. Since
-v19 it also traces every call of a player with the names of folders and files; `tracePlayers=false` in the fork's
-`gradle.properties` leaves that code out, for a build that others would use. The original project, `Inobody92/sillon`, is never touched.
+The CI builds DSM Audio at each push, signed with the author's key, and the run's page gives it as an `.apk`, without a zip.
+The author uses it, then sends the log saved from its log screen. The log masks addresses and sessions. A build with
+`-PtracePlayers=true` also tells the names of folders and files: nothing from such a log goes in a repository.
+
+The fork `anderewrey/sillon` holds the earlier test app ("Sillon TEST", last one v23), with test buttons that DSM Audio does not
+have: relay only, end of session, capture of folders. It pins a dsm-client commit in `dsm-client.properties`. The original
+project, `Inobody92/sillon`, is never touched.
 
 ## Research and experiments (pick when a step needs them)
 

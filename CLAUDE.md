@@ -4,17 +4,19 @@ Context for Claude Code sessions. Read this file and everything in `docs/` befor
 
 ## What this project is
 
-`dsm-client` is an **unofficial**, cross-platform client library for the Synology DSM Web API.
-It is the communication stack that apps use to talk to a Synology NAS. Audio Station is the first
-DSM package covered; others may follow. File Station is added only when a consumer needs it.
+`dsm-client` makes the music of a Synology NAS (Audio Station) available to the music players people already have.
+It is **unofficial**, and holds two products (ADR-0010):
+
+- **The library**: a cross-platform client of the Synology DSM Web API, usable alone. File Station is added only when a
+  consumer needs it.
+- **The Android app** (`apps/android`): shares the NAS with the players of the phone, through Android's `DocumentsProvider`.
 
 - Not affiliated with or endorsed by Synology. DSM and Synology are their trademarks.
 - The DSM Web API for Audio Station is not officially documented; it is reverse-engineered
   (browser devtools on the Audio Station web UI, existing open-source clients).
-- First consumer: the author's own Android music app (separate repository, not started yet).
-- Integration testbed: a personal fork of Sillon (`anderewrey/sillon`, an existing Android
-  Audio Station player) with its DSM layer replaced by dsm-client. It only serves to validate
-  the library against a real app; it is not an official consumer and does not track upstream.
+- First consumer: the Android app of this repository. The author does not want to maintain a music player.
+- Former testbed, kept for trials: a personal fork of Sillon (`anderewrey/sillon`, an existing Android
+  Audio Station player) with test screens on dsm-client. Not a consumer, and it does not track upstream.
   dsm-client never copies code or documentation from Sillon: it is written independently.
 - Possible second consumer: an existing iOS Audio Station app whose author is discussing
   a shared library. Nothing is agreed yet.
@@ -34,7 +36,7 @@ DSM package covered; others may follow. File Station is added only when a consum
 
 ## Scope
 
-In scope:
+Library, in scope:
 - Connection: multiple endpoints (LAN, then DDNS), HTTPS, trust of self-signed certificates.
 - QuickConnect: resolution of a QuickConnect ID into candidate endpoints (separate crate, see ADR-0005).
 - API discovery (`SYNO.API.Info` / `query.cgi`) and per-call API version negotiation.
@@ -45,12 +47,17 @@ In scope:
 - The FFI facade, its compatibility (semver) and packaging per language.
 - Spec of the DSM Web API and anonymized fixtures.
 
-Out of scope (belongs to apps):
+Library, out of scope (belongs to apps, the one of this repository included):
 - UI, audio playback, queue, system media integration (MediaSession, CarPlay, Android Auto…).
 - Catalog sync policy, local persistence, offline storage, downloads (see ADR-0002).
 - Secret storage implementation (apps implement `SecretStore`, see ADR-0004).
 - Transporting audio or image bytes (the library returns URLs, see ADR-0003).
-- Anything running on the NAS. This is a pure client.
+
+Android app, in scope: login screen, `SecretStore`, `DocumentsProvider`, reading and caching the bytes of songs, playlists as
+folders, later songs kept for listening offline. Music of Audio Station only.
+Out of scope: playback, queue, media integration (the player's work), other files (Synology's DS file does it).
+
+Never: anything running on the NAS.
 
 ## Architecture (summary)
 
@@ -60,6 +67,7 @@ See `docs/architecture.md` for details.
 - `dsm-quickconnect`: QuickConnect ID -> ordered endpoint list for `dsm-core`. No session logic.
 - `dsm-audiostation`: Audio Station API mapping. Pure Rust, thin, no persistent state.
 - `dsm-ffi`: the only crate exposed to apps. Thin UniFFI facade, small and stable surface.
+- `apps/android`: the app. Uses the library as any other app would.
 - `uniffi-bindgen`: tiny binary pinned to the same UniFFI version as the dependency.
 - Bindings: Kotlin (AAR), Swift (XCFramework + Swift Package), Python (wheel).
 
@@ -70,6 +78,9 @@ See `docs/architecture.md` for details.
   NAS serial numbers must be replaced by the capture tool before commit.
 - **Never commit generated bindings** (UniFFI output). They are build/CI artifacts.
 - Keep `dsm-core` and `dsm-audiostation` free of UniFFI attributes; all FFI types live in `dsm-ffi`.
+- The library never depends on the app, and gets nothing that only the app needs.
+- The app's `applicationId`, the authority of its provider and the ids of its documents never change: players keep them.
+  Its displayed name may. Its log masks addresses; real file names are only logged by a build with `tracePlayers=true`.
 - FFI types are owned only: `String`, `Vec`, `Option`, `HashMap`, numbers, bools, records, enums.
 - From the first release on, changes to the `dsm-ffi` public surface need explicit approval and a
   CHANGELOG entry, and new record fields get a default value. Before that, the surface is approved
@@ -102,4 +113,4 @@ See `docs/architecture.md` for details.
 ## Development environment
 
 - WSL2 on Windows 11, AlmaLinux 10. Repository lives in the Linux filesystem (`~/git/anderewrey/dsm-client`).
-- Rust via rustup. Android NDK + cargo-ndk later. iOS builds require macOS (CI runner).
+- Rust via rustup. Android NDK + cargo-ndk for the app (`apps/android/README.md`). iOS builds require macOS (CI runner).
