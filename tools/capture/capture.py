@@ -351,6 +351,8 @@ FOLDER = "SYNO.AudioStation.Folder"
 FOLDER_PARAMS = {"library": "all", "additional": "song_tag,song_audio,song_rating",
                  "sort_by": "title", "sort_direction": "ASC"}
 WALK_PAGE = 1000
+PLAYLIST = "SYNO.AudioStation.Playlist"
+PLAYLIST_PARAMS = {"additional": "songs,songs_total,songs_song_tag,songs_song_audio"}
 MAX_WALK_PAGES = 100
 MAX_DEPTH = 20
 
@@ -498,6 +500,56 @@ def capture_folders(cap, sid):
     return summary
 
 
+def playlist_songs(data):
+    """(songs, total) of a Playlist getinfo answer, whatever is missing from it."""
+    playlists = (data or {}).get("playlists") or [{}]
+    additional = playlists[0].get("additional") or {}
+    return additional.get("songs") or [], additional.get("songs_total")
+
+
+def capture_playlists(cap, sid):
+    """Playlists of each kind, and the odd ones. Returns a summary without any name."""
+    data = cap.fetch(PLAYLIST, 3, "list", sid, offset=0, limit=WALK_PAGE, library="all")[0] or {}
+    # Kind: playlist_personal_normal, playlist_shared_smart...
+    summary = {"total": data.get("total"), "playlists": []}
+    chosen, paged = {}, None
+    for playlist in data.get("playlists") or []:
+        kind, _, name = str(playlist.get("id")).partition("/")
+        params = {**PLAYLIST_PARAMS, "id": playlist.get("id"), "library": playlist.get("library")}
+        songs, total = playlist_songs(
+            cap.fetch(PLAYLIST, 3, "getinfo", sid, songs_offset=0, songs_limit=-1, **params)[0])
+        ids = [s.get("id") for s in songs]
+        odd = next((i for i, s in enumerate(songs) if not s.get("path") or not s.get("additional")
+                    or not str(s.get("id", "")).startswith("music_")), None)
+        summary["playlists"].append({
+            "kind": kind, "by_audio_station": name.startswith("__SYNO_"), "songs_total": total,
+            "received": len(songs), "distinct": len(set(ids)), "with_an_odd_song": odd is not None})
+        if name.startswith("__SYNO_"):
+            continue
+        # A playlist of at least 4 songs shows how its pages follow each other.
+        if songs and (kind not in chosen or (len(chosen[kind][1]) < 4 <= len(songs))):
+            chosen[kind] = (params, songs)
+        if odd is not None and "odd" not in chosen:
+            chosen["odd"] = (params, songs[odd:])
+            cap.api_call("as_playlist_songs_odd", PLAYLIST, 3, "getinfo", sid,
+                         songs_offset=odd, songs_limit=1, **params)
+    for kind, (params, songs) in chosen.items():
+        if kind == "odd":
+            continue
+        label = "as_playlist_songs_" + kind.removeprefix("playlist_")
+        cap.api_call(label, PLAYLIST, 3, "getinfo", sid, songs_offset=0, songs_limit=3, **params)
+        if paged is None and len(songs) >= 4:
+            paged = params
+            cap.api_call("as_playlist_songs_page_2", PLAYLIST, 3, "getinfo", sid,
+                         songs_offset=3, songs_limit=3, **params)
+            cap.api_call("as_playlist_songs_past_end", PLAYLIST, 3, "getinfo", sid,
+                         songs_offset=len(songs), songs_limit=3, **params)
+    cap.api_call("as_playlist_songs_unknown_id", PLAYLIST, 3, "getinfo", sid, songs_offset=0,
+                 songs_limit=3, **PLAYLIST_PARAMS, id="playlist_shared_normal/999999",
+                 library="shared")
+    return {"playlists": summary}
+
+
 def capture_after_logout(cap, old_sid, song):
     """What does DSM answer to an API call and a stream with a dead sid?"""
     cap.api_call("expired_album_list", "SYNO.AudioStation.Album", 3, "list", old_sid,
@@ -579,6 +631,10 @@ LIBRARY_KEYS = {"title", "album", "artist", "album_artist", "composer", "genre",
 # Path segments that belong to DSM, not to the collection: kept in anonymized paths.
 DSM_SEGMENTS = {"music", "homes"}
 EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]{2,5}$")
+
+
+# Not one that is only a number, or made by Audio Station.
+PLAYLIST_ID_RE = re.compile(r"(playlist_[a-z_]+/)(?!\d+$|__SYNO_).", re.DOTALL)
 
 
 class Anonymizer:
@@ -742,6 +798,12 @@ class Anonymizer:
                 if obj not in self.library:
                     self.library[obj] = self._placeholder("lib_" + key, obj)
                 return self.library[obj]
+            # Some playlists have their name for an id.
+            named = PLAYLIST_ID_RE.match(obj) if self.redact_library else None
+            if named:
+                if obj not in self.library:
+                    self.library[obj] = self._placeholder("lib_playlist", obj)
+                return named.group(1) + self.library[obj]
             return self.text(obj)
         return obj
 
@@ -871,6 +933,10 @@ def profile_from_raw(raw_dir, records):
     }
 
 
+# What each partial capture adds to the fixtures.
+PARTS = {"folders": ("as_folder_", "as_cover_folder"), "playlists": ("as_playlist_songs_",)}
+
+
 def write_fixtures(records, profile, secrets, args, raw_dir, host):
     """Anonymize, check for leaks, write fixtures/dsm-<version>/. Exits on any leak."""
     anon = Anonymizer(redact_library=not args.keep_library)
@@ -887,10 +953,9 @@ def write_fixtures(records, profile, secrets, args, raw_dir, host):
                for v, k in secrets] + [("", "jwt")]
     for rec in records.values():
         anon.collect(rec)
-    folders_only = profile.get("mode") == "folders"
-    if folders_only:  # the login records only served to learn the secrets
-        records = {label: rec for label, rec in records.items()
-                   if label.startswith(("as_folder_", "as_cover_folder"))}
+    part = profile.get("mode")
+    if part:  # the login records only served to learn the secrets
+        records = {label: rec for label, rec in records.items() if label.startswith(PARTS[part])}
     fixtures = {label: anon.record(label, rec) for label, rec in records.items()}
     profile = anon.apply(profile)
     secrets = secrets + [(v, k) for v, k in anon.kinds.items() if len(v) >= 4]
@@ -910,13 +975,13 @@ def write_fixtures(records, profile, secrets, args, raw_dir, host):
     version = re.sub(r"^DSM\s*", "", profile.get("dsm_version") or "unknown")
     version = re.sub(r"[^A-Za-z0-9.-]+", "-", version).strip("-")
     out_dir = REPO_ROOT / "fixtures" / f"dsm-{version}"
-    profile_name = "folders_profile.json" if folders_only else "profile.json"
-    # A folders capture adds its files to those of a full one.
+    profile_name = f"{part}_profile.json" if part else "profile.json"
+    # A partial capture adds its files to those of a full one.
     exists = (any((out_dir / name).exists()
                   for name in [profile_name, *(f"{label}.json" for label in fixtures)])
-              if folders_only else out_dir.exists())
+              if part else out_dir.exists())
     if exists and not args.force:
-        raise SystemExit(f"{out_dir} {'already has a folders capture' if folders_only else 'exists'}"
+        raise SystemExit(f"{out_dir} {f'already has a {part} capture' if part else 'exists'}"
                          f"; use --force to overwrite, with --from-raw {raw_dir} to avoid a new "
                          f"login.")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -973,6 +1038,9 @@ def main():
     ap.add_argument("--folders", action="store_true",
                     help="only browsing by folder: one login, a few folders and one folder cover. "
                          "Adds as_folder_* and as_cover_folder to the existing fixtures")
+    ap.add_argument("--playlists", action="store_true",
+                    help="only playlists: one login, a few songs of a playlist of each kind. "
+                         "Adds as_playlist_songs_* to the existing fixtures")
     ap.add_argument("--force", action="store_true", help="overwrite an existing fixtures directory")
     ap.add_argument("--dsm-version", default=None,
                     help="DSM version to name the fixtures directory, if SYNO.DSM.Info is refused "
@@ -984,8 +1052,9 @@ def main():
                     help="with --from-raw: certificate kind, for captures that did not record it")
     args = ap.parse_args()
 
-    if args.folders and args.discovery_only:
-        ap.error("--folders needs a login: it cannot go with --discovery-only")
+    part = "folders" if args.folders else "playlists" if args.playlists else None
+    if args.folders + args.playlists + args.discovery_only > 1:
+        ap.error("--folders, --playlists and --discovery-only do not go together")
     if not args.url:
         ap.error("--url (or DSM_URL in .env) is required")
     url = urllib.parse.urlsplit(args.url)
@@ -1002,8 +1071,8 @@ def main():
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     raw_dir = REPO_ROOT / "captures" / stamp
     profile = {"captured_on": stamp[:8]}
-    if args.folders:
-        profile["mode"] = "folders"
+    if part:
+        profile["mode"] = part
 
     # TLS
     try:
@@ -1053,7 +1122,7 @@ def main():
             raise SystemExit(f"None of the requested Auth versions is supported: {auth}")
 
         main_v = versions[0]
-        if args.folders:
+        if part:
             versions = versions[:1]
         dsm = None
         try:
@@ -1062,9 +1131,10 @@ def main():
             if sid:
                 log("DSM and Audio Station")
                 dsm = cap.api_call("dsm_info", "SYNO.DSM.Info", 2, "getinfo", sid)
-                if args.folders:
+                if part:
+                    capture_part = {"folders": capture_folders, "playlists": capture_playlists}
                     try:
-                        profile.update(capture_folders(cap, sid))
+                        profile.update(capture_part[part](cap, sid))
                     finally:
                         logout(cap, main_v, f"auth_v{main_v}_logout", sid)
                 else:
@@ -1081,7 +1151,7 @@ def main():
                 profile[f"auth_v{v}_login_ok"] = bool(other)
                 if other:
                     logout(cap, v, f"auth_v{v}_logout", other)
-            if state.get("device_token") and not args.folders:
+            if state.get("device_token") and not part:
                 log(f"Login v{main_v} again with the device token (OTP should not be asked)")
                 again = login(cap, main_v, f"auth_v{main_v}_login_device_token", user, password,
                               state, interactive=False)
