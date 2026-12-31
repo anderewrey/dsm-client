@@ -16,7 +16,8 @@ Generated bindings (UniFFI)
         │
 dsm-ffi            thin facade, stable surface          ◄── platform services (callbacks)
         │                                                   SecretStore, Logger, TrustPrompt
-dsm-audiostation   API mapping (dsm-filestation later)
+dsm-audiostation   API mapping
+dsm-filestation    list and read files, nothing more
         │
 dsm-core           transport, TLS, discovery, auth/session, errors   ◄── dsm-quickconnect (ID -> endpoints)
         │
@@ -98,6 +99,7 @@ crates/
   dsm-core/
   dsm-quickconnect/
   dsm-audiostation/
+  dsm-filestation/
   dsm-ffi/              + uniffi.toml
   uniffi-bindgen/
 spec/                   DSM Web API description and sources

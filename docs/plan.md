@@ -131,27 +131,17 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   folders and lets Musicolet scan once more. The first APK waits for the signing key (`apps/android/README.md`), which the
   author will make later. Not run on a phone yet.
 
-- **4f, playlists:** written (2026-12-31, asked by the author), not tried on a NAS or a phone.
-  - `listPlaylists` and `listPlaylistSongs`, from `Playlist.list` and `Playlist.getinfo`. The answer of `getinfo` is *reported*
-    (Sillon uses it), and `mock-nas` imitates it: no fixture yet. `tools/capture --playlists` makes one, when the author is at
-    a computer. The first use on the phone will tell sooner if it is wrong.
-  - In DSM Audio, a second entry in Android's picker, with a folder per playlist. The ids begin with `playlists:/`, those of the
-    music folders do not change. The displayed name of a song begins with its rank, its id does not.
-  - Why not an `.m3u` per playlist, pointing at the songs of the music folders: Fermata joins the path of a song to the address
-    of the folder, which means nothing for a folder of another app (from its code). Musicolet has
-    "External playlists", which import a file into a playlist of its own (tried by the author, 2026-12-31): probably a copy, to
-    import again after each change on the NAS. It exports them too. Two
-    exports of the author (2026-12-31): a line is `<folder>/<file>`, with no address and no document id. *Hypothesis*: it is the
-    displayed name of the folder picked in Musicolet, then the path below it. The other rules fit less: our ids then began
-    with `Dossiers/`, which is not in the line, and one of the lines has a folder more than the other, so the first part is not
-    just dropped. It is not relative to the file either, if the song is on the NAS: nothing can be saved next to it.
-    So a line depends on the folder picked: the same song is `Artist/Album/01.mp3` from `Artist`, and `Album/01.mp3` from
-    `Album`. The app does not know which one was picked. Before any code, to know: that the export was of NAS songs, that a
-    file imported again finds and plays them, and whether a line with more folders than the pick is still found.
-    If all is well, the files would best be saved by the app to a folder of the phone, or shown in the playlists storage: which
-    of the two Musicolet's import accepts is open. The numbered folders stay in any case.
-  - To see on the phone, in normal use: the order in Musicolet and in Fermata, whether Musicolet shows the songs twice, and
-    whether it notices a playlist that changed.
+- **4f, playlist files:** written (2026-12-31), not tried on a NAS or a phone. The author wants the playlist files that are already on
+  the NAS, unchanged and in their folder; no playlist made by the app. (A first version made a folder per playlist of Audio
+  Station: taken out of the app, `listPlaylists` and `listPlaylistSongs` stay in the library, without a fixture.)
+  - `Folder.list` of Audio Station only gave folders and songs in our captures, and nothing there reads another file. So
+    `dsm-filestation`: `listFiles` and `fileUrl`, for `.m3u`, `.m3u8` and `.pls`, one more call per folder, at the same time as
+    the songs.
+  - To confirm on the NAS of the author: that DSM lets a session opened with `session=AudioStation` use File Station (the guide
+    says `session=FileStation`), and that the account has the permission. If DSM says no, the songs still show, and the log
+    of the app tells the answer.
+  - To see in normal use: whether Musicolet offers the files, and finds the songs. It copies a file into a playlist of its own (the
+    author, 2026-12-31), and exports lines such as `Artist/song.mp3`, from the folder picked in it (*hypothesis*, two exports).
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
