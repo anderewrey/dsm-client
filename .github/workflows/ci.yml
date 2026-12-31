@@ -45,6 +45,50 @@ jobs:
       - name: Generate, compile and run the Kotlin bindings
         run: bindings/smoke.sh kotlin
 
+  # The APK is published only when it is signed with the key of the app: signed with another one, it could not be updated.
+  android-app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build dsm-client for Android
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+          apps/android/build-library.sh
+      - name: Test and build the app
+        working-directory: apps/android
+        env:
+          APP_KEYSTORE_BASE64: ${{ secrets.APP_KEYSTORE_BASE64 }}
+          APP_KEYSTORE_PASSWORD: ${{ secrets.APP_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$APP_KEYSTORE_BASE64" ]; then
+            base64 -d <<< "$APP_KEYSTORE_BASE64" > "$RUNNER_TEMP/app.p12"
+            export APP_KEYSTORE="$RUNNER_TEMP/app.p12"
+          fi
+          ./gradlew --console=plain testReleaseUnitTest lintRelease assembleRelease
+          ls -l build/outputs/apk/release/
+          rm -f "$RUNNER_TEMP/app.p12"
+          signed=build/outputs/apk/release/dsm-client-android-release.apk
+          if [ -f "$signed" ]; then
+            "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$signed"
+            mkdir "$RUNNER_TEMP/apk"
+            cp "$signed" "$RUNNER_TEMP/apk/dsm-audio-$GITHUB_RUN_NUMBER-${GITHUB_SHA::7}.apk"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/apk/*.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 30
+
   swift:
     runs-on: macos-latest
     env:
