@@ -152,7 +152,8 @@ Musicolet scan):
     them again. The other side, not tried: it may not notice a song whose tags were changed.
   - It plays: three songs in turn were read from their start, each held open until the next one (8 to 10 s).
   - It opens songs again to show them, for their cover it seems, and the song being played 7 or 8 times within 2 s. Each
-    opening downloads the same blocks again. Sharing them between openings would save that, for Fermata too.
+    opening downloaded the same blocks again. Since v21 the test app keeps them in memory, 32 MB and 10 min at most, for
+    every player; the gain is not measured yet.
   - It opens every song to read its start (the tags), its end, then about 32 KB at four places further on.
   - It asks `findDocumentPath` for the chosen folder within itself, is refused, and goes on: the answer would only repeat
     the id it has. Not worth adding.
@@ -198,8 +199,8 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 
 The fork `anderewrey/sillon` pins a dsm-client commit in `dsm-client.properties`; its CI builds the APK "Sillon TEST".
 `scripts/fetch-apk.sh` there waits for that build, downloads the APK and checks that it is signed with the usual key,
-so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v20-…`; the
-last one is v20), and downloads from the run's page as an `.apk`, without a zip. The author tests,
+so that it installs over the previous one. Each APK gets a new name, set in `ci.yml` (`sillon-test-v21-…`; the
+last one is v21), and downloads from the run's page as an `.apk`, without a zip. The author tests,
 then sends the log from the page "Debug". That log holds real names and IPs: nothing from it goes in a repository. Since
 v19 it also traces every call of a player with the names of folders and files; `tracePlayers=false` in the fork's
 `gradle.properties` leaves that code out, for a build that others would use. The original project, `Inobody92/sillon`, is never touched.
