@@ -150,20 +150,23 @@ class ScanSync(
         }
     }
 
-    /** A player reads the last bytes too, tags of another kind, each time it shows the cover. */
-    private fun end(song: NasItem, total: Long) {
-        val from = endOf(total)
-        val block = fetch(song.key, from, total - 1)
-        if (block.total != total) {
-            store.drop(song)
-            throw IOException("changed")
+    /** A player reads the last bytes too, tags of another kind, each time it shows the cover. And more after the tag, for older parts. */
+    private fun complete(song: NasItem) {
+        val (total, ranges) = store.missing(song) ?: return
+        val pieces = ranges.map {
+            val block = fetch(song.key, it.first, it.last)
+            if (block.total != total) {
+                store.drop(song)
+                throw IOException("changed")
+            }
+            Piece(it.first, block.bytes)
         }
-        store.addEnd(song, total, Piece(from, block.bytes))
+        store.complete(song, total, pieces)
     }
 
     /** Without the places of the sound if the song was scanned: they serve only that. */
     private fun prepare(song: NasItem) {
-        if (store.has(song)) return end(song, store.total(song))
+        if (store.has(song)) return complete(song)
         val start = fetch(song.key, 0, FIRST - 1L)
         val pieces = mutableListOf(Piece(0, start.bytes))
         for (range in rest(start, if (store.wasScanned(song)) 0 else SOUND)) {
@@ -173,17 +176,20 @@ class ScanSync(
             pieces += Piece(range.first, block.bytes)
         }
         store.add(song, start.total, join(pieces))
-        if (!stopped) end(song, start.total)
+        if (!stopped) complete(song)
     }
 
     companion object {
         private const val FIRST = 128 * 1024
         private const val PAGE = 4096L
         private const val END = 8192L
-        private const val AFTER_TAG = 24 * 1024L
+        private const val WINDOW = 128 * 1024L
+        private const val FIRST_WINDOWS = 112 * 1024L // 16, 32 and 64 KB.
+        private const val SMALL_TAG = 40 * 1024L
+        private const val ASTRAY = 32 * 1024L
         private const val MAX_TAG = 2 * 1024 * 1024L
         private const val SOUND = 44 * 1024
-        private const val SONG = 340 * 1024L
+        private const val SONG = 400 * 1024L
         private const val MARGIN = 3 * 1024 * 1024L // One song with a big cover.
         private const val MAX_LOST = 12 // Though the NAS answers.
         private const val MAX_PAUSE = 60_000L
@@ -195,8 +201,16 @@ class ScanSync(
         /** About what [songs] more take on disk: measured on 1605 songs. */
         fun estimate(songs: Int) = songs * SONG
 
-        /** Where the start of a song ends, if its tag has that many bytes: cover included, and the first seconds of sound. */
-        fun startOf(tag: Long) = if (tag > 0) maxOf(FIRST.toLong(), minOf(tag, MAX_TAG) + AFTER_TAG) else FIRST.toLong()
+        /**
+         * Where the start of a song ends, if its tag has that many bytes: cover included, and what Android reads ahead when a player reads
+         * the tag. It asks for 16, 32, 64, then 128 KB each time, always one such window after the one being read; a seek before it may
+         * shift them (143 songs watched).
+         */
+        fun startOf(tag: Long): Long {
+            if (tag < SMALL_TAG) return FIRST.toLong()
+            val windows = Math.floorDiv(minOf(tag, MAX_TAG) - FIRST_WINDOWS, WINDOW) + 1
+            return FIRST_WINDOWS + maxOf(0, windows) * WINDOW + WINDOW + ASTRAY
+        }
 
         /** Where the end of a song of [total] bytes begins. */
         fun endOf(total: Long) = maxOf(0, total - END) / PAGE * PAGE

@@ -155,22 +155,46 @@ class ScanSyncTest {
     }
 
     @Test fun `a cover is shown without the NAS, for a song prepared before its end was kept too`() {
-        store.add(songs[0], file.size.toLong(), listOf(Piece(0, file.copyOf(131072))))
+        val tag = ScanAhead.tagSize(file).toInt()
+        store.add(songs[0], file.size.toLong(), listOf(Piece(0, file.copyOf(tag + 24 * 1024))))
+        // As older versions left it.
+        val old = temp.root.resolve("scan").listFiles()!!.single()
+        java.io.DataOutputStream(old.resolveSibling(old.nameWithoutExtension + ".end").outputStream()).use {
+            it.writeLong(file.size.toLong()); it.writeInt(1); it.writeLong(file.size - 8000L); it.writeInt(8000); it.write(file, file.size - 8000, 8000)
+        }
+        open()
         val bytes = store.used
         assertTrue(store.lacks(songs[0]) && !store.wants(songs[0]))
         asked.clear()
         assertEquals(ScanSync.End.DONE, sync().run(songs.take(1)))
-        assertEquals("its end alone", 1, asked.size)
-        assertTrue(!store.lacks(songs[0]) && store.used - bytes in 8192L..13_000L)
+        assertEquals("what follows the tag alone", 1, asked.size)
+        assertTrue("${store.used - bytes}", !store.lacks(songs[0]) && store.used - bytes in 100_000L..260_000L)
         open()
         assertFalse(store.lacks(songs[0]))
         reader(songs[0]).use {
-            val data = ByteArray(8192)
-            for ((at, count) in listOf(0L to 8192, file.size - 4155L to 4155, file.size - 128L to 128)) {
+            val data = ByteArray(131072)
+            // Android reads ahead in these steps: seen on the phone, two past the end of the tag.
+            val ahead = listOf(0L to 16, 16L to 32, 48L to 64, 112L to 128, 240L to 128, 368L to 128).map { (at, count) -> at * 1024 to count * 1024 }
+            for ((at, count) in ahead + listOf(file.size - 4155L to 4155, file.size - 128L to 128)) {
                 assertEquals(count, it.read(at, count, data))
                 assertArrayEquals(file.copyOfRange(at.toInt(), at.toInt() + count), data.copyOf(count))
             }
         }
+    }
+
+    @Test fun `a song with a small cover needs nothing more than its end`() {
+        val small = file.copyOf().also { it[7] = 0; it[8] = 100 }
+        store.add(songs[0], small.size.toLong(), listOf(Piece(0, small.copyOf(131072))))
+        val (total, missing) = store.missing(songs[0])!!
+        assertEquals(listOf(ScanSync.endOf(total) until total), missing)
+    }
+
+    @Test fun `what is kept after a tag covers what Android reads ahead, as seen on the phone`() {
+        // End of the tag, end of what was read.
+        for ((tag, read) in listOf(20_480L to 114_688L, 40_960L to 114_688L, 57_344L to 245_760L, 86_016L to 278_528L, 188_000L to 376_832L)) {
+            assertTrue("$tag", ScanSync.startOf(tag) >= read)
+        }
+        assertEquals(131_072, ScanSync.startOf(0))
     }
 
     @Test fun `songs scanned without their parts get them, but only in free room`() {
