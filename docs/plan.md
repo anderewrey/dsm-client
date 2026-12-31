@@ -156,8 +156,10 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Listening offline can use the same store: a part may be the whole song.
 - **4h, covers and three screens: on trial in the test app of the fork** (asked by the author, 2026-12-31), then to move here.
   - Musicolet asks the storage for `folder.jpg`, `cover.jpg` and other usual names. Audio Station lists no image, but its own web page
-    shows the one of a folder, chosen by its name (the author renamed one to `cover.jpg`: shown at once). The trial asks for the
-    cover by the `Cover` API and offers it as `folder.jpg`. To see on the phone: which command answers with it.
+    shows the one of a folder, chosen by its name (the author renamed one to `cover.jpg`: shown at once). The trial asks for it
+    with `getfoldercover`, which gives that image (`spec/sources.md`), and offers it as `folder.jpg`. For a folder without an
+    image file, the answer may be the cover of one of its songs. To see on the phone: that Musicolet shows it, and that a
+    song with a cover of its own keeps it.
   - Home (login, preparation), Explore (what Audio Station answers now, beside what the storage offers and what the player last
     asked for), Settings. It is there to check and to choose, never to listen. Playlists are shown there, not offered to players.
   - To move here, the library needs a cover URL, and lists of artists. Not designed yet.

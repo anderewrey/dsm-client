@@ -71,8 +71,27 @@ Audio Station:
   (`as_folder_various`)
 - `Song.list` without a filter gives every song with its path: 7642 songs in pages of 1000, 0.8 s and 0.5 MB each, all
   ids distinct. Songs listed by folder and by path agree in the three folders compared. (`folders_profile`)
-- `Cover.getfoldercover` answered HTTP 404 with an HTML page for the one folder tried. Not known: whether that is how DSM
-  says that a folder has no cover. (`as_cover_folder`)
+- `Cover.getfoldercover` answers HTTP 404 with an HTML page for a folder without a cover (`as_cover_folder`), and
+  `getsongcover` does the same for a song.
+
+Seen on the author's NAS, 2026-12-31, calls made by hand, no fixture:
+- Audio Station uses the image files of a folder, chosen by name: `cover.jpg` and `Folder.jpg` are, `<album>--Front.jpg` is
+  not, and is once renamed to `cover.jpg`, at once. The other names it knows were not looked for.
+- `getfoldercover` with `id=dir_<n>` alone gives that image. `library`, `view` and `output_default` changed nothing for
+  the one folder tried. For three folders with an image file, their first and last songs have the same cover, byte for byte.
+- 230 folders with songs, the folder's cover beside its first song's: 167 have neither, 26 the same, 36 two different ones,
+  1 the folder's only. Never a song's without a folder's.
+- *Hypothesis*, from about twelve folders: `getsongcover` prefers the image inside the song's file, then the folder's;
+  `getfoldercover` the folder's file, then the image inside one of its songs. So a folder without an image file may answer
+  with the cover of a single song.
+- Of 139 images, none wider than 480 px, and one of 77 KB came as 51 KB: probably made smaller by DSM. Up to 169 KB for a
+  folder, 828 KB for a song. `Last-Modified` is sometimes the time of the call: no proof of a change.
+- `getcover` by album answered 404 for about 45 albums, some with songs that have a cover: the call may have been wrong. By
+  artist it answers for few. `output_default=true` gives a PNG of 7101 bytes, probably a stand-in.
+- `Artist.list` v4 gives names only, no id, and one of them is empty.
+- `Playlist.getinfo` with `additional=songs,songs_total,songs_song_tag` gives songs with their id and path.
+- `Search.list` with `keyword` gives songs, albums and artists, each with a total.
+- **`Info.getinfo` answers with the `sid` and the serial number of the NAS**: never log it, never commit it as it is.
 
 QuickConnect:
 - `get_server_info` with two services answers a list: `dsm_portal_https` errno 0,
