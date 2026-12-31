@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- app_name comes from gradle.properties. -->
+<resources>
+    <string name="intro">Opens the music of your Synology NAS to the music players of this phone.</string>
+    <string name="nas">Address or QuickConnect ID</string>
+    <string name="account">Account</string>
+    <string name="password">Password</string>
+    <string name="otp">OTP code</string>
+    <string name="log_in">Log in</string>
+    <string name="log_out">Log out</string>
+    <string name="retry">Try again</string>
+    <string name="cancel">Cancel</string>
+    <string name="log">Log</string>
+    <string name="unofficial">Unofficial: not affiliated with Synology. Free software, LGPL-3.0-or-later.</string>
+
+    <string name="connecting">Connecting…</string>
+    <string name="logged_out">Log in to share the music of the NAS.</string>
+    <string name="shared">Connected to %1$s.\n\nIn your music player, choose to add a folder, then %2$s in the list of storages.</string>
+
+    <string name="error_nas">This address cannot be used. Give the name of the NAS, such as nas.example.com:5001, or its QuickConnect ID.</string>
+    <string name="error_id">Synology does not know this QuickConnect ID.</string>
+    <string name="error_network">The NAS does not answer. Check the network and the address.</string>
+    <string name="error_credentials">Wrong account or password. The NAS may block this phone after a few failures.</string>
+    <string name="error_otp">Enter the code of your authenticator app.</string>
+    <string name="error_otp_rejected">This code was refused. Enter a new one.</string>
+    <string name="error_permission">This account may not use Audio Station.</string>
+    <string name="error_no_audio_station">Audio Station was not found on this NAS.</string>
+    <string name="error_other">It did not work (%1$s). The log says more.</string>
+    <string name="log_in_first">Open the app and log in first</string>
+
+    <string name="save_log">Save in Downloads</string>
+    <string name="forget_songs">Forget songs in memory</string>
+    <string name="log_help">Newest first. The file holds the last 7 days. Addresses are masked.</string>
+    <string name="saved">Saved in Downloads: %1$s</string>
+    <string name="not_saved">Not saved: %1$s</string>
+
+    <string name="share_channel">NAS shared</string>
+    <string name="share_notice">Music players can read the NAS</string>
+</resources>

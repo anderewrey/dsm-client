@@ -1,0 +1,108 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package io.github.anderewrey.dsmclient.app
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.SystemClock
+import io.github.anderewrey.dsmclient.DsmAndroid
+import io.github.anderewrey.dsmclient.DsmClient
+import io.github.anderewrey.dsmclient.LogLevel
+import io.github.anderewrey.dsmclient.Logger
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** The one dsm-client of the process: the screen and [NasDocuments] share its session. */
+object SharedNas {
+    @Volatile var client: DsmClient? = null
+        private set
+    private val opening = Mutex()
+    private var watching = false
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    /** 32 MB: the tags and covers of about 60 songs, or four songs played. */
+    val blocks = BlockCache(32L * 1024 * 1024, 10 * 60_000L, SystemClock::elapsedRealtime)
+
+    private val logger = object : Logger {
+        override fun log(level: LogLevel, message: String) = AppLog.add("[rust ${level.name.lowercase()}] $message")
+    }
+
+    fun isId(nas: String) = nas.isNotBlank() && "." !in nas && "://" !in nas
+
+    /** Replaces the client. No network access here. */
+    @Synchronized
+    fun connect(context: Context, nas: String): DsmClient {
+        val app = context.applicationContext
+        AppLog.init(app)
+        AppLog.hide(nas)
+        DsmAndroid.init(app)
+        watchNetwork(app)
+        client?.close()
+        client = null
+        blocks.clear()
+        // One store per NAS, whatever its address of the day.
+        val key = if (isId(nas)) "quickconnect:${nas.trim().lowercase()}" else nas.trim().trimEnd('/')
+        val secrets = KeystoreSecretStore(app, key)
+        return DsmClient(nas, secrets, logger).also { client = it }
+    }
+
+    /** For another app that comes first: takes up the login remembered by the screen. */
+    suspend fun open(context: Context): DsmClient = opening.withLock {
+        client?.let { return it }
+        val nas = Login(context).nas
+        if (nas.isBlank()) throw IOException(context.getString(R.string.log_in_first))
+        val dsm = connect(context, nas)
+        try {
+            if (dsm.resume()) return dsm
+        } catch (e: Exception) {
+            forget(dsm)
+            throw e
+        }
+        forget(dsm)
+        throw IOException(context.getString(R.string.log_in_first))
+    }
+
+    @Synchronized
+    fun forget(dsm: DsmClient) {
+        if (client !== dsm) return
+        client = null
+        dsm.close()
+    }
+
+    /** Wi-Fi without a limit, say: whether data may be spent on a guess. */
+    fun unmetered(context: Context): Boolean = !context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+
+    private fun watchNetwork(app: Context) {
+        if (watching) return
+        watching = true
+        val manager = app.getSystemService(ConnectivityManager::class.java)
+        manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            private var known = false
+
+            override fun onAvailable(network: Network) {
+                AppLog.add("network: ${describe(manager.getNetworkCapabilities(network))}")
+                // The first call only tells the current network. The client may be closed by now.
+                if (known) runCatching { client?.networkChanged() }
+                known = true
+            }
+
+            override fun onLost(network: Network) = AppLog.add("network: lost")
+        })
+    }
+
+    private fun describe(now: NetworkCapabilities?) = listOfNotNull(
+        "Wi-Fi".takeIf { now?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true },
+        "mobile data".takeIf { now?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true },
+        "VPN".takeIf { now?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true },
+    ).joinToString(" + ").ifEmpty { "another kind" }
+}

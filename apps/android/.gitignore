@@ -1,0 +1,5 @@
+# Built by build-library.sh: never committed.
+/library/
+local.properties
+*.jks
+*.keystore

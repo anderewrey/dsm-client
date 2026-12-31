@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">Ouvre la musique de votre NAS Synology aux lecteurs de musique de ce téléphone.</string>
+    <string name="nas">Adresse ou identifiant QuickConnect</string>
+    <string name="account">Compte</string>
+    <string name="password">Mot de passe</string>
+    <string name="otp">Code OTP</string>
+    <string name="log_in">Se connecter</string>
+    <string name="log_out">Se déconnecter</string>
+    <string name="retry">Réessayer</string>
+    <string name="cancel">Annuler</string>
+    <string name="log">Journal</string>
+    <string name="unofficial">Non officielle : sans lien avec Synology. Logiciel libre, LGPL-3.0-or-later.</string>
+
+    <string name="connecting">Connexion…</string>
+    <string name="logged_out">Connectez-vous pour partager la musique du NAS.</string>
+    <string name="shared">Connecté à %1$s.\n\nDans votre lecteur de musique, choisissez d’ajouter un dossier, puis %2$s dans la liste des stockages.</string>
+
+    <string name="error_nas">Cette adresse est inutilisable. Donnez le nom du NAS, comme nas.example.com:5001, ou son identifiant QuickConnect.</string>
+    <string name="error_id">Synology ne connaît pas cet identifiant QuickConnect.</string>
+    <string name="error_network">Le NAS ne répond pas. Vérifiez le réseau et l’adresse.</string>
+    <string name="error_credentials">Compte ou mot de passe incorrect. Le NAS peut bloquer ce téléphone après quelques échecs.</string>
+    <string name="error_otp">Entrez le code de votre application d’authentification.</string>
+    <string name="error_otp_rejected">Ce code a été refusé. Entrez-en un nouveau.</string>
+    <string name="error_permission">Ce compte n’a pas accès à Audio Station.</string>
+    <string name="error_no_audio_station">Audio Station est introuvable sur ce NAS.</string>
+    <string name="error_other">Échec (%1$s). Le journal en dit plus.</string>
+    <string name="log_in_first">Ouvrez l’application et connectez-vous d’abord</string>
+
+    <string name="save_log">Enregistrer dans Téléchargements</string>
+    <string name="forget_songs">Oublier les chansons en mémoire</string>
+    <string name="log_help">Du plus récent au plus ancien. Le fichier contient les 7 derniers jours. Les adresses sont masquées.</string>
+    <string name="saved">Enregistré dans Téléchargements : %1$s</string>
+    <string name="not_saved">Non enregistré : %1$s</string>
+
+    <string name="share_channel">NAS partagé</string>
+    <string name="share_notice">Les lecteurs de musique peuvent lire le NAS</string>
+</resources>
