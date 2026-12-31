@@ -180,6 +180,8 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     pauses for 3 s when a player has waited for the NAS, and prepares one song at a time while one only plays. Also, 246 of 538
     songs scanned were known as such: in a song under about 1.3 MB the places a scan reads touch each other. Now told by the
     places themselves. Those missed so far are prepared for nothing, once.
+  - The author's report on that version (build 122, 2026-12-31): "Tout a réussi". No log and no detail: how long it took, and whether
+    the screen was off, are not known.
   - Home tells apart the songs prepared and those a player has already scanned, and says when nothing was started (2026-12-31:
     "2 %" and "0 B" side by side looked like a failure to the author).
   - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once
