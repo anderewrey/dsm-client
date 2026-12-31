@@ -72,7 +72,7 @@ class SyncJob : JobService() {
         val start = SystemClock.elapsedRealtime()
         val before = songs.count(store::wants)
         val used = store.used
-        AppLog.add("sync: starts, $before of ${songs.size} songs to prepare, ${Power.describe(app)}")
+        AppLog.add("sync: starts, $before of ${songs.size} songs to prepare, ${songs.count(store::lacks) - before} to complete, ${Power.describe(app)}")
         val end = sync.run(songs)
         val done = before - songs.count(store::wants)
         AppLog.add("sync: $end, $done songs in ${(SystemClock.elapsedRealtime() - start) / 1000} s, ${(store.used - used) / 1_000_000} MB more on the phone")
@@ -108,8 +108,7 @@ class SyncJob : JobService() {
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.sync_channel), NotificationManager.IMPORTANCE_LOW))
         val store = NasLibrary.store(this)
         val songs = NasLibrary.catalog(this)?.files.orEmpty()
-        val left = if (store == null) 0 else songs.count(store::wants)
-        val prepared = if (store == null) 0 else songs.size - left - songs.count(store::wasScanned)
+        val prepared = if (store == null) 0 else songs.count(store::has)
         val open = packageManager.getLaunchIntentForPackage(packageName) ?: Intent()
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -122,7 +121,7 @@ class SyncJob : JobService() {
                     else -> R.string.sync_running
                 },
             ))
-            .setProgress(100, NasLibrary.percent(prepared, left), songs.isEmpty())
+            .setProgress(100, NasLibrary.percent(prepared, songs.size), songs.isEmpty())
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).setOnlyAlertOnce(true)
             .build()
@@ -145,7 +144,10 @@ class SyncJob : JobService() {
             val catalog = NasLibrary.catalog(context)
             val store = NasLibrary.store(context) ?: return
             val left = catalog?.files?.count(store::wants)
-            if (left == 0) return
+            if (catalog != null && !ScanSync.needed(catalog.files, store, NasLibrary.limit(context))) {
+                if (shown && catalog.files.any(store::lacks)) NasLibrary.lastEnd = ScanSync.End.FULL
+                return
+            }
             NasLibrary.lastEnd = null
             val wifiOnly = NasLibrary.Sync(context).wifiOnly
             // One minute more after each failure, instead of twice as long, up to hours.
@@ -154,7 +156,7 @@ class SyncJob : JobService() {
                 val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .apply { if (wifiOnly) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-                val bytes = ScanSync.estimate(left ?: 1000, store.used, NasLibrary.limit(context))
+                val bytes = ScanSync.estimate((left ?: 1000).coerceAtLeast(1), store.used, NasLibrary.limit(context))
                 val asked = runCatching {
                     scheduler.schedule(job().setUserInitiated(true).setRequiredNetwork(network).setEstimatedNetworkBytes(bytes, 0).build())
                 }

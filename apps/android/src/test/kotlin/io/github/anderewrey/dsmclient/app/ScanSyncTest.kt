@@ -34,7 +34,7 @@ class ScanSyncTest {
     private lateinit var store: ScanStore
 
     @Before fun open() {
-        store = ScanStore(temp.root.resolve("scan"), keepMs = 1000) { time }
+        store = ScanStore(temp.root.resolve("scan")) { time }
     }
 
     private fun sync(limit: Long = 1_000_000_000) = ScanSync(store, { limit }, { busy }, threads = 2, pauseMs = 5) { song, from, to ->
@@ -57,7 +57,7 @@ class ScanSyncTest {
                 assertArrayEquals(file.copyOfRange(at.toInt(), at.toInt() + count), data)
             }
             assertTrue(reader.runs().size >= 4)
-            assertThrows(IOException::class.java) { reader.read(3_990_000, 10_000, ByteArray(10_000)) }
+            assertThrows(IOException::class.java) { reader.read(3_900_000, 10_000, ByteArray(10_000)) }
         }
     }
 
@@ -77,7 +77,7 @@ class ScanSyncTest {
         store.clean(listOf(changed, songs[1]))
         assertFalse(store.wants(songs[1]))
         assertTrue(store.wants(songs[2]) && store.wants(songs[0]))
-        assertEquals(1, temp.root.resolve("scan").list()!!.size)
+        assertEquals("its parts and its end", 2, temp.root.resolve("scan").list()!!.size)
     }
 
     @Test fun `songs already scanned make room, and are not prepared again`() {
@@ -92,14 +92,93 @@ class ScanSyncTest {
         assertFalse(songs[0].key in asked)
         open()
         assertTrue(songs.none(store::wants))
-        time += 2000
+        time += 30L * 24 * 3_600_000
         songs.forEach(store::scanned)
-        time += 2000
+        val before = store.used
         store.clean(songs)
+        assertEquals("nothing leaves with time", before, store.used)
+        store.clean(songs, limit = 0)
         assertEquals(0, store.used)
         assertTrue(songs.none(store::wants) && songs.all(store::wasScanned))
-        store.forgetScans()
-        assertTrue(songs.all(store::wants))
+        assertTrue("not back by themselves", songs.none(store::lacks))
+        open()
+        assertTrue(songs.none(store::lacks))
+        store.played(songs[0])
+        assertTrue("used again", store.lacks(songs[0]) && !store.lacks(songs[1]))
+        store.restore()
+        assertTrue(songs.all(store::lacks) && songs.none(store::wants))
+    }
+
+    @Test fun `the songs played least recently leave first, a tenth of the room at once`() {
+        sync().run(songs)
+        songs.forEach(store::scanned)
+        val used = store.used
+        store.clean(songs, limit = used)
+        assertEquals("nothing below the limit", used, store.used)
+        for (song in listOf(0, 5)) { time += 60_000; store.played(songs[song]) }
+        open()
+        store.clean(songs, limit = used - 1)
+        assertTrue(store.used in used * 7 / 10..used * 9 / 10)
+        assertTrue(store.has(songs[0]) && store.has(songs[5]))
+        store.clean(songs, limit = used / 7)
+        assertEquals(listOf(songs[5]), songs.filter(store::has))
+    }
+
+    @Test fun `a song that left comes back once played, in the place of an older one`() {
+        sync().run(songs.take(4))
+        songs.take(4).forEach(store::scanned)
+        val limit = store.used + 3 * 1024 * 1024 - 1
+        time += 60_000
+        for (song in 1..3) store.played(songs[song])
+        store.clean(songs, limit = store.used - 1)
+        assertFalse(store.has(songs[0]) || store.lacks(songs[0]))
+        time += 60_000
+        store.played(songs[0])
+        assertTrue(store.lacks(songs[0]) && !store.wants(songs[0]))
+        open()
+        assertTrue(ScanSync.needed(songs.take(4), store, limit))
+        assertEquals(ScanSync.End.DONE, sync(limit).run(songs.take(4)))
+        assertTrue(store.has(songs[0]))
+        assertFalse(ScanSync.needed(songs.take(4), store, limit))
+    }
+
+    @Test fun `once cleared, nothing comes back before the user asks`() {
+        sync().run(songs.take(3))
+        store.scanned(songs[0])
+        store.empty()
+        open()
+        assertEquals(0, store.used)
+        assertTrue(songs.take(3).none { store.wants(it) || store.lacks(it) })
+        store.restore()
+        assertEquals(listOf(false, true, true), songs.take(3).map(store::wants))
+        assertTrue(store.wasScanned(songs[0]))
+    }
+
+    @Test fun `a cover is shown without the NAS, for a song prepared before its end was kept too`() {
+        store.add(songs[0], file.size.toLong(), listOf(Piece(0, file.copyOf(131072))))
+        val bytes = store.used
+        assertTrue(store.lacks(songs[0]) && !store.wants(songs[0]))
+        asked.clear()
+        assertEquals(ScanSync.End.DONE, sync().run(songs.take(1)))
+        assertEquals("its end alone", 1, asked.size)
+        assertTrue(!store.lacks(songs[0]) && store.used - bytes in 8192L..13_000L)
+        open()
+        assertFalse(store.lacks(songs[0]))
+        reader(songs[0]).use {
+            val data = ByteArray(8192)
+            for ((at, count) in listOf(0L to 8192, file.size - 4155L to 4155, file.size - 128L to 128)) {
+                assertEquals(count, it.read(at, count, data))
+                assertArrayEquals(file.copyOfRange(at.toInt(), at.toInt() + count), data.copyOf(count))
+            }
+        }
+    }
+
+    @Test fun `songs scanned without their parts get them, but only in free room`() {
+        songs.take(2).forEach(store::scanned)
+        assertEquals(ScanSync.End.DONE, sync(limit = 1000).run(songs.take(2)))
+        assertTrue(asked.isEmpty())
+        assertEquals(ScanSync.End.DONE, sync().run(songs.take(2)))
+        assertTrue(songs.take(2).none(store::lacks) && songs.take(2).all(store::wasScanned))
     }
 
     @Test fun `waits while a player reads, and stops when asked`() {
@@ -178,7 +257,6 @@ class ScanSyncTest {
         sync.nudge()
         runs.join(5000)
         assertEquals(ScanSync.End.DONE, end)
-        store.forgetScans()
         cut = true
         open()
         val other = during(pauseMs = 60_000) { false }

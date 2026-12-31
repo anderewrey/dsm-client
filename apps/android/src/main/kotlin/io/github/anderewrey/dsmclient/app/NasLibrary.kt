@@ -138,7 +138,16 @@ object NasLibrary {
                     (if (same) "no change" else "changed") + if (new.astray > 0) ", ${new.astray} in no folder" else "",
             )
         }
-        target.store.clean(new.files)
+        tidy(context)
+    }
+
+    /** Makes room if the songs kept take more than the user wants. */
+    fun tidy(context: Context) {
+        val now = kept(context) ?: return
+        val songs = now.catalog?.files ?: return
+        val before = now.store.used
+        now.store.clean(songs, limit(context))
+        if (now.store.used < before) AppLog.add("cache: ${(before - now.store.used) / 1_000_000} MB left the phone")
     }
 
     /** What the parts may take on disk: the user's limit, or less when the phone is short of room. */
@@ -147,15 +156,13 @@ object NasLibrary {
         return minOf(Sync(context).limitGb * GB, store.used + home(context).usableSpace - LEFT_FREE).coerceAtLeast(0)
     }
 
-    /** [prepared] songs are on the phone and [left] are not; those a player has [scanned] need nothing any more. */
+    /** [prepared] songs are on the phone, [left] are not and no player has [scanned] them. */
     class State(
         val title: String, val text: String, val running: Boolean = false,
-        val prepared: Int = 0, val left: Int = 0, val scanned: Int = 0, val known: Boolean = false,
-    ) {
-        val percent get() = percent(prepared, left)
-    }
+        val prepared: Int = 0, val left: Int = 0, val songs: Int = 0, val percent: Int = 0, val used: Long = 0, val known: Boolean = false,
+    )
 
-    fun percent(prepared: Int, left: Int) = if (prepared + left == 0) 100 else (prepared * 100L / (prepared + left)).toInt()
+    fun percent(prepared: Int, songs: Int) = if (songs == 0) 0 else (prepared * 100L / songs).toInt()
 
     /** For the screen. Looks at every song: not for the main thread. */
     fun state(context: Context): State {
@@ -163,13 +170,15 @@ object NasLibrary {
         val store = store(context) ?: return State("", "")
         val left = catalog.files.count(store::wants)
         val scanned = catalog.files.count(store::wasScanned)
-        val prepared = catalog.files.size - left - scanned
+        val songs = catalog.files.size
+        val prepared = catalog.files.count(store::has)
         val limit = limit(context)
         val now = sync
         val on = now != null || Sync(context).on
-        val percent = percent(prepared, left)
+        val done = left == 0 && (on || prepared == songs)
+        val percent = if (done) 100 else percent(prepared, songs)
         val title = when {
-            left == 0 -> context.getString(R.string.sync_title_done)
+            done -> context.getString(R.string.sync_title_done)
             on -> context.getString(R.string.sync_title_on, percent)
             prepared > 0 -> context.getString(R.string.sync_title_stopped, percent)
             else -> context.getString(R.string.sync_title_new)
@@ -180,21 +189,21 @@ object NasLibrary {
             now != null && now.waiting -> context.getString(R.string.sync_waiting)
             now != null && now.slow -> context.getString(R.string.sync_slow)
             now != null -> context.getString(R.string.sync_running)
-            left == 0 -> context.getString(R.string.sync_done)
             lastEnd == ScanSync.End.FULL -> context.getString(R.string.sync_full, English.size(context, limit))
+            done -> context.getString(R.string.sync_done)
             lastEnd == ScanSync.End.LOGIN -> context.getString(R.string.sync_login)
             on && lastEnd != ScanSync.End.DONE -> context.getString(R.string.sync_later)
             else -> context.getString(
-                R.string.sync_needs, left, English.size(context, minOf(ScanSync.estimate(left, store.used, limit), limit)),
+                R.string.sync_needs, songs - prepared, English.size(context, minOf(ScanSync.estimate(songs - prepared, store.used, limit), limit)),
                 English.size(context, home(context).usableSpace),
             )
         }
         // Without it, "0 B" looks like a failure when nothing was asked.
         if (on || store.used > 0) {
-            lines += context.getString(R.string.sync_space, prepared, prepared + left, English.size(context, store.used), English.size(context, limit))
+            lines += context.getString(R.string.sync_space, prepared, songs, English.size(context, store.used), English.size(context, limit))
         }
         if (scanned > 0) lines += context.getString(R.string.sync_scanned, scanned)
-        return State(title, lines.joinToString("\n\n"), now != null, prepared, left, scanned, known = true)
+        return State(title, lines.joinToString("\n\n"), now != null, prepared, left, songs, percent, store.used, known = true)
     }
 
     /** The user's choices. */

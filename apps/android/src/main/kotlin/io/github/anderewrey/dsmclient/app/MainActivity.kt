@@ -52,6 +52,8 @@ class MainActivity : Activity() {
     private val sync by lazy { findViewById<View>(R.id.sync) }
     private val syncStatus by lazy { findViewById<TextView>(R.id.sync_status) }
     private val syncBattery by lazy { findViewById<Button>(R.id.sync_battery) }
+    private val cacheSpace by lazy { findViewById<TextView>(R.id.cache_space) }
+    private val cacheClear by lazy { findViewById<Button>(R.id.cache_clear) }
     private val syncAction by lazy { findViewById<Button>(R.id.sync_action) }
     private val syncLimit by lazy { findViewById<Button>(R.id.sync_limit) }
     private val syncPercent by lazy { findViewById<TextView>(R.id.sync_percent) }
@@ -79,6 +81,7 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.debug).setOnClickListener { startActivity(Intent(this, DebugActivity::class.java)) }
         syncAction.setOnClickListener { prepare() }
         syncLimit.setOnClickListener { chooseLimit() }
+        cacheClear.setOnClickListener { clearCache() }
         syncBattery.setOnClickListener {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
@@ -210,13 +213,16 @@ class MainActivity : Activity() {
         if (!loggedIn) return
         val now = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
         state = now
+        showCache()
         if (syncPercent.text.toString() != now.title) syncPercent.text = now.title
         syncBar.progress = now.percent
         syncBar.isIndeterminate = !now.known
         syncBar.visibility = if (!now.known || now.running || now.prepared > 0) View.VISIBLE else View.GONE
         if (syncStatus.text.toString() != now.text) syncStatus.text = now.text
-        syncAction.setText(if (going(now)) R.string.sync_stop else if (now.left == 0) R.string.sync_again else R.string.sync_start)
-        syncAction.isEnabled = now.known && now.prepared + now.left + now.scanned > 0
+        syncAction.setText(if (going(now)) R.string.sync_stop else R.string.sync_start)
+        syncAction.isEnabled = now.songs > 0
+        // With everything there, new songs follow by themselves.
+        syncAction.visibility = if (now.known && now.prepared == now.songs && !now.running) View.GONE else View.VISIBLE
         syncBattery.visibility = if (NasLibrary.Sync(this).on && now.left > 0 && Power.restricted(this)) View.VISIBLE else View.GONE
     }
 
@@ -231,7 +237,7 @@ class MainActivity : Activity() {
             choice.on = false
             SyncJob.cancel(this)
         } else {
-            if (now.left == 0) NasLibrary.store(this)?.forgetScans()
+            NasLibrary.store(this)?.restore()
             choice.on = true
             SyncJob.start(this, shown = true)
         }
@@ -250,6 +256,37 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showCache() {
+        cacheSpace.text = getString(R.string.cache_space, English.size(this, state?.used ?: 0))
+        cacheClear.isEnabled = (state?.used ?: 0) > 0
+    }
+
+    /** A smaller choice applies at once. */
+    private fun tidy() = scope.launch {
+        withContext(Dispatchers.Default) { NasLibrary.tidy(this@MainActivity) }
+        showSync()
+    }
+
+    private fun clearCache() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.cache_clear)
+            .setMessage(R.string.cache_clear_help)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.cache_clear) { _, _ ->
+                // Otherwise it would come back at once.
+                NasLibrary.Sync(this).on = false
+                SyncJob.cancel(this)
+                scope.launch {
+                    while (NasLibrary.sync != null) delay(100)
+                    withContext(Dispatchers.Default) { NasLibrary.store(this@MainActivity)?.empty() }
+                    SharedNas.blocks.clear()
+                    AppLog.add("cache: cleared")
+                    showSync()
+                }
+            }
+            .show()
+    }
+
     private fun chooseLimit() {
         val choice = NasLibrary.Sync(this)
         AlertDialog.Builder(this)
@@ -257,7 +294,7 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(NasLibrary.limits.map { getString(R.string.sync_gb, it) }.toTypedArray(), NasLibrary.limits.indexOf(choice.limitGb)) { dialog, which ->
                 choice.limitGb = NasLibrary.limits[which]
                 dialog.dismiss()
-                scope.launch { showSync() }
+                tidy()
             }
             .show()
     }

@@ -190,6 +190,7 @@ class NasDocuments : DocumentsProvider() {
                 val places = reader.runs().size
                 opening.close(reader.downloaded, places, samples.all)
                 if (opening.wasScan(places, samples.all)) runCatching { store?.scanned(item) }
+                if (opening.playing) runCatching { store?.played(item) }
                 PlayerTrace.note { "$caller closes \"$documentId\" ($song), ${item.size} bytes long, reads $reads" }
                 reader.close()
                 thread.quitSafely()

@@ -150,7 +150,9 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     44 KB at each place (0.34 MB per song, 55 % of the songs need nothing more, 1.2 request more on average), or 108 KB when all
     of it fits in the limit (0.6 MB, 74 %, 0.5 request).
   - For 7642 songs: about 2.6 GB, or 4.6 GB with a limit of 6 GB. The limit is a setting, 4 GB by default (not the author's choice yet),
-    and 2 GB of the phone stay free. The parts of a song go a day after its scan, or sooner if their room is needed.
+    and 2 GB of the phone stay free. What is kept is a cache (author's choice, 2026-12-31): nothing leaves below the
+    size chosen in Settings, "Clean up above". Above it the songs played least recently leave first, a tenth of the size at once. A song that
+    left comes back once played, or when the user starts the preparation again. Showing a cover or scanning is not playing.
   - The user starts it. Then new songs are prepared by themselves. It gives way to a player that waits for the NAS.
   - Without network or NAS it waits for it, 10 min at most, tries again after 1 s, then up to every minute, and at once when Android
     announces a network. After that Android starts it again, one minute later after each failure. A refused login ends it. On
@@ -182,6 +184,9 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     places themselves. Those missed so far are prepared for nothing, once.
   - The author's report on that version (build 122, 2026-12-31): "Tout a réussi". No log and no detail: how long it took, and whether
     the screen was off, are not known.
+  - Musicolet keeps only 5.4 MB for the whole collection, and opens a song again to show its cover: its first 50 to 110 KB and its last
+    8 KB (logs of v29). The end was not kept, so each cover still asked the NAS: it is now, and added to the songs already prepared.
+    7396 songs take 2.6 GB, 350 KB each, of which at most 192 KB are the middle places, only good for a scan.
   - Home tells apart the songs prepared and those a player has already scanned, and says when nothing was started (2026-12-31:
     "2 %" and "0 B" side by side looked like a failure to the author).
   - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once

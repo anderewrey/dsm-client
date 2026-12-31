@@ -42,8 +42,8 @@
     <string name="sync_title_on">Preparation: %1$d %%</string>
     <string name="sync_title_stopped">Preparation: stopped at %1$d %%</string>
     <string name="sync_title_done">Preparation: done</string>
-    <string name="sync_scanned">Songs already scanned by your player: %1$d. They need no preparation.</string>
-    <string name="sync_help">Optional: downloads ahead what a player reads of each song to scan it.</string>
+    <string name="sync_scanned">Songs already scanned by your player: %1$d.</string>
+    <string name="sync_help">Optional: keeps on this phone the start of each song, and the few places a player reads to scan it. Scans are faster, and covers and song starts do not wait for the NAS.</string>
     <string name="sync_channel">Preparing the songs for a scan</string>
     <string name="sync_listing">Asking the NAS for its songs…</string>
     <string name="sync_running">Downloading. You can leave this screen.</string>
@@ -52,22 +52,25 @@
     <string name="sync_offline">Waiting for the network or the NAS. Goes on by itself.</string>
     <string name="sync_login">The NAS asks for a new login: log out, then log in again.</string>
     <string name="sync_battery">This phone stops the app in the background: allow it in Battery</string>
-    <string name="sync_done">Everything is ready: scan the folders in your player. The space is freed the day after.</string>
-    <string name="sync_full">The %1$s allowed are used. Scan in your player the first folders, then come back and go on.</string>
+    <string name="sync_done">Everything is ready, and stays on this phone.</string>
+    <string name="sync_full">The cache is full: %1$s. Raise “Clean up above” in Settings, or scan the first folders in your player, then go on.</string>
     <string name="sync_later">Goes on by itself, once the network allows it.</string>
-    <string name="sync_needs">Songs to prepare: %1$d. They take about %2$s for a while, %3$s are free.</string>
+    <string name="sync_needs">Songs to prepare: %1$d. They take about %2$s, %3$s are free.</string>
     <string name="sync_start">Prepare the songs</string>
     <string name="sync_stop">Stop</string>
-    <string name="sync_again">Prepare all again</string>
-    <string name="sync_limit">Space allowed: %1$d GB</string>
-    <string name="sync_limit_title">Space for the songs prepared</string>
+    <string name="cache">Cache</string>
+    <string name="cache_space">%1$s used on this phone. Nothing leaves below the size chosen here. Above it, the songs played least recently leave first.</string>
+    <string name="cache_clear">Clear cache</string>
+    <string name="cache_clear_help">What is kept of the songs leaves this phone, and the preparation stops. You stay logged in, and your player keeps its folders.</string>
+    <string name="sync_limit">Clean up above: %1$d GB</string>
+    <string name="sync_limit_title">Clean up above</string>
     <string name="sync_gb">%1$d GB</string>
 
     <string name="home">Home</string>
     <string name="explore">Explore</string>
     <string name="settings">Settings</string>
     <string name="explore_logged_out">Log in first, on the Home screen.</string>
-    <string name="sync_space">Songs prepared: %1$d of %2$d. Space used: %3$s of the %4$s allowed.</string>
+    <string name="sync_space">Songs on this phone: %1$d of %2$d. Space used: %3$s of %4$s.</string>
     <string name="sync_wifi">Prepare the songs on Wi-Fi only</string>
 
     <string name="report_title">Audio Station</string>

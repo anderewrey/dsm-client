@@ -14,13 +14,15 @@ import java.security.MessageDigest
 class Piece(val at: Long, val bytes: ByteArray)
 
 /**
- * The parts of the songs that a player reads to scan them, kept on disk in [dir], one file per song. A song that was
- * scanned is remembered as such: its parts go when their room is needed, or after [keepMs].
+ * The parts of the songs that a player reads to scan them, kept on disk in [dir]: one file per song, and one for its end.
+ * They stay after the scan: a player reads the start and the end again to show the cover, and the start to play. When
+ * they take too much room, those of the songs played least recently leave, a tenth of the room at once.
  *
  * A song that changes on the NAS (size, name or tags) is another one here.
  */
-class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000L, private val now: () -> Long = System::currentTimeMillis) {
-    private class Entry(val size: Long, val scannedAt: Long)
+class ScanStore(private val dir: File, private val now: () -> Long = System::currentTimeMillis) {
+    /** [size] is what it takes on disk, 0 without parts. They are [gone] when they were here and left: not wanted back by themselves. */
+    private data class Entry(val size: Long = 0, val scannedAt: Long = 0, val usedAt: Long = 0, val end: Boolean = false, val gone: Boolean = false)
 
     // By name of file. Guarded by this.
     private val entries = HashMap<String, Entry>()
@@ -32,17 +34,23 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
 
     init {
         dir.mkdirs()
+        val ends = HashMap<String, File>()
         for (file in dir.listFiles().orEmpty()) {
             val name = file.name.substringBeforeLast('.')
             when (file.extension) {
-                DATA -> put(name, Entry(file.length(), entries[name]?.scannedAt ?: 0))
-                SCANNED -> put(name, Entry(entries[name]?.size ?: 0, file.lastModified()))
+                DATA -> put(name) { it.copy(size = it.size + file.length(), usedAt = maxOf(it.usedAt, file.lastModified())) }
+                SCANNED -> put(name) { it.copy(scannedAt = file.lastModified(), usedAt = maxOf(it.usedAt, file.lastModified())) }
+                END -> ends[name] = file
+                GONE -> put(name) { it.copy(gone = true) }
                 else -> file.delete() // Interrupted while writing.
             }
         }
+        for ((name, file) in ends) {
+            if (has(name)) put(name) { it.copy(size = it.size + file.length(), end = true) } else file.delete()
+        }
     }
 
-    /** Neither here nor scanned already. */
+    /** Neither here, nor scanned already, nor gone. */
     @Synchronized
     fun wants(song: NasItem) = song.version !in entries
 
@@ -50,12 +58,42 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
     fun wasScanned(song: NasItem) = (entries[song.version]?.scannedAt ?: 0) != 0L
 
     @Synchronized
-    fun has(song: NasItem) = (entries[song.version]?.size ?: 0) > 0
+    fun has(song: NasItem) = has(song.version)
+
+    private fun has(name: String) = (entries[name]?.size ?: 0) > 0
+
+    /** Not all here, scanned or not, and not gone. */
+    @Synchronized
+    fun lacks(song: NasItem): Boolean {
+        val entry = entries[song.version] ?: return true
+        return !entry.gone && !entry.end
+    }
 
     /** [total] is the size of the whole song. */
     fun add(song: NasItem, total: Long, pieces: List<Piece>) {
-        val name = song.version
-        val new = File(dir, "$name.new")
+        val file = write(song.version, DATA, total, pieces)
+        synchronized(this) {
+            // An end from before would be of another size.
+            File(dir, "${song.version}.$END").delete()
+            File(dir, "${song.version}.$GONE").delete()
+            put(song.version) { it.copy(size = file.length(), usedAt = now(), end = false, gone = false) }
+        }
+    }
+
+    /** The end of a song whose other parts are here. */
+    fun addEnd(song: NasItem, total: Long, end: Piece) {
+        val file = write(song.version, END, total, listOf(end))
+        synchronized(this) {
+            // Its other parts may have left meanwhile.
+            if (has(song) && lacks(song)) put(song.version) { it.copy(size = it.size + file.length(), end = true) } else if (!has(song)) file.delete()
+        }
+    }
+
+    /** Size of the whole song, from its parts. */
+    fun total(song: NasItem): Long = File(dir, "${song.version}.$DATA").inputStream().use { DataInputStream(it).readLong() }
+
+    private fun write(name: String, kind: String, total: Long, pieces: List<Piece>): File {
+        val new = File(dir, "$name.$kind.new")
         DataOutputStream(new.outputStream().buffered()).use { out ->
             out.writeLong(total)
             out.writeInt(pieces.size)
@@ -65,61 +103,105 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
             }
             for (piece in pieces) out.write(piece.bytes)
         }
-        synchronized(this) {
-            if (!new.renameTo(File(dir, "$name.$DATA"))) throw IOException("not saved")
-            put(name, Entry(File(dir, "$name.$DATA").length(), entries[name]?.scannedAt ?: 0))
+        return File(dir, "$name.$kind").also {
+            if (!new.renameTo(it)) throw IOException("not saved")
+            it.setLastModified(now())
         }
     }
 
     /** The parts of a song, to read from; null if there are none. */
     fun open(song: NasItem): Kept? {
-        if (!has(song)) return null
+        val name = song.version
+        val data = File(dir, "$name.$DATA")
+        val end = synchronized(this) {
+            if (!has(name)) return null
+            entries.getValue(name).end
+        }
         return try {
-            Kept(File(dir, "${song.version}.$DATA"))
+            Kept(data, if (end) File(dir, "$name.$END") else null)
         } catch (e: IOException) {
             null
         }
     }
 
+    /** A player played it: it stays, or comes back at the next occasion. Not for a cover shown or a scan. */
+    @Synchronized
+    fun played(song: NasItem) {
+        val name = song.version
+        val entry = entries[name] ?: return
+        if (entry.gone) back(name)
+        if (name !in entries) return
+        for (kind in listOf(DATA, SCANNED)) File(dir, "$name.$kind").setLastModified(now())
+        put(name) { it.copy(usedAt = now()) }
+    }
+
     @Synchronized
     fun scanned(song: NasItem) {
         val name = song.version
+        if (entries[name]?.scannedAt?.let { it != 0L } == true) return // A second scan does not make it a song in use.
         val mark = File(dir, "$name.$SCANNED")
-        if (!mark.createNewFile()) mark.setLastModified(now())
-        put(name, Entry(entries[name]?.size ?: 0, now()))
+        mark.createNewFile()
+        mark.setLastModified(now())
+        put(name) { it.copy(scannedAt = now(), usedAt = maxOf(it.usedAt, now())) }
     }
 
     /** The song changed on the NAS under the same name. */
     @Synchronized
     fun drop(song: NasItem) = delete(song.version)
 
-    /** Everything is to be prepared again. */
+    /** What is gone is wanted again. */
     @Synchronized
-    fun forgetScans() {
-        for ((name, entry) in entries.toMap()) if (entry.scannedAt != 0L) {
-            File(dir, "$name.$SCANNED").delete()
-            if (entry.size > 0) put(name, Entry(entry.size, 0)) else entries.remove(name)
-        }
+    fun restore() {
+        for ((name, entry) in entries.toMap()) if (entry.gone) back(name)
     }
 
-    /** Forgets the songs that are not on the NAS any more, and the parts of those scanned long ago. */
+    private fun back(name: String) {
+        File(dir, "$name.$GONE").delete()
+        if (entries.getValue(name).scannedAt == 0L) entries.remove(name) else put(name) { it.copy(gone = false) }
+    }
+
+    /** All the parts leave. What was scanned is still known. */
     @Synchronized
-    fun clean(songs: Collection<NasItem>) {
+    fun empty() {
+        for ((name, entry) in entries.toMap()) if (entry.size > 0) free(name)
+    }
+
+    /** Forgets the songs that are not on the NAS any more, and makes room when there is more than [limit]. */
+    @Synchronized
+    fun clean(songs: Collection<NasItem>, limit: Long = Long.MAX_VALUE) {
         val names = songs.mapTo(HashSet(), NasItem::version)
-        for ((name, entry) in entries.toMap()) {
-            if (name !in names) delete(name) else if (entry.scannedAt != 0L && now() - entry.scannedAt > keepMs) free(name)
-        }
+        for (name in entries.keys.toList()) if (name !in names) delete(name)
+        room(0, limit) { true }
     }
 
-    /** Whether [bytes] more stay within [limit], once the parts of songs already scanned are gone. */
+    /**
+     * Whether [bytes] more for [song] stay within [limit], once others have left: those already scanned for a song that was
+     * not, those played longer ago for another.
+     */
     @Synchronized
-    fun room(bytes: Long, limit: Long): Boolean {
+    fun room(song: NasItem, bytes: Long, limit: Long): Boolean {
+        val own = entries[song.version] ?: return room(bytes, limit) { it.scannedAt != 0L }
+        return room(bytes, limit) { it.usedAt < own.usedAt }
+    }
+
+    /** Whether [room] could say yes. Removes nothing. */
+    @Synchronized
+    fun mayEnter(song: NasItem, bytes: Long, limit: Long): Boolean {
         if (used + bytes <= limit) return true
-        for ((name, _) in entries.filter { it.value.scannedAt != 0L && it.value.size > 0 }.toList().sortedBy { it.second.scannedAt }) {
+        val own = entries[song.version] ?: return true
+        return oldest() < own.usedAt
+    }
+
+    private fun oldest() = entries.values.filter { it.size > 0 }.minOfOrNull { it.usedAt } ?: Long.MAX_VALUE
+
+    private fun room(bytes: Long, limit: Long, mayLeave: (Entry) -> Boolean): Boolean {
+        if (used + bytes <= limit) return true
+        // More than needed, or every new song would clean up again.
+        for ((name, _) in entries.filter { it.value.size > 0 && mayLeave(it.value) }.toList().sortedBy { it.second.usedAt }) {
             free(name)
-            if (used + bytes <= limit) return true
+            if (used + bytes <= limit - limit / 10) return true
         }
-        return false
+        return used + bytes <= limit
     }
 
     @Synchronized
@@ -130,29 +212,55 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
         dir.mkdirs()
     }
 
-    private fun put(name: String, entry: Entry) {
-        used += entry.size - (entries.put(name, entry)?.size ?: 0)
+    private fun put(name: String, change: (Entry) -> Entry) {
+        val old = entries[name] ?: Entry()
+        val new = change(old)
+        entries[name] = new
+        used += new.size - old.size
     }
 
     private fun free(name: String) {
         File(dir, "$name.$DATA").delete()
-        put(name, Entry(0, entries.getValue(name).scannedAt))
+        File(dir, "$name.$END").delete()
+        File(dir, "$name.$GONE").createNewFile()
+        put(name) { Entry(scannedAt = it.scannedAt, usedAt = it.usedAt, gone = true) }
     }
 
     private fun delete(name: String) {
-        File(dir, "$name.$DATA").delete()
-        File(dir, "$name.$SCANNED").delete()
+        for (kind in listOf(DATA, END, SCANNED, GONE)) File(dir, "$name.$kind").delete()
         used -= entries.remove(name)?.size ?: 0
     }
 
     /** The parts of one song. Read by one thread at a time. */
-    class Kept(file: File) : AutoCloseable {
+    class Kept(file: File, end: File? = null) : AutoCloseable {
+        private val files = mutableListOf<Parts>()
+
+        /** Size of the whole song. */
+        val total: Long
+
+        init {
+            try {
+                files += Parts(file)
+                if (end != null) files += Parts(end)
+            } catch (e: IOException) {
+                close()
+                throw e
+            }
+            total = files[0].total
+        }
+
+        /** Fills [data] with [count] bytes from [position], or gives false if one of them is not here. */
+        fun read(position: Long, count: Int, data: ByteArray): Boolean = files.any { it.read(position, count, data) }
+
+        override fun close() = files.forEach(Parts::close)
+    }
+
+    /** One file of parts. */
+    private class Parts(file: File) : AutoCloseable {
         private class Part(val at: Long, val size: Int, val place: Long)
 
         private val from = RandomAccessFile(file, "r")
         private val parts: List<Part>
-
-        /** Size of the whole song. */
         val total: Long
 
         init {
@@ -168,7 +276,6 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
             }
         }
 
-        /** Fills [data] with [count] bytes from [position], or gives false if one of them is not here. */
         fun read(position: Long, count: Int, data: ByteArray): Boolean {
             val part = parts.find { position >= it.at && position + count <= it.at + it.size } ?: return false
             from.seek(part.place + position - part.at)
@@ -181,7 +288,9 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
 
     companion object {
         private const val DATA = "part"
+        private const val END = "end"
         private const val SCANNED = "scanned"
+        private const val GONE = "gone"
 
         fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
     }

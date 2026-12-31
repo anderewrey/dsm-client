@@ -15,7 +15,7 @@ It does not play music, and installs nothing on the NAS.
 
 The app has three screens. **Home**: the login, and the preparation of the songs for a faster scan. **Explore**: what Audio Station
 answers right now, beside what the app offers to the players and what they last asked for, to tell where a problem comes from.
-**Settings**: the space and the network allowed, **Debug** (the log for now), the logout. The app is in English only. It plays nothing.
+**Settings**: the size of the cache and a button to clear it, the network allowed, **Debug** (the log for now), the logout. The app is in English only. It plays nothing.
 
 | Player | State |
 |---|---|
@@ -34,6 +34,7 @@ These trials were made with the test app this one comes from.
 - The preparation goes on while the phone sleeps when it was started from the screen, on Android 14 and later. Otherwise the
   sleep of the phone puts it off. When the network or the NAS is gone, it waits and goes on by itself. Two things stop it that the app cannot
   change: a battery setting that restricts the app (it then shows a button to the setting), and Samsung's "sleeping apps".
+- The cache holds the start, the end and a few places of each song, for scans, covers and the first seconds: not whole songs.
 - Nothing offline yet.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
