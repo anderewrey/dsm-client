@@ -41,7 +41,7 @@ These trials were made with the test app this one comes from.
   song, the places that only a scan reads leave. To scan everything again then takes the NAS, about as without preparation.
 - Without a network, a song that is not whole on the phone cannot be played. From 10 s after Android lost the network, a player that opens it is
   refused, or gets the song without its sound, or its start then an end or an error: a choice in Settings, as players differ. Musicolet falls silent
-  with the last two. Refused, the song does not show the cover inside it either. With a network but no answer from the NAS, only
+  with the last two. Refused (the default), Musicolet stays at 0:00 until another song is chosen, and the song does not show the cover inside it either. With a network but no answer from the NAS, only
   the last two apply.
 - A song that loses the network while it plays waits about 30 s for it, then ends. What was received stays, and is never taken for the whole song.
 - The first time, a cover waits for the NAS. Later it comes from the phone, and a change on the NAS shows one time later.

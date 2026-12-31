@@ -220,7 +220,10 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     error alike: the 128 KB kept play for 2 to 3 s, Musicolet opens the next song under the title of the first, and when that one stops too it opens
     nothing more and falls silent. So the song must fail before it plays. Two more choices, to try: the song is refused (the default), or opened with its tags but
     zeros for its sound, which may keep its cover. A play cannot be told from a cover when a song is opened, so refusing takes both.
-  - A song cut in the middle ends in the same way. If the next one is whole, it plays; if not, it is now refused. What Musicolet then does is to see.
+  - Tried by the author on build 138: refusing works and stays the default. Musicolet stays at 0:00 and does not seem to go on by itself: in the log
+    nothing more is asked for 12 s after the refusals. An end of file and an error still give 2 to 3 s of a second song. Without sound: Musicolet
+    reads the whole file in about 0.15 s, with no error; what the author saw or heard then is not known. All four choices stay, for other players.
+  - A song cut in the middle ends in the same way. If the next one is whole, it plays; if not, it is now refused. Not seen on the phone yet.
   - The next song is never guessed (author, 2026-12-31): the order may be random. Musicolet itself opens it only some 5 s before the end of the
     one that plays.
 
