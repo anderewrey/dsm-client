@@ -41,7 +41,7 @@ android {
         signingConfigs.create("release") {
             storeFile = file(keystore)
             storePassword = System.getenv("APP_KEYSTORE_PASSWORD")
-            keyAlias = "app"
+            keyAlias = "dsm-client"
             keyPassword = System.getenv("APP_KEYSTORE_PASSWORD")
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")

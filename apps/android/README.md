@@ -47,7 +47,7 @@ export ANDROID_NDK_HOME=...            # and ANDROID_HOME, or sdk.dir in local.p
 `-PtracePlayers=true` makes the log tell every call of the players, **with the real names of folders and files**. Without
 it, that code is not compiled. The log masks the addresses of the NAS and the session in every build.
 
-A release is signed when `APP_KEYSTORE` (path) and `APP_KEYSTORE_PASSWORD` are set; the alias of the key is `app`.
+A release is signed when `APP_KEYSTORE` (path) and `APP_KEYSTORE_PASSWORD` are set; the alias of the key is `dsm-client`.
 
 ### The signing key
 
@@ -55,13 +55,16 @@ Made once, on the computer of the owner of the repository (2026-12-31). To make 
 refuse it as an update. For a fork, with a JDK:
 
 ```sh
-keytool -genkeypair -keystore app.p12 -storetype PKCS12 -alias app \
+keytool -genkeypair -keystore app.p12 -storetype PKCS12 -alias dsm-client \
     -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA -validity 18250 -dname "CN=dsm-client"
 base64 -w 0 app.p12                    # the text of APP_KEYSTORE_BASE64
 ```
 
 `keytool` asks for the password: 20 characters or more, made by a password manager. The CI takes both from the repository's
 [Actions secrets](https://github.com/anderewrey/dsm-client/settings/secrets/actions), `APP_KEYSTORE_PASSWORD` and `APP_KEYSTORE_BASE64`.
+
+SHA-256 of the certificate of DSM Audio, to check an APK with `apksigner verify --print-certs`:
+`0713f05f55a29b88be8d2346bdf6da833a18b8d00c338c9343e7eef012b06a50`.
 
 **Keep a copy of the file and of the password.** GitHub never shows a secret again, and without the key no update can be installed
 over the app.
