@@ -15,12 +15,10 @@ data class NasItem(
     val size: Long? = null,
     val tags: Map<String, Any?> = emptyMap(),
     val id: String = "",
-    /** Shown before the name, but not in the id, which stays the same when a song moves in its playlist. */
-    val rank: String = "",
 )
 
 /**
- * Names what the NAS holds by its path: `/Artist/song.mp3`, or `playlists:/Rock/song.mp3` from another [root]. A player may show this id, look for the extension
+ * Names what the NAS holds by its path: `/Artist/song.mp3`. A player may show this id, look for the extension
  * in it, or keep it, whatever number Audio Station gives the song later. Finding an id again after a restart lists the
  * folders of its path.
  */
@@ -40,13 +38,10 @@ class NasTree(
     fun find(id: String): NasItem {
         if (id == root.id) return root
         known[id]?.let { return it }
-        if (id !in this) throw FileNotFoundException("not a folder or a song")
+        if (!contains(root.id, id)) throw FileNotFoundException("not a folder or a song")
         return children(find(parentOf(id))).find { it.id == id }
             ?: throw FileNotFoundException("not on the NAS any more")
     }
-
-    /** If [id] is of this tree, and not of another root. */
-    operator fun contains(id: String) = contains(root.id, id)
 
     /** The id of the folder that holds [id]. */
     fun parentOf(id: String) = id.substringBeforeLast('/').ifEmpty { "/" }
@@ -85,10 +80,4 @@ class NasTree(
             item.copy(name = name)
         }
     }
-}
-
-/** Numbers [songs] from 1, all with as many digits: `007 `. */
-fun ranked(songs: List<NasItem>): List<NasItem> {
-    val digits = maxOf(3, songs.size.toString().length)
-    return songs.mapIndexed { i, song -> song.copy(rank = "${(i + 1).toString().padStart(digits, '0')} ") }
 }

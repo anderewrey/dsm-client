@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="playlists">%1$s : playlists</string>
-
     <string name="intro">Ouvre la musique de votre NAS Synology aux lecteurs de musique de ce téléphone.</string>
     <string name="nas">Adresse ou identifiant QuickConnect</string>
     <string name="account">Compte</string>
