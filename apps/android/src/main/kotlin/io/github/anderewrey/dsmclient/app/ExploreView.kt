@@ -41,7 +41,11 @@ import kotlinx.coroutines.withContext
 @SuppressLint("ViewConstructor")
 class ExploreView(activity: Activity, private val scope: CoroutineScope) : LinearLayout(activity) {
     private class Page(val of: Told, val compares: Boolean) {
+        /** What it showed, and where the list was: to find both again on the way back. */
+        var answer: Timed? = null
+        var rows: List<Row>? = null
         var place = 0
+        var top = 0
     }
 
     private sealed interface Row {
@@ -68,6 +72,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(reportScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         list.adapter = rows
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> rows.placed() }
         list.setOnItemClickListener { _, _, position, _ ->
             when (val row = rows.items[position]) {
                 is Row.Item -> open(Page(row.told, compares = row.told.kind == Told.Kind.SONG))
@@ -90,30 +95,33 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
     private fun getString(id: Int, vararg with: Any?): String = resources.getString(id, *with)
 
     private fun open(page: Page) {
-        pages.lastOrNull()?.place = list.firstVisiblePosition
+        pages.lastOrNull()?.let {
+            it.place = list.firstVisiblePosition
+            it.top = list.getChildAt(0)?.top ?: 0
+        }
         pages += page
         show()
     }
 
-    /** Asks again, on the way back too: nothing here is an old answer. */
+    /** Asks when a page is opened. On the way back, it is as it was left, with the time of its answer. */
     private fun show() {
         val page = pages.last()
         job?.cancel()
         heading.text = page.of.title.ifEmpty { getString(R.string.report_untitled) }
         list.visibility = if (page.compares) View.GONE else View.VISIBLE
         reportScroll.visibility = if (page.compares) View.VISIBLE else View.GONE
-        if (page.of.kind == Told.Kind.TOP) return rows.show(top())
-        if (page.compares) report.show(getString(R.string.report_asking)) else rows.show(listOf(Row.Text(getString(R.string.report_asking))))
+        if (page.of.kind == Told.Kind.TOP) return place(page, page.rows ?: top())
+        val kept = page.rows
+        if (page.compares) report.show(getString(R.string.report_asking)) else if (kept != null) place(page, kept) else rows.show(listOf(Row.Text(getString(R.string.report_asking))))
         job = scope.launch {
             try {
                 if (page.compares) compare(page.of) else {
-                    val answer = ask(page.of)
-                    val content = content(page.of, answer)
-                    rows.show(content)
-                    list.setSelection(page.place)
+                    val answer = page.answer ?: ask(page.of)
+                    val content = kept ?: content(page.of, answer).also { place(page, it) }
+                    page.answer = answer
                     content.filterIsInstance<Row.Compare>().forEach {
                         it.brief = brief(page.of, answer)
-                        rows.notifyDataSetChanged()
+                        rows.refresh()
                     }
                 }
             } catch (e: CancellationException) {
@@ -123,6 +131,12 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
                 if (page.compares) report.show(text) else rows.show(listOf(Row.Text(text)))
             }
         }
+    }
+
+    private fun place(page: Page, content: List<Row>) {
+        page.rows = content
+        rows.show(content)
+        list.setSelectionFromTop(page.place, page.top)
     }
 
     private fun top() = listOf(
@@ -344,10 +358,21 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
     private inner class Rows : BaseAdapter() {
         var items = emptyList<Row>()
             private set
+        private var placing = false
 
         fun show(rows: List<Row>) {
             items = rows
+            placing = true
             notifyDataSetChanged()
+        }
+
+        /** Until the list has drawn new rows, telling it again makes it forget the place it was given, and it draws the latest anyway. */
+        fun refresh() {
+            if (!placing) notifyDataSetChanged()
+        }
+
+        fun placed() {
+            placing = false
         }
 
         override fun getCount() = items.size
@@ -399,7 +424,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
                     null to getString(R.string.report_failed, e::class.simpleName)
                 }
                 covers[cover] = result
-                notifyDataSetChanged()
+                refresh()
             }
         }
     }

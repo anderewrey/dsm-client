@@ -160,7 +160,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     What Samsung adds is not documented for them: the log now tells the state of the battery at each start, and when Android blocks the network.
   - To see on the phone: the time it takes for all, and whether it goes on for hours with the screen off.
   - Listening offline can use the same store: a part may be the whole song.
-- **4h, covers and three screens: written, not run on a phone** (asked by the author, 2026-12-31). First tried in the test app of the
+- **4h, covers and three screens: on the author's phone since 2026-12-31** (asked by the author, 2026-12-31). First tried in the test app of the
   fork (v26 to v29), then moved here.
   - Library: `coverUrl` for a song or a folder, `listArtists`, `listArtistAlbums`. No covers of albums or artists: the calls tried
     mostly answered 404 (`spec/sources.md`). To capture: the lists of artists, and the albums of one.
@@ -171,7 +171,8 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Home (login, preparation), Explore (what Audio Station answers now, beside what the storage offers and what the player last
     asked for), Settings. It is there to check and to choose, never to listen. Playlists are shown there, not offered to players.
     The names it shows never reach the log. In English only, notifications too, and the log is under "Debug", where more
-    tools will come (author's choices, 2026-12-31).
+    tools will come (author's choices, 2026-12-31). Going back in
+    Explore shows the list as it was left, with the time of its answer: open it again to ask again.
   - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once
     per folder, then opens it again and again (64 times in half a minute), from the phone in a few ms. The NAS takes about 0.1 s for an image, twice or
     more the first time in a folder, to find its id. 28 prepared songs were scanned in 1.5 s with no download, 105 that were
