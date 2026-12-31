@@ -140,8 +140,16 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Why not an `.m3u` per playlist, pointing at the songs of the music folders: Fermata joins the path of a song to the address
     of the folder, which means nothing for a folder of another app (from its code). Musicolet has
     "External playlists", which import a file into a playlist of its own (tried by the author, 2026-12-31): probably a copy, to
-    import again after each change on the NAS. Whether the lines of a file can name songs of our storage is open: a playlist
-    of NAS songs that Musicolet exports would show how it writes their path. The numbered folders stay in any case.
+    import again after each change on the NAS. It exports them too. Two
+    exports of the author (2026-12-31): a line is `<folder>/<file>`, with no address and no document id. *Hypothesis*: it is the
+    displayed name of the folder picked in Musicolet, then the path below it. The other rules fit less: our ids then began
+    with `Dossiers/`, which is not in the line, and one of the lines has a folder more than the other, so the first part is not
+    just dropped. It is not relative to the file either, if the song is on the NAS: nothing can be saved next to it.
+    So a line depends on the folder picked: the same song is `Artist/Album/01.mp3` from `Artist`, and `Album/01.mp3` from
+    `Album`. The app does not know which one was picked. Before any code, to know: that the export was of NAS songs, that a
+    file imported again finds and plays them, and whether a line with more folders than the pick is still found.
+    If all is well, the files would best be saved by the app to a folder of the phone, or shown in the playlists storage: which
+    of the two Musicolet's import accepts is open. The numbered folders stay in any case.
   - To see on the phone, in normal use: the order in Musicolet and in Fermata, whether Musicolet shows the songs twice, and
     whether it notices a playlist that changed.
 
