@@ -1,6 +1,6 @@
 # ADR-0011: The LAN is preferred when it answers
 
-Status: proposed
+Status: accepted
 Date: 2026-12-31
 
 ## Context
@@ -26,8 +26,10 @@ This replaces one point of ADR-0008, "The LAN is not preferred"; the rest of it 
 
 ## Evidence
 
-A mock NAS only (`crates/dsm-core/tests/nas.rs`). To accept it: a log at home where the LAN takes over. The gain in speed is not
-known: at home, the first answer took 0.2 s through either address.
+On the author's phone and NAS, at home (2026-12-31): an external address answered in 822 ms and the LAN in 826 ms, the LAN took over,
+and 538 songs were then scanned through it without a failure. Tests in `crates/dsm-core/tests/nas.rs`.
+
+Not known: the gain in speed. Not seen on the phone: a LAN that answers much later.
 
 ## Consequences
 
