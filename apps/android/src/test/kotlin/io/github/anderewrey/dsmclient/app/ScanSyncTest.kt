@@ -118,6 +118,20 @@ class ScanSyncTest {
         assertEquals(ScanSync.End.DONE, sync().run(songs))
     }
 
+    @Test fun `goes on one song at a time while a player plays`() {
+        val now = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        val sync = ScanSync(store, { 1_000_000_000 }, { false }, gentle = { true }, threads = 4, pauseMs = 5) { _, from, to ->
+            most.accumulateAndGet(now.incrementAndGet(), ::maxOf)
+            Thread.sleep(2)
+            now.decrementAndGet()
+            Block(file.copyOfRange(from.toInt(), minOf(to + 1, file.size.toLong()).toInt()), file.size.toLong())
+        }
+        assertEquals(ScanSync.End.DONE, sync.run(songs))
+        assertEquals(1, most.get())
+        assertEquals(0, songs.count(store::wants))
+    }
+
     @Test fun `a short loss of the network leaves no song out`() {
         val failures = java.util.concurrent.atomic.AtomicInteger()
         val sync = ScanSync(store, { 1_000_000_000 }, { false }, threads = 2, pauseMs = 1) { _, from, to ->

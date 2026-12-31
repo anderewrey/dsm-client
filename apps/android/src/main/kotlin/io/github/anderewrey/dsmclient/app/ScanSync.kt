@@ -16,13 +16,15 @@ import java.util.concurrent.atomic.AtomicInteger
  * and the cover, and four places of the sound (Musicolet, 1605 songs watched). What is done stays done: it can be stopped
  * at any time.
  *
- * [fetch] gives a part of a song. [busy] tells that a player reads from the NAS: it goes first. [answers] looks for the
+ * [fetch] gives a part of a song. [busy] tells that a player waits for the NAS: it goes
+ * first. [gentle] tells that one is only listening: one song at a time is then prepared. [answers] looks for the
  * NAS after a failure, and throws when only the user can help. Without an answer the downloads wait, up to [patienceMs].
  */
 class ScanSync(
     private val store: ScanStore,
     private val limit: () -> Long,
     private val busy: () -> Boolean,
+    private val gentle: () -> Boolean = { false },
     private val log: (String) -> Unit = {},
     private val threads: Int = 4,
     private val pauseMs: Long = 1000,
@@ -34,7 +36,7 @@ class ScanSync(
 
     @Volatile private var stopped = false
 
-    /** A player is reading, so nothing is downloaded for now. */
+    /** A player waits for the NAS, so nothing is downloaded for now. */
     @Volatile var waiting = false
         private set
 
@@ -45,6 +47,10 @@ class ScanSync(
     private val gate = Any()
     private val wake = Semaphore(0)
     @Volatile private var over: End? = null
+
+    /** A player is listening: one song at a time. */
+    @Volatile var slow = false
+        private set
 
     fun stop() {
         stopped = true
@@ -92,7 +98,7 @@ class ScanSync(
         val lost = AtomicInteger() // In a row.
         val full = AtomicBoolean()
         val pool = Executors.newFixedThreadPool(threads) { Thread(it, "nas-sync").apply { isDaemon = true } }
-        repeat(threads) {
+        repeat(threads) { worker ->
             pool.execute {
                 while (!stopped && !full.get() && over == null && lost.get() < MAX_LOST) {
                     if (busy()) {
@@ -101,6 +107,12 @@ class ScanSync(
                         continue
                     }
                     waiting = false
+                    slow = gentle()
+                    if (slow && worker > 0) {
+                        if (next.get() >= todo.size && again.isEmpty()) break
+                        Thread.sleep(pauseMs)
+                        continue
+                    }
                     val at = next.getAndIncrement()
                     val song = todo.getOrNull(at) ?: again.poll() ?: break
                     if (!store.wants(song)) continue // Scanned meanwhile.
@@ -124,6 +136,7 @@ class ScanSync(
         pool.shutdown()
         pool.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS)
         waiting = false
+        slow = false
         offline = false
         return when {
             stopped -> End.STOPPED

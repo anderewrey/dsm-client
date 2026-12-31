@@ -41,6 +41,12 @@ object SharedNas {
     /** When a player read last, in the time of [SystemClock.elapsedRealtime]. */
     @Volatile var readAt = -3_600_000L
 
+    /** When a player last had to wait for the NAS, or a scan was helped: nothing else may take its place then. */
+    @Volatile var waitedAt = -3_600_000L
+
+    /** A read this long came from the NAS, not from the phone. */
+    const val WAIT_MS = 20L
+
     /** One store per NAS, whatever its address of the day. */
     fun keyOf(nas: String) = if (isId(nas)) "quickconnect:${nas.trim().lowercase()}" else nas.trim().trimEnd('/')
 

@@ -178,6 +178,7 @@ object NasLibrary {
         lines += when {
             now != null && now.offline -> context.getString(R.string.sync_offline)
             now != null && now.waiting -> context.getString(R.string.sync_waiting)
+            now != null && now.slow -> context.getString(R.string.sync_slow)
             now != null -> context.getString(R.string.sync_running)
             left == 0 -> context.getString(R.string.sync_done)
             lastEnd == ScanSync.End.FULL -> context.getString(R.string.sync_full, English.size(context, limit))

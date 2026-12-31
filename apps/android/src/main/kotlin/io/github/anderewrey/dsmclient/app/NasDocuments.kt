@@ -57,7 +57,10 @@ class NasDocuments : DocumentsProvider() {
     private val scan = ScanAhead(
         SharedNas.blocks, tree::listed, { SharedNas.unmetered(context!!) },
         ready = { NasLibrary.store(context!!)?.has(it) == true },
-        fetch = { song, index -> fetchBlock(SharedNas.http, nas { it.streamUrl(song) }, index, BLOCK_SIZE) },
+        fetch = { song, index ->
+            SharedNas.waitedAt = SystemClock.elapsedRealtime()
+            fetchBlock(SharedNas.http, nas { it.streamUrl(song) }, index, BLOCK_SIZE)
+        },
         log = AppLog::add, now = SystemClock::elapsedRealtime, blockSize = BLOCK_SIZE,
     )
 
@@ -153,6 +156,7 @@ class NasDocuments : DocumentsProvider() {
             private var bytes = 0L
             private var asked = false
             private val reads = PlayerTrace.Reads()
+            private val samples = ScanAhead.Samples()
 
             override fun onGetSize() = attempt { reader.size }
 
@@ -161,6 +165,7 @@ class NasDocuments : DocumentsProvider() {
                 reader.read(offset, size, data).also {
                     bytes += it
                     reads.add(offset, it)
+                    samples.read(offset, it, data, reader.size)
                 }
             }
 
@@ -174,6 +179,7 @@ class NasDocuments : DocumentsProvider() {
                     throw ErrnoException("read", OsConstants.EIO)
                 } finally {
                     val took = SystemClock.elapsedRealtime() - start
+                    if (took > SharedNas.WAIT_MS) SharedNas.waitedAt = SystemClock.elapsedRealtime()
                     if (!asked || took > 1000) AppLog.add("documents: $song waited $took ms")
                     asked = true
                 }
@@ -182,8 +188,8 @@ class NasDocuments : DocumentsProvider() {
             override fun onRelease() {
                 AppLog.add("documents: close $song, $bytes bytes read, ${reader.downloaded} downloaded, blocks ${reader.places}, ${reader.remembered} from ${if (kept == null) "memory" else "the phone"}")
                 val places = reader.runs().size
-                opening.close(reader.downloaded, places)
-                if (opening.wasScan(places)) runCatching { store?.scanned(item) }
+                opening.close(reader.downloaded, places, samples.all)
+                if (opening.wasScan(places, samples.all)) runCatching { store?.scanned(item) }
                 PlayerTrace.note { "$caller closes \"$documentId\" ($song), ${item.size} bytes long, reads $reads" }
                 reader.close()
                 thread.quitSafely()

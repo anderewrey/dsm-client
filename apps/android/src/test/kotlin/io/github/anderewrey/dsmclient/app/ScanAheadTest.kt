@@ -46,6 +46,18 @@ class ScanAheadTest {
         assertTrue("music_7" in prepared())
     }
 
+    @Test fun `a short song is scanned too, but not by showing its cover or playing it`() {
+        val total = 500_000L
+        fun samples(vararg reads: Pair<Long, Int>) = ScanAhead.Samples().apply { for ((at, count) in reads) read(at, count, ByteArray(count), total) }
+        val scanned = samples(0L to 65_536, 98_304L to 32_768, 196_608L to 32_768, 299_008L to 32_768, 397_312L to 32_768)
+        assertTrue(scanned.all)
+        assertTrue(!samples(0L to 49_152, 495_616L to 4_384).all)
+        val opening = scan.opened(songs[0])
+        assertTrue(opening.wasScan(1, scanned.all) && !opening.wasScan(1, false))
+        time += 5000
+        assertTrue("played", !opening.wasScan(1, scanned.all))
+    }
+
     @Test fun `two songs at a time may swap places`() {
         open(1, 0, 3, 2)
         assertTrue(prepared().isNotEmpty())

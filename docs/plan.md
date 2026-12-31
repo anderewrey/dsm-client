@@ -151,7 +151,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     of it fits in the limit (0.6 MB, 74 %, 0.5 request).
   - For 7642 songs: about 2.6 GB, or 4.6 GB with a limit of 6 GB. The limit is a setting, 4 GB by default (not the author's choice yet),
     and 2 GB of the phone stay free. The parts of a song go a day after its scan, or sooner if their room is needed.
-  - The user starts it. Then new songs are prepared by themselves. It waits while a player reads.
+  - The user starts it. Then new songs are prepared by themselves. It gives way to a player that waits for the NAS.
   - Without network or NAS it waits for it, 10 min at most, tries again after 1 s, then up to every minute, and at once when Android
     announces a network. After that Android starts it again, one minute later after each failure. A refused login ends it. On
     2026-12-31 the network came back within 5 s, but the 12 tries allowed were spent in 30 ms.
@@ -176,6 +176,10 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - First trial of the app itself on the phone (2026-12-31, by the LAN): Musicolet scanned 538 songs with nothing prepared in 111 s, 0.21 s per
     song, 0.76 MB downloaded each. Only one read waited more than a second, and none failed. So the 7642 songs may take about 26 min and
     5.8 GB of Wi-Fi without any preparation, if the rest is alike. Preparing is for a slower network.
+  - It never moved while the author listened (2026-12-31): any read of a player within 15 s paused it, even one served from memory. Now it
+    pauses for 3 s when a player has waited for the NAS, and prepares one song at a time while one only plays. Also, 246 of 538
+    songs scanned were known as such: in a song under about 1.3 MB the places a scan reads touch each other. Now told by the
+    places themselves. Those missed so far are prepared for nothing, once.
   - Home tells apart the songs prepared and those a player has already scanned, and says when nothing was started (2026-12-31:
     "2 %" and "0 B" side by side looked like a failure to the author).
   - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once

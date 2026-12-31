@@ -47,7 +47,8 @@
     <string name="sync_channel">Preparing the songs for a scan</string>
     <string name="sync_listing">Asking the NAS for its songs…</string>
     <string name="sync_running">Downloading. You can leave this screen.</string>
-    <string name="sync_waiting">Paused while a player reads the NAS.</string>
+    <string name="sync_waiting">Paused for a moment: a player is waiting for the NAS.</string>
+    <string name="sync_slow">Downloading slowly while a player plays.</string>
     <string name="sync_offline">Waiting for the network or the NAS. Goes on by itself.</string>
     <string name="sync_login">The NAS asks for a new login: log out, then log in again.</string>
     <string name="sync_battery">This phone stops the app in the background: allow it in Battery</string>

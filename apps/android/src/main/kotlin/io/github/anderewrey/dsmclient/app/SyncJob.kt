@@ -62,7 +62,8 @@ class SyncJob : JobService() {
         val songs = NasLibrary.catalog(app)?.files ?: return ScanSync.End.STOPPED
         val sync = ScanSync(
             store, limit = { NasLibrary.limit(app) }, log = AppLog::add,
-            busy = { SystemClock.elapsedRealtime() - SharedNas.readAt < QUIET_MS },
+            busy = { SystemClock.elapsedRealtime() - SharedNas.waitedAt < QUIET_MS },
+            gentle = { SystemClock.elapsedRealtime() - SharedNas.readAt < LISTENING_MS },
             answers = { answers(app) },
         ) { song, from, to -> fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to) }
         this.sync = sync
@@ -117,6 +118,7 @@ class SyncJob : JobService() {
                 when {
                     sync?.offline == true -> R.string.sync_offline
                     sync?.waiting == true -> R.string.sync_waiting
+                    sync?.slow == true -> R.string.sync_slow
                     else -> R.string.sync_running
                 },
             ))
@@ -133,7 +135,8 @@ class SyncJob : JobService() {
         private const val NOTIFICATION = 1002
         private const val CHANNEL = "nas_sync"
         private const val SHOW_MS = 5000L
-        private const val QUIET_MS = 15_000L
+        private const val QUIET_MS = 3000L
+        private const val LISTENING_MS = 15_000L
 
         /** [shown] when the user asked for it on the screen: only then does Android allow the long form. */
         fun start(context: Context, shown: Boolean) {

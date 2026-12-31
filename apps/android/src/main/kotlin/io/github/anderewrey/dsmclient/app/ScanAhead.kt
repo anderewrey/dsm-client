@@ -39,10 +39,31 @@ class ScanAhead(
         internal val inRow get() = at >= firstAt
 
         /** [downloaded] by the player's own reading, which went to this many separate [places] of the song. */
-        fun close(downloaded: Long, places: Int) = closed(this, downloaded, places)
+        fun close(downloaded: Long, places: Int, sampled: Boolean = false) = closed(this, downloaded, wasScan(places, sampled))
 
-        /** Whether that many [places] read tell a scan from a cover shown, or a song played from its start. */
-        fun wasScan(places: Int) = places >= MIN_PLACES
+        /**
+         * Whether that many [places] read tell a scan from a cover shown, or a song played from its start. In a short song
+         * they touch each other: then what counts is that [Samples] saw them all, sooner than the song could be played.
+         */
+        fun wasScan(places: Int, sampled: Boolean = false) = places >= MIN_PLACES || sampled && !playing
+    }
+
+    /** Which of the four places of the sound that a scan reads were read. Used by one thread. */
+    class Samples {
+        private val seen = BooleanArray(4)
+        private var tag = 0L
+
+        val all get() = seen.all { it }
+
+        /** [count] bytes of [data] were read from [offset] of a song of [total] bytes. */
+        fun read(offset: Long, count: Int, data: ByteArray, total: Long) {
+            if (count <= 0) return
+            if (offset == 0L) tag = tagSize(data).takeIf { it < total } ?: 0
+            for (part in 1..4) {
+                val at = (tag + (total - tag) * part / 5) / PAGE * PAGE
+                if (offset < at + READ && offset + count > at - PAGE) seen[part - 1] = true
+            }
+        }
     }
 
     private val pool = Executors.newFixedThreadPool(threads) { Thread(it, "nas-scan").apply { isDaemon = true } }
@@ -89,10 +110,10 @@ class ScanAhead(
     }
 
     @Synchronized
-    private fun closed(opening: Opening, downloaded: Long, places: Int) {
+    private fun closed(opening: Opening, downloaded: Long, scan: Boolean) {
         open -= opening
         bytes += downloaded
-        if (places >= MIN_PLACES && opening.inRow) scanned = true
+        if (scan && opening.inRow) scanned = true
         if (downloaded == 0L && opening.song !in prepared) remembered++
     }
 
