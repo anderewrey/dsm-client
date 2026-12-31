@@ -51,16 +51,20 @@ A release is signed when `APP_KEYSTORE` (path) and `APP_KEYSTORE_PASSWORD` are s
 
 ### The signing key
 
-Made once by the owner of the repository, from any browser:
+Made once, on the computer of the owner of the repository (2026-12-31). To make another one would be to make another app: phones
+refuse it as an update. For a fork, with a JDK:
 
-1. In a password manager, make a password of 20 characters or more. Save it in the repository's
-   [Actions secrets](https://github.com/anderewrey/dsm-client/settings/secrets/actions) as `APP_KEYSTORE_PASSWORD`.
-2. Run [Create the signing key](https://github.com/anderewrey/dsm-client/actions/workflows/create-signing-key.yml), and download
-   `signing-key.txt` from the run. It is the key, encrypted with the password.
-3. Save the text of that file as a second secret, `APP_KEYSTORE_BASE64`, and in the password manager. Then delete the run: the
-   repository is public, so anyone with a GitHub account can download the file until it expires, a day later.
+```sh
+keytool -genkeypair -keystore app.p12 -storetype PKCS12 -alias app \
+    -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA -validity 18250 -dname "CN=dsm-client"
+base64 -w 0 app.p12                    # the text of APP_KEYSTORE_BASE64
+```
 
-**Keep that copy.** GitHub never shows a secret again, and without the key no update can be installed over the app.
+`keytool` asks for the password: 20 characters or more, made by a password manager. The CI takes both from the repository's
+[Actions secrets](https://github.com/anderewrey/dsm-client/settings/secrets/actions), `APP_KEYSTORE_PASSWORD` and `APP_KEYSTORE_BASE64`.
+
+**Keep a copy of the file and of the password.** GitHub never shows a secret again, and without the key no update can be installed
+over the app.
 
 ## How it works
 
