@@ -235,7 +235,7 @@ class NasDocuments : DocumentsProvider() {
     override fun deleteDocument(documentId: String) =
         PlayerTrace.call(callingPackage, { "delete \"$documentId\"" }) { super.deleteDocument(documentId) }
 
-    // -- What the NAS holds. The key of a folder or a song is its Audio Station id, the one of a playlist file its path.
+    // -- What the NAS holds. The key of a folder or a song is its Audio Station id, none if it does not list it; of a playlist file, its path.
 
     /** Calls the NAS from one of the provider's own threads. */
     private fun <T> nas(work: suspend (DsmClient) -> T): T = try {
@@ -257,10 +257,20 @@ class NasDocuments : DocumentsProvider() {
 
     /** A folder of the NAS as it is: other folders, songs, then the playlist files. */
     private suspend fun list(dsm: DsmClient, folder: NasItem): List<NasItem> = coroutineScope {
-        val files = async { if (folder.path.isEmpty()) null else playlistFiles(dsm, folder.path) }
-        val music = music(dsm, folder.key.takeIf { it != ROOT })
+        if (folder.id == ROOT) return@coroutineScope top(dsm)
+        val files = async { playlistFiles(dsm, folder.path) }
+        val music = if (folder.key.isEmpty()) emptyList() else music(dsm, folder.key)
+        music + files.await()
+    }
+
+    private suspend fun top(dsm: DsmClient): List<NasItem> {
+        val music = music(dsm, null)
         // Audio Station does not say where the top of the music is: where its folders are.
-        music + (files.await() ?: music.firstOrNull { it.path.isNotEmpty() }?.let { playlistFiles(dsm, it.path.substringBeforeLast('/')) }.orEmpty())
+        val path = music.firstOrNull { it.folder && it.path.isNotEmpty() }?.path?.substringBeforeLast('/') ?: return music
+        // Where Audio Station writes the group playlists made in it. It may not list this folder, since no song is there.
+        val made = NasItem("", "playlists", Document.MIME_TYPE_DIR, folder = true, path = "$path/playlists")
+        val hidden = music.none { it.folder && it.name.equals(made.name, ignoreCase = true) } && playlistFiles(dsm, made.path).isNotEmpty()
+        return music + (if (hidden) listOf(made) else emptyList()) + playlistFiles(dsm, path)
     }
 
     private suspend fun music(dsm: DsmClient, folder: String?) = buildList {
@@ -278,8 +288,10 @@ class NasDocuments : DocumentsProvider() {
             dsm.listFiles(folder, PlaylistFiles.PATTERN).map { NasItem(it.path, it.name, PlaylistFiles.mimeOf(it.name), size = it.size?.toLong()) }
                 .also { if (it.isNotEmpty()) AppLog.add("documents: ${it.size} playlist files") }
         } catch (e: DsmException) {
+            // Not there: only this folder.
+            if (e is DsmException.Api && e.code == 408L) return emptyList()
             AppLog.add("documents: no playlist files, File Station answers ${e::class.simpleName} ${e.message.orEmpty()}")
-            if (e !is DsmException.Network) noFilesUntil = SystemClock.elapsedRealtime() + KEEP_MS
+            if (e !is DsmException.Network && e !is DsmException.Api) noFilesUntil = SystemClock.elapsedRealtime() + KEEP_MS
             emptyList()
         }
     }

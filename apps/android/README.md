@@ -31,7 +31,8 @@ These trials were made with the test app this one comes from.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
 - No covers besides those inside the songs, nothing offline yet.
 - Playlist files are not tried on a real NAS or a phone yet. The app does not change them: if the player finds the songs depends on how
-  the file names them. A folder that Audio Station does not show, because it has no music, is not shown for its playlists either.
+  the file names them. A folder without music may be missing, with its playlist files, if Audio Station does not list it. The one where
+  Audio Station writes its group playlists, `playlists`, is always shown when it holds some. Its personal playlists are not shown.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
 ## Build

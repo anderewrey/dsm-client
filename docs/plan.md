@@ -140,6 +140,11 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - To confirm on the NAS of the author: that DSM lets a session opened with `session=AudioStation` use File Station (the guide
     says `session=FileStation`), and that the account has the permission. If DSM says no, the songs still show, and the log
     of the app tells the answer.
+  - Audio Station writes the group playlists made in it to `playlists`, in the shared folder of the music (path column of its web
+    page, seen by the author 2026-12-31). No song is there, so `Folder.list` may leave that folder out: the app asks File Station
+    for it, and shows it if it holds a playlist file.
+  - Not shown: the personal playlists. Audio Station says `playlists` for them too, probably `/home/music/playlists` of the account
+    (*reported*, viking-studios). It would take one more folder at the top, and an id that never changes for it.
   - To see in normal use: whether Musicolet offers the files, and finds the songs. It copies a file into a playlist of its own (the
     author, 2026-12-31), and exports lines such as `Artist/song.mp3`, from the folder picked in it (*hypothesis*, two exports).
 
