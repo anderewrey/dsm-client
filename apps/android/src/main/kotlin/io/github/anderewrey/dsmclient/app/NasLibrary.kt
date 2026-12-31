@@ -5,8 +5,6 @@ package io.github.anderewrey.dsmclient.app
 
 import android.content.Context
 import android.os.SystemClock
-import android.text.format.DateUtils
-import android.text.format.Formatter
 import io.github.anderewrey.dsmclient.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -159,10 +157,10 @@ object NasLibrary {
         val left = songs.count(store::wants)
         val scanned = songs.count(store::wasScanned)
         val limit = limit(context)
-        fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+        fun size(bytes: Long) = English.size(context, bytes)
         val now = sync
         val lines = mutableListOf(
-            context.getString(R.string.sync_list, songs.size, DateUtils.getRelativeTimeSpanString(catalog.at).toString()),
+            context.getString(R.string.sync_list, songs.size, English.ago(catalog.at)),
         )
         if (now != null || store.used > 0 || scanned > 0) {
             lines += context.getString(R.string.sync_progress, songs.size - left, songs.size, size(store.used), scanned)

@@ -25,9 +25,9 @@
             </intent-filter>
         </activity>
         <activity
-            android:name=".LogActivity"
+            android:name=".DebugActivity"
             android:exported="false"
-            android:label="@string/log"
+            android:label="@string/debug"
             android:parentActivityName=".MainActivity" />
 
         <!-- MANAGE_DOCUMENTS: only Android's file picker, and the apps to which the user gives a folder with it. -->

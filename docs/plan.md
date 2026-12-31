@@ -170,7 +170,8 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     `FolderCovers` is the only place to change.
   - Home (login, preparation), Explore (what Audio Station answers now, beside what the storage offers and what the player last
     asked for), Settings. It is there to check and to choose, never to listen. Playlists are shown there, not offered to players.
-    The names it shows never reach the log.
+    The names it shows never reach the log. In English only, notifications too, and the log is under "Debug", where more
+    tools will come (author's choices, 2026-12-31).
   - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once
     per folder, then opens it again and again (64 times in half a minute), from the phone in a few ms. The NAS takes about 0.1 s for an image, twice or
     more the first time in a folder, to find its id. 28 prepared songs were scanned in 1.5 s with no download, 105 that were

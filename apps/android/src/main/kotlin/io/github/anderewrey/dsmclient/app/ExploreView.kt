@@ -33,8 +33,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
-import java.util.Date
 
 /**
  * The Explore screen: shows what Audio Station answers right now, and for a folder or a song puts beside it what this app offers to the
@@ -191,7 +189,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         else -> R.string.report_kind_song
     }
 
-    private fun clock(at: Long): String = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(at))
+    private fun clock(at: Long): String = English.clock(at)
 
     // -- One folder or song, seen from the three sides.
 
@@ -254,7 +252,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
     private fun offered(of: Told, id: String?, answer: Timed?): String {
         val catalog = NasLibrary.catalog(context) ?: return getString(R.string.report_no_list)
         if (id == null) return getString(R.string.report_elsewhere)
-        val lines = mutableListOf(getString(R.string.report_from_list, DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(catalog.at))), id)
+        val lines = mutableListOf(getString(R.string.report_from_list, English.date(catalog.at)), id)
         val about = query(DocumentsContract.buildDocumentUri(authority, id))?.firstOrNull()
         if (about == null) return (lines + getString(R.string.report_not_offered)).joinToString("\n")
         if (answer == null) {

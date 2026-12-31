@@ -13,7 +13,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.text.format.Formatter
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -78,7 +77,7 @@ class MainActivity : Activity() {
         logout.setOnClickListener { logout() }
         tabs.forEachIndexed { index, button -> button.setOnClickListener { choose(index) } }
         retry.setOnClickListener { resume() }
-        findViewById<View>(R.id.log).setOnClickListener { startActivity(Intent(this, LogActivity::class.java)) }
+        findViewById<View>(R.id.debug).setOnClickListener { startActivity(Intent(this, DebugActivity::class.java)) }
         syncAction.setOnClickListener { prepare() }
         syncLimit.setOnClickListener { chooseLimit() }
         syncBattery.setOnClickListener {
@@ -216,7 +215,7 @@ class MainActivity : Activity() {
         syncPercent.text = getString(R.string.sync_percent, done)
         syncBar.progress = done
         syncBar.isIndeterminate = now.songs == 0
-        syncSpace.text = getString(R.string.sync_space, Formatter.formatShortFileSize(this, now.used), Formatter.formatShortFileSize(this, now.limit))
+        syncSpace.text = getString(R.string.sync_space, English.size(this, now.used), English.size(this, now.limit))
         if (syncStatus.text.toString() != now.text) syncStatus.text = now.text
         syncAction.setText(if (going(now)) R.string.sync_stop else if (now.left == 0) R.string.sync_again else R.string.sync_start)
         syncAction.isEnabled = now.songs > 0

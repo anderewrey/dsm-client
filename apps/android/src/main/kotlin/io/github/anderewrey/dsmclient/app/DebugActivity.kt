@@ -14,8 +14,8 @@ import android.widget.TextView
 import android.widget.Toast
 import java.io.IOException
 
-/** What the app did lately, to read here or to save and share. */
-class LogActivity : Activity() {
+/** The tools to look for a problem: for now the log, to read here or to save and share. */
+class DebugActivity : Activity() {
     private val adapter = object : BaseAdapter() {
         override fun getCount() = AppLog.lines.size
 
@@ -30,7 +30,7 @@ class LogActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(applicationContext)
-        setContentView(R.layout.log)
+        setContentView(R.layout.debug)
         findViewById<ListView>(R.id.lines).adapter = adapter
         findViewById<View>(R.id.save).setOnClickListener { save() }
         findViewById<View>(R.id.forget).setOnClickListener {

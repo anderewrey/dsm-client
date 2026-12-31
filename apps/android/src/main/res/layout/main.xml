@@ -193,10 +193,10 @@
                     android:text="@string/sync_wifi" />
 
                 <Button
-                    android:id="@+id/log"
+                    android:id="@+id/debug"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/log" />
+                    android:text="@string/debug" />
 
                 <Button
                     android:id="@+id/log_out"

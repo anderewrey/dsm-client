@@ -15,7 +15,7 @@ It does not play music, and installs nothing on the NAS.
 
 The app has three screens. **Home**: the login, and the preparation of the songs for a faster scan. **Explore**: what Audio Station
 answers right now, beside what the app offers to the players and what they last asked for, to tell where a problem comes from.
-**Settings**: the space and the network allowed, the log, the logout. It plays nothing.
+**Settings**: the space and the network allowed, **Debug** (the log for now), the logout. The app is in English only. It plays nothing.
 
 | Player | State |
 |---|---|
@@ -89,5 +89,6 @@ over the app.
 | `ShareService` | Keeps the app alive while a player reads |
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |
 | `FolderCovers` | The cover of a folder, asked of the NAS when a player looks for `folder.jpg` |
-| `MainActivity`, `LogActivity`, `AppLog` | The screens and the log |
+| `MainActivity`, `DebugActivity`, `AppLog` | The screens and the log |
+| `English` | Sizes and dates in English, whatever the language of the phone |
 | `ExploreView`, `NasReport`, `PlayerCalls` | The Explore screen, what it asks of the NAS, and what the players asked of the app |

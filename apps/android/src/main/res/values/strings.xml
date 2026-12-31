@@ -10,7 +10,7 @@
     <string name="log_out">Log out</string>
     <string name="retry">Try again</string>
     <string name="cancel">Cancel</string>
-    <string name="log">Log</string>
+    <string name="debug">Debug</string>
     <string name="unofficial">Unofficial: not affiliated with Synology. Free software, LGPL-3.0-or-later.</string>
 
     <string name="connecting">Connecting…</string>
@@ -25,12 +25,12 @@
     <string name="error_otp_rejected">This code was refused. Enter a new one.</string>
     <string name="error_permission">This account may not use Audio Station.</string>
     <string name="error_no_audio_station">Audio Station was not found on this NAS.</string>
-    <string name="error_other">It did not work (%1$s). The log says more.</string>
+    <string name="error_other">It did not work (%1$s). The Debug screen says more.</string>
     <string name="log_in_first">Open the app and log in first</string>
 
-    <string name="save_log">Save in Downloads</string>
+    <string name="save_log">Save the log in Downloads</string>
     <string name="forget_songs">Forget songs in memory</string>
-    <string name="log_help">Newest first. The file holds the last 7 days. Addresses are masked.</string>
+    <string name="log_help">The log, newest first. The file holds the last 7 days. Addresses are masked.</string>
     <string name="saved">Saved in Downloads: %1$s</string>
     <string name="not_saved">Not saved: %1$s</string>
 
