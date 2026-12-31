@@ -99,10 +99,19 @@ object SharedNas {
     /** Wi-Fi without a limit, say: whether data may be spent on a guess. */
     fun unmetered(context: Context): Boolean = !context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
+    private var networks: ConnectivityManager? = null
+    @Volatile private var lostAt = -3_600_000L
+
+    /** No network at all, and not since a moment ago: a tunnel is not a reason to give up a song. */
+    fun cutOff() = networks?.activeNetwork == null && SystemClock.elapsedRealtime() - lostAt > GAP_MS
+
+    private const val GAP_MS = 10_000L
+
     private fun watchNetwork(app: Context) {
         if (watching) return
         watching = true
         val manager = app.getSystemService(ConnectivityManager::class.java)
+        networks = manager
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             private var known = false
             private var blocked = false
@@ -115,7 +124,10 @@ object SharedNas {
                 known = true
             }
 
-            override fun onLost(network: Network) = AppLog.add("network: lost")
+            override fun onLost(network: Network) {
+                lostAt = SystemClock.elapsedRealtime()
+                AppLog.add("network: lost")
+            }
 
             /** By the battery settings, or in the sleep of the phone. */
             override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {

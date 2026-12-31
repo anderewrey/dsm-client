@@ -160,7 +160,8 @@ class ScanSyncTest {
         // As older versions left it.
         val old = temp.root.resolve("scan").listFiles()!!.single()
         java.io.DataOutputStream(old.resolveSibling(old.nameWithoutExtension + ".end").outputStream()).use {
-            it.writeLong(file.size.toLong()); it.writeInt(1); it.writeLong(file.size - 8000L); it.writeInt(8000); it.write(file, file.size - 8000, 8000)
+            it.writeLong(file.size.toLong()); it.writeInt(1); val end = ScanSync.endOf(file.size.toLong()).toInt()
+            it.writeLong(end.toLong()); it.writeInt(file.size - end); it.write(file, end, file.size - end)
         }
         open()
         val bytes = store.used
@@ -195,6 +196,69 @@ class ScanSyncTest {
             assertTrue("$tag", ScanSync.startOf(tag) >= read)
         }
         assertEquals(131_072, ScanSync.startOf(0))
+    }
+
+    private fun mp4(vararg boxes: Pair<String, Int>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val data = java.io.DataOutputStream(out)
+        for ((name, size) in boxes) { data.writeInt(size); data.writeBytes(name); data.write(ByteArray(size - 8)) }
+        return out.toByteArray()
+    }
+
+    private fun layout(bytes: ByteArray) = Layout.of(bytes.size.toLong()) { at, count ->
+        if (at + count > bytes.size) null else bytes.copyOfRange(at.toInt(), at.toInt() + count)
+    }.let { it.head to it.tail }
+
+    @Test fun `finds the cover in the other kinds of files`() {
+        assertEquals(200_024L to 700_024L, layout(mp4("ftyp" to 24, "moov" to 200_000, "mdat" to 500_000)))
+        assertEquals(0L to 500_032L, layout(mp4("ftyp" to 24, "free" to 8, "mdat" to 500_000, "moov" to 200_000)))
+        val flac = ByteArray(300_000)
+        "fLaC".toByteArray().copyInto(flac)
+        flac[4] = 0; flac[7] = 34 // 34 bytes of facts, then a picture of 0x020000 bytes, the last block.
+        flac[42] = (0x80 or 6).toByte(); flac[43] = 2
+        assertEquals(42L + 4 + 0x20000 to 300_000L, layout(flac))
+        assertEquals(0L to 5L, layout(ByteArray(5)))
+        assertEquals(0L to 50L, layout(ByteArray(50) { -1 }))
+    }
+
+    @Test fun `what a player had to download for a cover is there the next time`() {
+        val odd = file.copyOf().also { it[0] = 0 } // No tag that this app knows.
+        store.add(songs[0], odd.size.toLong(), listOf(Piece(0, odd.copyOf(131072))))
+        store.complete(songs[0], odd.size.toLong(), listOf(Piece(odd.size - 8000L, odd.copyOfRange(odd.size - 8000, odd.size))))
+        assertFalse(store.lacks(songs[0]))
+        val block = 131072
+        fun blockAt(n: Int) = Piece(n * block.toLong(), odd.copyOfRange(n * block, minOf(n * block + block, odd.size)))
+        val last = odd.size / block
+        assertFalse("a place of a scan", store.learn(songs[0], odd.size.toLong(), listOf(blockAt(9))))
+        assertTrue(store.learn(songs[0], odd.size.toLong(), listOf(blockAt(0), blockAt(1), blockAt(last))))
+        val used = store.used
+        assertFalse(store.learn(songs[0], odd.size.toLong(), listOf(blockAt(0), blockAt(1), blockAt(last))))
+        open()
+        assertEquals(used, store.used)
+        reader(songs[0]).use {
+            val data = ByteArray(block)
+            for (at in listOf(0, 114_688, 131_072, odd.size - 60_000)) {
+                val count = minOf(block, odd.size - at)
+                assertEquals(count, it.read(at.toLong(), count, data))
+                assertArrayEquals(odd.copyOfRange(at, at + count), data.copyOf(count))
+            }
+        }
+    }
+
+    @Test fun `without a network a song ends after what is here, but its tags do not`() {
+        store.add(songs[0], file.size.toLong(), listOf(Piece(0, file.copyOf(350_000))))
+        store.add(songs[1], file.size.toLong(), listOf(Piece(0, file.copyOf(200_000))))
+        fun cut(song: NasItem) = RangeReader(OkHttpClient(), kept = store.open(song), pauseMs = 60_000, cutOff = { true }, url = { throw IOException("cut") })
+        val data = ByteArray(131072)
+        cut(songs[0]).use {
+            assertThrows(IOException::class.java) { it.read(262_144, 131072, data) } // At once, not after ten tries.
+            assertEquals(350_000 - 262_144, it.readToEnd(262_144, 131072, data))
+            assertArrayEquals(file.copyOfRange(262_144, 350_000), data.copyOf(350_000 - 262_144))
+            assertEquals(0, it.readToEnd(350_000, 4096, data))
+            assertNull("a place of a scan", it.readToEnd(900_000, 4096, data))
+            assertEquals(4_000_000, it.size)
+        }
+        cut(songs[1]).use { assertNull("in its cover", it.readToEnd(131_072, 131072, data)) }
     }
 
     @Test fun `songs scanned without their parts get them, but only in free room`() {

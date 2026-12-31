@@ -232,6 +232,11 @@ object NasLibrary {
             get() = prefs.getInt("limit_gb", 10)
             set(value) = prefs.edit().putInt("limit_gb", value).apply()
 
+        /** A song that cannot be read ends there for the player, or gives an error. */
+        var endUnread: Boolean
+            get() = prefs.getBoolean("end_unread", true)
+            set(value) = prefs.edit().putBoolean("end_unread", value).apply()
+
         /** Or on any network, at the user's cost. */
         var wifiOnly: Boolean
             get() = prefs.getBoolean("wifi_only", true)

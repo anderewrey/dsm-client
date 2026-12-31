@@ -158,7 +158,7 @@ class NasDocuments : DocumentsProvider() {
         }
         val reader = RangeReader(
             SharedNas.http, BLOCK_SIZE, song = song, cache = SharedNas.blocks, kept = kept, media = media,
-            log = { AppLog.add("documents: $song $it") }, url = url,
+            log = { AppLog.add("documents: $song $it") }, cutOff = SharedNas::cutOff, url = url,
         )
         val listening = whole?.let {
             keeper.Listening(item, reader, it) { index, failed ->
@@ -169,19 +169,42 @@ class NasDocuments : DocumentsProvider() {
         val callback = object : ProxyFileDescriptorCallback() {
             private var bytes = 0L
             private var asked = false
+            private var end = Long.MAX_VALUE
             private val reads = PlayerTrace.Reads()
             private val samples = ScanAhead.Samples()
 
             override fun onGetSize() = attempt { reader.size }
 
             override fun onRead(offset: Long, size: Int, data: ByteArray): Int = attempt {
+                if (offset >= end) return@attempt 0
                 SharedNas.readAt = SystemClock.elapsedRealtime()
-                reader.read(offset, size, data).also {
-                    bytes += it
-                    reads.add(offset, it)
-                    samples.read(offset, it, data, reader.size)
-                    listening?.read()
+                try {
+                    reader.read(offset, size, data).also {
+                        bytes += it
+                        reads.add(offset, it)
+                        samples.read(offset, it, data, reader.size)
+                        listening?.read()
+                    }
+                } catch (e: IOException) {
+                    if (e is ChangedException) throw e
+                    unread(offset, size, data) ?: throw e
                 }
+            }
+
+            /** The user's choice of what a player is told: the song ends there, or null for an error. */
+            private fun unread(offset: Long, size: Int, data: ByteArray): Int? {
+                val why = if (SharedNas.cutOff()) "no network" else "no answer from the NAS"
+                val ends = NasLibrary.Sync(context).endUnread
+                val here = if (ends) reader.readToEnd(offset, size, data) else null
+                AppLog.add(
+                    "documents: $song, $why at $offset of ${reader.size}: " + when {
+                        here != null -> "answers END OF FILE, after $here bytes from the phone"
+                        ends -> "answers an ERROR, though the choice is end of file: this part tells about the song"
+                        else -> "answers an ERROR"
+                    },
+                )
+                if (here != null) end = offset + here
+                return here
             }
 
             private fun <T> attempt(work: () -> T): T {
@@ -213,6 +236,10 @@ class NasDocuments : DocumentsProvider() {
                 if (opening.wasScan(places, samples.all)) runCatching { store?.scanned(item) }
                 if (opening.playing) runCatching { store?.played(item) }
                 PlayerTrace.note { "$caller closes \"$documentId\" ($song), ${item.size} bytes long, reads $reads" }
+                // A cover that was not all here.
+                if (kept != null && reader.media == null && reader.downloaded > 0) {
+                    runCatching { if (store.learn(item, kept.total, reader.inMemory())) AppLog.add("documents: $song, kept what was missing") }
+                }
                 listening?.close()
                 reader.close()
                 thread.quitSafely()

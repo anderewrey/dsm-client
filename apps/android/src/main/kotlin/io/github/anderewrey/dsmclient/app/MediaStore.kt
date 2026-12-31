@@ -140,8 +140,8 @@ class MediaStore(
         RandomAccessFile(data(name), "r").use { file ->
             fun part(from: Long, to: Long) = Piece(from, ByteArray((to - from).toInt()).also { file.seek(from); file.readFully(it) })
             val total = file.length()
-            val tag = ScanAhead.tagSize(part(0, minOf(10, total)).bytes)
-            Ends(total, part(0, minOf(ScanSync.startOf(tag), total)), part(ScanSync.endOf(total), total))
+            val layout = Layout.of(total) { at, count -> if (at + count <= total) part(at, at + count).bytes else null }
+            Ends(total, part(0, minOf(ScanSync.startOf(layout.head), total)), part(minOf(ScanSync.endOf(total), layout.tail), total))
         }
     } catch (e: IOException) {
         null

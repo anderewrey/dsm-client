@@ -76,6 +76,8 @@ class MediaKeeper(
                 return
             }
             if (reader.media == null) reader.media = store.open(song)
+            // What came before is kept now: the network may be gone the next moment.
+            runCatching { reader.inMemory(ahead = true).forEach { media.write(it.at / reader.blockSize, Block(it.bytes, total)) } }
             add(Job(song.key, media, reader, fetch).also { job = it })
         }
     }

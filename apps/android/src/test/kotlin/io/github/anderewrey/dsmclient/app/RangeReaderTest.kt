@@ -13,6 +13,7 @@ import okio.Buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -46,6 +47,23 @@ class RangeReaderTest {
 
     private fun reader(attempts: Int = 10, url: (Boolean) -> String) =
         RangeReader(OkHttpClient(), blockSize = 1000, ahead = 3, attempts = attempts, pauseMs = 20, url = url)
+
+    @Test fun `a player waits for a limited time, all its tries together, then again once the network is back`() {
+        reader(attempts = 6) { url("good") }.use { reader ->
+            val data = ByteArray(1000)
+            reader.read(0, 1000, data)
+            cut = true
+            val start = System.nanoTime()
+            assertThrows(IOException::class.java) { reader.read(1000, 1000, data) }
+            val first = System.nanoTime() - start
+            assertTrue("$first", first in 90_000_000..1_500_000_000)
+            repeat(5) { assertThrows(IOException::class.java) { reader.read(1000, 1000, data) } }
+            assertTrue("the next tries do not wait", System.nanoTime() - start < first + 500_000_000)
+            cut = false
+            assertEquals(1000, reader.read(1000, 1000, data))
+            assertArrayEquals(song.copyOfRange(1000, 2000), data)
+        }
+    }
 
     private fun url(sid: String) = server.url("/stream?_sid=$sid").toString()
 

@@ -87,6 +87,8 @@ class MainActivity : Activity() {
         syncBattery.setOnClickListener {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
         }
+        findViewById<Button>(R.id.unread).setOnClickListener { chooseUnread() }
+        showUnread()
         findViewById<CheckBox>(R.id.sync_wifi).apply {
             isChecked = NasLibrary.Sync(context).wifiOnly
             setOnCheckedChangeListener { _, on -> wifiOnly(on) }
@@ -285,6 +287,25 @@ class MainActivity : Activity() {
                     AppLog.add("cache: cleared")
                     showSync()
                 }
+            }
+            .show()
+    }
+
+    private fun showUnread() {
+        findViewById<Button>(R.id.unread).text =
+            getString(R.string.unread, getString(if (NasLibrary.Sync(this).endUnread) R.string.unread_end else R.string.unread_error))
+    }
+
+    /** Read again at each failure: applies at once. */
+    private fun chooseUnread() {
+        val choice = NasLibrary.Sync(this)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.unread_title)
+            .setSingleChoiceItems(arrayOf(getString(R.string.unread_end), getString(R.string.unread_error)), if (choice.endUnread) 0 else 1) { dialog, which ->
+                choice.endUnread = which == 0
+                AppLog.add("settings: a song that cannot be read gives ${if (choice.endUnread) "END OF FILE" else "an ERROR"}")
+                dialog.dismiss()
+                showUnread()
             }
             .show()
     }

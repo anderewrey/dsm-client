@@ -28,11 +28,14 @@ import java.util.concurrent.atomic.AtomicLong
  * A block of [song] that [cache] holds is not downloaded again, nor what [kept] or [media] hold on disk. [media] can come
  * later, once the song is really played: every block goes there from then on.
  *
+ * A player waits at most as long as [attempts] take, 27 s, for all its tries of a read together. Not at all when the network
+ * is gone ([cutOff]) and the song is not playing yet: the player can then turn to another one.
+ *
  * [url] gives the URL of the song; it is told when the last one failed. Called from any thread.
  */
 class RangeReader(
     private val http: OkHttpClient,
-    private val blockSize: Int = 128 * 1024,
+    val blockSize: Int = 128 * 1024,
     private val ahead: Int = 12,
     private val attempts: Int = 10,
     private val pauseMs: Long = 3000,
@@ -41,6 +44,7 @@ class RangeReader(
     private val kept: ScanStore.Kept? = null,
     private val log: (String) -> Unit = {},
     media: MediaStore.Media? = null,
+    private val cutOff: () -> Boolean = { false },
     private val url: (failed: Boolean) -> String,
 ) : AutoCloseable {
     /** Released when this reader closes. */
@@ -55,6 +59,13 @@ class RangeReader(
     // The last block read, and how many were read in a row up to it. Guarded by [blocks].
     private var last = -1L
     private var row = 0
+    @Volatile private var begun = false
+    private val openedAt = System.nanoTime()
+
+    /** Since when the player waits for what does not come. */
+    @Volatile private var waitsSince: Long? = null
+
+    private val givesUp get() = !begun && cutOff() || waitsSince?.let { System.nanoTime() - it > (attempts - 1) * pauseMs * 1_000_000 } == true
     private val asked = TreeSet<Long>()
     private val fetched = HashSet<Long>()
 
@@ -91,6 +102,13 @@ class RangeReader(
     /** Some block is on its way. */
     val loading: Boolean get() = synchronized(blocks) { blocks.values.any { !it.isDone } }
 
+    /** The blocks still in memory: of those read, or [ahead] too. */
+    fun inMemory(ahead: Boolean = false): List<Piece> = synchronized(blocks) {
+        blocks.filter { (index, block) -> (ahead || index in asked) && block.isDone && !block.isCancelled }.mapNotNull { (index, block) ->
+            runCatching { Piece(index * blockSize, block.get().bytes) }.getOrNull()
+        }
+    }
+
     /** Size of the file. Asks for its first block if it is not known yet. */
     val size: Long get() = if (known >= 0) known else block(0).total
 
@@ -123,6 +141,28 @@ class RangeReader(
         return (at - position).toInt().coerceAtLeast(0)
     }
 
+    /**
+     * After a failure: puts in [data] what is on the phone from [position] on, for the song to end there. Null where an end would
+     * tell a lie about the song: in its tags, or at a place far ahead that a scan looks at.
+     */
+    fun readToEnd(position: Long, count: Int, data: ByteArray): Int? {
+        val kept = kept
+        if (!begun && (kept == null || position > kept.here(0) || kept.here(0) < minOf(kept.layout().head, kept.total))) return null
+        var done = 0
+        while (done < count) {
+            val at = position + done
+            val part = ByteArray(minOf(count - done, blockSize - (at % blockSize).toInt()))
+            var size = part.size
+            if (media?.read(at, size, part) != true) {
+                size = minOf(size.toLong(), (kept?.here(at) ?: at) - at).toInt()
+                if (size <= 0 || kept?.read(at, size, part) != true) break
+            }
+            part.copyInto(data, done, 0, size)
+            done += size
+        }
+        return done
+    }
+
     /** Notes that block [index] is read: on from the last one, or somewhere else. The system may swap two reads. */
     private fun follow(index: Long) = synchronized(blocks) {
         if (index !in last - 1..last + 1) {
@@ -134,6 +174,7 @@ class RangeReader(
         if (row == 0 || index > last) {
             row++
             last = index
+            if (row >= ON && System.nanoTime() - openedAt > PLAYING_NS) begun = true
         }
     }
 
@@ -144,13 +185,18 @@ class RangeReader(
     }
 
     private fun block(index: Long): Block {
-        val block = start(index, ahead = false)
-        // Here and now, unless a thread of the pool is already at it.
-        block.run()
-        try {
-            return block.get()
-        } catch (e: ExecutionException) {
-            throw e.cause as? ChangedException ?: IOException(e.cause?.message ?: "read failed")
+        if (waitsSince == null) waitsSince = System.nanoTime()
+        while (true) {
+            val block = start(index, ahead = false)
+            // Here and now, unless a thread of the pool is already at it.
+            block.run()
+            try {
+                return block.get().also { waitsSince = null }
+            } catch (e: ExecutionException) {
+                if (e.cause is ChangedException) throw e.cause!!
+                // A block read ahead may have used up its attempts before the player came to it.
+                if (closed || givesUp) throw IOException(e.cause?.message ?: "read failed")
+            }
         }
     }
 
@@ -189,6 +235,7 @@ class RangeReader(
                 // The kind only: a message can quote the URL, which carries the session.
                 log("read: block $index, attempt $attempt: ${e::class.simpleName}")
                 failed = true
+                if (givesUp) break
                 if (attempt < attempts && !closed) Thread.sleep(if (attempt == 1) 0 else pauseMs)
             }
         }
@@ -208,6 +255,9 @@ class RangeReader(
     private companion object {
         /** That many blocks in a row: the player reads on. */
         const val ON = 4
+
+        /** Its cover is read sooner. */
+        const val PLAYING_NS = 3_000_000_000L
     }
 }
 

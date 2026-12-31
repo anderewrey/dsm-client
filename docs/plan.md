@@ -212,6 +212,14 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     128 KB each time, up to two such steps past the end of the tag, and only 24 KB were kept there. All 5 stopped exactly on one of these steps
     (240, 368 or 880 KB), as 143 songs of the logs of v29 do. Corrected: enough is kept after the tag, and the songs already prepared get what they lack. About
     0.45 GB more for 7400 songs, estimated from 193 songs whose cover was shown: a third of them need more, 180 KB each. To see on the phone.
+  - First trial offline by the author (build 134, 2026-12-31): a song kept played whole. Two faults, corrected, to see on the phone.
+    One cover of some 40 was still missing: its file has a tag just under the size from which more was kept, or not of the MP3 kind; the log cannot
+    tell which. Both are handled now, and what a player has to download for a cover is kept, whatever the reason. And a song that is not
+    on the phone held the player for 24 s, again and again.
+  - What a player is told then is a setting (author's choice), end of file or error. End of file by default: Android's own MP3 reader takes it
+    for the normal end of the song, and an error for an error (`MP3Extractor.cpp`). What Musicolet does with each is not known: the log
+    tells the answer given, and what is opened next. No end is told in the tags, nor at a place that only a scan reads: the player could
+    keep a wrong title or length.
   - The next song (logs of 2026-12-31, a build of that day): Musicolet opens it about 5 s before the end of the one that plays, reading
     only its start and its end. That is certain, and enough at home, where a song comes in a few seconds. In 7 songs in a row the
     next one was the next file of the folder; shuffle and queues were not seen. If a slow network needs more: take the song opened during

@@ -185,7 +185,7 @@ class ScanSync(
         private const val END = 8192L
         private const val WINDOW = 128 * 1024L
         private const val FIRST_WINDOWS = 112 * 1024L // 16, 32 and 64 KB.
-        private const val SMALL_TAG = 40 * 1024L
+        private const val SMALL_TAG = 32 * 1024L
         private const val ASTRAY = 32 * 1024L
         private const val MAX_TAG = 2 * 1024 * 1024L
         private const val SOUND = 44 * 1024
@@ -227,7 +227,8 @@ class ScanSync(
                 ranges += range
                 from = range.last + 1
             }
-            if (tag > 0) add(0, startOf(tag))
+            val head = Layout.of(total) { at, count -> if (at + count <= start.bytes.size) start.bytes.copyOfRange(at.toInt(), at.toInt() + count) else null }.head
+            if (head > 0) add(0, startOf(head))
             if (sound > 0) for (part in 1..4) {
                 val at = (tag + (total - tag) * part / 5) / PAGE * PAGE
                 add(at - PAGE, at + sound)
