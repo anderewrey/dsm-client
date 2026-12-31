@@ -16,7 +16,10 @@ mod library;
 mod runtime;
 mod secrets;
 
-pub use library::{Album, AlbumPage, Folder, FolderPage, Playlist, PlaylistPage, Song, SongPage};
+pub use library::{
+    Album, AlbumPage, Artist, ArtistPage, CoverOf, Folder, FolderPage, Playlist, PlaylistPage,
+    Song, SongPage,
+};
 pub use secrets::{SecretStore, SecretStoreError};
 
 use dsm_core::Nas;
@@ -343,6 +346,30 @@ impl DsmClient {
         .await
     }
 
+    /// Artists of the whole library. For their songs, go through their albums.
+    pub async fn list_artists(&self, offset: u32, limit: u32) -> Result<ArtistPage, DsmError> {
+        self.run("list_artists", |client| async move {
+            let page = dsm_audiostation::list_artists(&client, offset, limit).await?;
+            Ok(page.into())
+        })
+        .await
+    }
+
+    /// Albums of one artist, by name.
+    pub async fn list_artist_albums(
+        &self,
+        artist: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<AlbumPage, DsmError> {
+        self.run("list_artist_albums", |client| async move {
+            let page =
+                dsm_audiostation::list_artist_albums(&client, &artist, offset, limit).await?;
+            Ok(page.into())
+        })
+        .await
+    }
+
     /// Songs of one album, identified by its name and album artist. Each page is in disc and track
     /// order; ask for the whole album at once to have all of it in order.
     pub async fn list_songs(
@@ -413,6 +440,15 @@ impl DsmClient {
     /// do not log it, store it or publish it outside the app (media session, widget…).
     pub fn stream_url(&self, song_id: String) -> Result<String, DsmError> {
         Ok(dsm_audiostation::stream_url(&self.inner, &song_id)?)
+    }
+
+    /// URL of a cover, JPEG or PNG. **It contains the session id**, as `stream_url` does.
+    ///
+    /// HTTP 404 means that there is none. An ended session answers HTTP 200 with JSON, so look at the first bytes: then call
+    /// `check_session` and ask for the URL again. If it is the same one, the session was fine. A folder without an image
+    /// file may get the cover of one of its songs.
+    pub fn cover_url(&self, of: CoverOf) -> Result<String, DsmError> {
+        Ok(dsm_audiostation::cover_url(&self.inner, &of.into())?)
     }
 }
 

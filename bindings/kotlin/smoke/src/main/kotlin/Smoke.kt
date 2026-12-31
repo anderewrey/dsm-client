@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 import io.github.anderewrey.dsmclient.Album
+import io.github.anderewrey.dsmclient.CoverOf
 import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.DsmException
 import io.github.anderewrey.dsmclient.Route
@@ -82,6 +83,9 @@ fun main() = runBlocking {
         ok("every song", dsm.listAllSongs(0u, 3u).run { total == 7642u && songs.size == 3 })
         val playlist = dsm.listPlaylists(0u, 3u).playlists[1]
         ok("a playlist", dsm.listPlaylistSongs(playlist.id, 0u, 10u).run { total == 4u && songs[0] == songs[2] })
+        ok("artists", dsm.listArtists(0u, 3u).run { total == 2u && artists.size == 2 })
+        ok("albums of an artist", dsm.listArtistAlbums("Artist", 0u, 3u).albums.size == 3)
+        ok("a cover", "getfoldercover&id=dir_485" in dsm.coverUrl(CoverOf.Folder("dir_485")))
         ok("a record", albums.albums[0] is Album && albums.albums[1].year == null)
     }
     DsmClient(url, store, lines).use { dsm ->

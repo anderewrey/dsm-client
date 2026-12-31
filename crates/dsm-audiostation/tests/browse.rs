@@ -4,8 +4,8 @@
 //! Browsing and streaming against a fake DSM replaying the captured fixtures.
 
 use dsm_audiostation::{
-    FolderItem, list_albums, list_all_songs, list_folder, list_playlist_songs, list_playlists,
-    list_songs, stream_url,
+    CoverOf, FolderItem, cover_url, list_albums, list_all_songs, list_artist_albums, list_artists,
+    list_folder, list_playlist_songs, list_playlists, list_songs, stream_url,
 };
 use dsm_core::{Client, Credentials, DsmError, SecondFactor, Secret};
 use mock_nas::{Cert, FakeDsm, MockNas, Request};
@@ -162,6 +162,40 @@ async fn stream_url_is_the_captured_request() {
 }
 
 #[tokio::test]
+async fn cover_urls_are_the_captured_requests() {
+    let (nas, client, _) = logged_in().await;
+    let expected = |method, id| {
+        format!(
+            "{}/webapi/AudioStation/cover.cgi?api=SYNO.AudioStation.Cover&version=3\
+             &method={method}&id={id}&_sid=SID-1",
+            nas.url()
+        )
+    };
+    let url = |of| cover_url(&client, &of).unwrap();
+    assert_eq!(
+        url(CoverOf::Song("music_2560".to_owned())),
+        expected("getsongcover", "music_2560")
+    );
+    assert_eq!(
+        url(CoverOf::Folder("dir_393".to_owned())),
+        expected("getfoldercover", "dir_393")
+    );
+}
+
+#[tokio::test]
+async fn artists_then_their_albums() {
+    let (_nas, client, requests) = logged_in().await;
+    let artists = list_artists(&client, 0, 3).await.unwrap();
+    assert_eq!((artists.total, artists.items.len()), (2, 2));
+    assert_eq!(artists.items[0].name, "");
+    let name = &artists.items[1].name;
+    let albums = list_artist_albums(&client, name, 0, 3).await.unwrap();
+    assert_eq!(albums.items.len(), 3);
+    let sent = requests.lock().unwrap().last().unwrap().clone();
+    assert_eq!(sent.param("artist"), name);
+}
+
+#[tokio::test]
 async fn nothing_works_without_a_session() {
     let (nas, _dsm) = FakeDsm::start().await;
     let client = Client::new(&nas.url(), dsm_audiostation::APIS, None, None).unwrap();
@@ -169,6 +203,8 @@ async fn nothing_works_without_a_session() {
     let required = |e| matches!(e, DsmError::LoginRequired);
     assert!(required(list_albums(&client, 0, 1).await.unwrap_err()));
     assert!(required(stream_url(&client, "music_1").unwrap_err()));
+    let folder = CoverOf::Folder("dir_1".to_owned());
+    assert!(required(cover_url(&client, &folder).unwrap_err()));
 }
 
 #[tokio::test]

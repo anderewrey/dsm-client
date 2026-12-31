@@ -15,10 +15,31 @@ pub struct Album {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AlbumPage {
-    /// Number of albums in the library, not in this page.
+    /// Number of albums of the library or of the artist, not in this page.
     pub total: u32,
     pub offset: u32,
     pub albums: Vec<Album>,
+}
+
+/// An artist. DSM gives nothing but the name, which may be empty.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Artist {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ArtistPage {
+    /// Number of artists in the library, not in this page.
+    pub total: u32,
+    pub offset: u32,
+    pub artists: Vec<Artist>,
+}
+
+/// What a cover is asked for.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum CoverOf {
+    Song { id: String },
+    Folder { id: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -145,6 +166,26 @@ impl From<audio::Page<audio::Album>> for AlbumPage {
             total: p.total,
             offset: p.offset,
             albums: p.items.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<audio::Page<audio::Artist>> for ArtistPage {
+    fn from(p: audio::Page<audio::Artist>) -> Self {
+        let artists = p.items.into_iter().map(|a| Artist { name: a.name });
+        ArtistPage {
+            total: p.total,
+            offset: p.offset,
+            artists: artists.collect(),
+        }
+    }
+}
+
+impl From<CoverOf> for audio::CoverOf {
+    fn from(of: CoverOf) -> Self {
+        match of {
+            CoverOf::Song { id } => audio::CoverOf::Song(id),
+            CoverOf::Folder { id } => audio::CoverOf::Folder(id),
         }
     }
 }

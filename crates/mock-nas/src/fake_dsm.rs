@@ -142,6 +142,24 @@ impl FakeDsm {
             }
             ("/webapi/AudioStation/info.cgi", "getinfo") => fixture("as_info"),
             ("/webapi/AudioStation/album.cgi", "list") => fixture("as_album_list"),
+            // NOT CAPTURED: seen on a NAS, names only and one of them empty.
+            ("/webapi/AudioStation/artist.cgi", "list") => Reply::json(
+                r#"{"data":{"artists":[{"name":""},{"name":"Artist"}],"offset":0,"total":2},"success":true}"#,
+            ),
+            // The songs of odd ids have a cover, and the folders of odd ids.
+            ("/webapi/AudioStation/cover.cgi", "getsongcover" | "getfoldercover")
+                if request.param("id").ends_with(['1', '3', '5', '7', '9'])
+                    && request.param("id") != "dir_393" =>
+            {
+                Reply {
+                    content_type: "image/jpeg".to_owned(),
+                    body: b"\xff\xd8\xff not really an image".to_vec(),
+                    ..Reply::status(200)
+                }
+            }
+            ("/webapi/AudioStation/cover.cgi", "getsongcover" | "getfoldercover") => {
+                Reply::status(404)
+            }
             ("/webapi/AudioStation/folder.cgi", "list") => {
                 fixture(match (request.param("id"), request.param("offset")) {
                     ("", "0") => "as_folder_root",

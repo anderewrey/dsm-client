@@ -10,13 +10,15 @@ use dsm_core::{Client, DsmError};
 use serde::Deserialize;
 
 const ALBUM: &str = "SYNO.AudioStation.Album";
+const ARTIST: &str = "SYNO.AudioStation.Artist";
+const COVER: &str = "SYNO.AudioStation.Cover";
 const FOLDER: &str = "SYNO.AudioStation.Folder";
 const PLAYLIST: &str = "SYNO.AudioStation.Playlist";
 const SONG: &str = "SYNO.AudioStation.Song";
 const STREAM: &str = "SYNO.AudioStation.Stream";
 
 /// The APIs used here, to be given to [`Client::new`].
-pub const APIS: &[&str] = &[ALBUM, FOLDER, PLAYLIST, SONG, STREAM];
+pub const APIS: &[&str] = &[ALBUM, ARTIST, COVER, FOLDER, PLAYLIST, SONG, STREAM];
 
 /// Part of a list, with the size of the whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +37,19 @@ pub struct Album {
     /// 0 when unknown.
     #[serde(default)]
     pub year: u32,
+}
+
+/// An artist. DSM gives nothing but the name, which may be empty.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Artist {
+    pub name: String,
+}
+
+/// What a cover is asked for, by the id DSM gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoverOf {
+    Song(String),
+    Folder(String),
 }
 
 /// A song with its tags. Missing tags are empty strings or 0, as DSM sends them.
@@ -153,6 +168,13 @@ struct AlbumList {
 }
 
 #[derive(Deserialize)]
+struct ArtistList {
+    total: u32,
+    offset: u32,
+    artists: Vec<Artist>,
+}
+
+#[derive(Deserialize)]
 struct SongList {
     total: u32,
     offset: u32,
@@ -165,25 +187,59 @@ pub async fn list_albums(
     offset: u32,
     limit: u32,
 ) -> Result<Page<Album>, DsmError> {
+    albums(client, None, offset, limit).await
+}
+
+/// Albums of one artist, by name. The filter is *reported* by other clients: no fixture yet.
+pub async fn list_artist_albums(
+    client: &Client,
+    artist: &str,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<Album>, DsmError> {
+    albums(client, Some(artist), offset, limit).await
+}
+
+async fn albums(
+    client: &Client,
+    artist: Option<&str>,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<Album>, DsmError> {
     let (offset, limit) = (offset.to_string(), limit.to_string());
-    let list: AlbumList = client
-        .call(
-            ALBUM,
-            3,
-            "list",
-            &[
-                ("offset", &offset),
-                ("limit", &limit),
-                ("library", "all"),
-                ("sort_by", "name"),
-                ("sort_direction", "ASC"),
-            ],
-        )
-        .await?;
+    let mut params = vec![
+        ("offset", offset.as_str()),
+        ("limit", &limit),
+        ("library", "all"),
+        ("sort_by", "name"),
+        ("sort_direction", "ASC"),
+    ];
+    params.extend(artist.map(|name| ("artist", name)));
+    let list: AlbumList = client.call(ALBUM, 3, "list", &params).await?;
     Ok(Page {
         total: list.total,
         offset: list.offset,
         items: list.albums,
+    })
+}
+
+/// Artists of the whole library. Seen on a NAS (`spec/sources.md`), no fixture yet.
+pub async fn list_artists(
+    client: &Client,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<Artist>, DsmError> {
+    let (offset, limit) = (offset.to_string(), limit.to_string());
+    let params = [
+        ("offset", offset.as_str()),
+        ("limit", &limit),
+        ("library", "all"),
+    ];
+    let list: ArtistList = client.call(ARTIST, 4, "list", &params).await?;
+    Ok(Page {
+        total: list.total,
+        offset: list.offset,
+        items: list.artists,
     })
 }
 
@@ -335,5 +391,18 @@ pub async fn list_playlist_songs(
 pub fn stream_url(client: &Client, song_id: &str) -> Result<String, DsmError> {
     client
         .authenticated_url(STREAM, 2, "stream", &[("id", song_id)])
+        .map(String::from)
+}
+
+/// URL of a cover. **It contains the session id**, as [`stream_url`] does.
+///
+/// DSM answers HTTP 404 when there is none. A folder without an image file may get the cover of one of its songs.
+pub fn cover_url(client: &Client, of: &CoverOf) -> Result<String, DsmError> {
+    let (method, id) = match of {
+        CoverOf::Song(id) => ("getsongcover", id),
+        CoverOf::Folder(id) => ("getfoldercover", id),
+    };
+    client
+        .authenticated_url(COVER, 3, method, &[("id", id)])
         .map(String::from)
 }

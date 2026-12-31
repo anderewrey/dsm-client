@@ -64,7 +64,7 @@ Rule of thumb: *the library knows how to obtain data correctly; the app decides 
 
 - Library browsing: artists, albums, songs, genres, folders, search, playlists (incrementally).
 - `StreamSource`: URL (with `sid`), MIME type, headers, optional duration. Original or transcoded.
-- Cover URLs. Lyrics and RemotePlayer later.
+- Cover URLs, of songs and folders. Lyrics and RemotePlayer later.
 - Stateless primitives such as complete paginated enumeration, resumable after interruption,
   exposing change-detection fields when DSM provides them.
 
