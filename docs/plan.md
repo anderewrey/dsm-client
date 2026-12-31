@@ -173,6 +173,8 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     The names it shows never reach the log. In English only, notifications too, and the log is under "Debug", where more
     tools will come (author's choices, 2026-12-31). Going back in
     Explore shows the list as it was left, with the time of its answer: open it again to ask again.
+  - Home tells apart the songs prepared and those a player has already scanned, and says when nothing was started (2026-12-31:
+    "2 %" and "0 B" side by side looked like a failure to the author).
   - Seen on the phone with the test app (v29, 2026-12-31): Musicolet shows the images of two folders. It asks for `folder.jpg` once
     per folder, then opens it again and again (64 times in half a minute), from the phone in a few ms. The NAS takes about 0.1 s for an image, twice or
     more the first time in a folder, to find its id. 28 prepared songs were scanned in 1.5 s with no download, 105 that were

@@ -147,35 +147,53 @@ object NasLibrary {
         return minOf(Sync(context).limitGb * GB, store.used + home(context).usableSpace - LEFT_FREE).coerceAtLeast(0)
     }
 
-    class State(val text: String, val running: Boolean, val left: Int, val songs: Int = 0, val used: Long = 0, val limit: Long = 0)
+    /** [prepared] songs are on the phone and [left] are not; those a player has [scanned] need nothing any more. */
+    class State(
+        val title: String, val text: String, val running: Boolean = false,
+        val prepared: Int = 0, val left: Int = 0, val scanned: Int = 0, val known: Boolean = false,
+    ) {
+        val percent get() = percent(prepared, left)
+    }
 
-    /** For the screen and the notification. Looks at every song: not for the main thread. */
+    fun percent(prepared: Int, left: Int) = if (prepared + left == 0) 100 else (prepared * 100L / (prepared + left)).toInt()
+
+    /** For the screen. Looks at every song: not for the main thread. */
     fun state(context: Context): State {
-        val catalog = catalog(context) ?: return State(context.getString(R.string.sync_listing), false, 0)
-        val store = store(context) ?: return State("", false, 0)
-        val songs = catalog.files
-        val left = songs.count(store::wants)
-        val scanned = songs.count(store::wasScanned)
+        val catalog = catalog(context) ?: return State(context.getString(R.string.sync_title_new), context.getString(R.string.sync_listing))
+        val store = store(context) ?: return State("", "")
+        val left = catalog.files.count(store::wants)
+        val scanned = catalog.files.count(store::wasScanned)
+        val prepared = catalog.files.size - left - scanned
         val limit = limit(context)
-        fun size(bytes: Long) = English.size(context, bytes)
         val now = sync
-        val lines = mutableListOf(
-            context.getString(R.string.sync_list, songs.size, English.ago(catalog.at)),
-        )
-        if (now != null || store.used > 0 || scanned > 0) {
-            lines += context.getString(R.string.sync_progress, songs.size - left, songs.size, size(store.used), scanned)
+        val on = now != null || Sync(context).on
+        val percent = percent(prepared, left)
+        val title = when {
+            left == 0 -> context.getString(R.string.sync_title_done)
+            on -> context.getString(R.string.sync_title_on, percent)
+            prepared > 0 -> context.getString(R.string.sync_title_stopped, percent)
+            else -> context.getString(R.string.sync_title_new)
         }
+        val lines = mutableListOf<String>()
         lines += when {
             now != null && now.offline -> context.getString(R.string.sync_offline)
             now != null && now.waiting -> context.getString(R.string.sync_waiting)
             now != null -> context.getString(R.string.sync_running)
             left == 0 -> context.getString(R.string.sync_done)
-            lastEnd == ScanSync.End.FULL -> context.getString(R.string.sync_full, size(limit))
+            lastEnd == ScanSync.End.FULL -> context.getString(R.string.sync_full, English.size(context, limit))
             lastEnd == ScanSync.End.LOGIN -> context.getString(R.string.sync_login)
-            Sync(context).on && lastEnd != ScanSync.End.DONE -> context.getString(R.string.sync_later)
-            else -> context.getString(R.string.sync_needs, left, size(minOf(ScanSync.estimate(left, store.used, limit), limit)), size(home(context).usableSpace))
+            on && lastEnd != ScanSync.End.DONE -> context.getString(R.string.sync_later)
+            else -> context.getString(
+                R.string.sync_needs, left, English.size(context, minOf(ScanSync.estimate(left, store.used, limit), limit)),
+                English.size(context, home(context).usableSpace),
+            )
         }
-        return State(lines.joinToString("\n"), now != null, left, songs.size, store.used, limit)
+        // Without it, "0 B" looks like a failure when nothing was asked.
+        if (on || store.used > 0) {
+            lines += context.getString(R.string.sync_space, prepared, prepared + left, English.size(context, store.used), English.size(context, limit))
+        }
+        if (scanned > 0) lines += context.getString(R.string.sync_scanned, scanned)
+        return State(title, lines.joinToString("\n\n"), now != null, prepared, left, scanned, known = true)
     }
 
     /** The user's choices. */

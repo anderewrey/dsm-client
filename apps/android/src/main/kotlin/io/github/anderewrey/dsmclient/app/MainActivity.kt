@@ -56,7 +56,6 @@ class MainActivity : Activity() {
     private val syncLimit by lazy { findViewById<Button>(R.id.sync_limit) }
     private val syncPercent by lazy { findViewById<TextView>(R.id.sync_percent) }
     private val syncBar by lazy { findViewById<ProgressBar>(R.id.sync_bar) }
-    private val syncSpace by lazy { findViewById<TextView>(R.id.sync_space) }
     private val logout by lazy { findViewById<View>(R.id.log_out) }
     private val explore by lazy { findViewById<ViewGroup>(R.id.explore) }
     private val screens by lazy { listOf(findViewById(R.id.home), explore, findViewById<View>(R.id.settings)) }
@@ -211,14 +210,13 @@ class MainActivity : Activity() {
         if (!loggedIn) return
         val now = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
         state = now
-        val done = if (now.songs == 0) 0 else ((now.songs - now.left) * 100L / now.songs).toInt()
-        syncPercent.text = getString(R.string.sync_percent, done)
-        syncBar.progress = done
-        syncBar.isIndeterminate = now.songs == 0
-        syncSpace.text = getString(R.string.sync_space, English.size(this, now.used), English.size(this, now.limit))
+        if (syncPercent.text.toString() != now.title) syncPercent.text = now.title
+        syncBar.progress = now.percent
+        syncBar.isIndeterminate = !now.known
+        syncBar.visibility = if (!now.known || now.running || now.prepared > 0) View.VISIBLE else View.GONE
         if (syncStatus.text.toString() != now.text) syncStatus.text = now.text
         syncAction.setText(if (going(now)) R.string.sync_stop else if (now.left == 0) R.string.sync_again else R.string.sync_start)
-        syncAction.isEnabled = now.songs > 0
+        syncAction.isEnabled = now.known && now.prepared + now.left + now.scanned > 0
         syncBattery.visibility = if (NasLibrary.Sync(this).on && now.left > 0 && Power.restricted(this)) View.VISIBLE else View.GONE
     }
 

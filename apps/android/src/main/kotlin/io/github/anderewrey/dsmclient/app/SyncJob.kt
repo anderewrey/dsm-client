@@ -107,6 +107,8 @@ class SyncJob : JobService() {
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.sync_channel), NotificationManager.IMPORTANCE_LOW))
         val store = NasLibrary.store(this)
         val songs = NasLibrary.catalog(this)?.files.orEmpty()
+        val left = if (store == null) 0 else songs.count(store::wants)
+        val prepared = if (store == null) 0 else songs.size - left - songs.count(store::wasScanned)
         val open = packageManager.getLaunchIntentForPackage(packageName) ?: Intent()
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -118,7 +120,7 @@ class SyncJob : JobService() {
                     else -> R.string.sync_running
                 },
             ))
-            .setProgress(songs.size, if (store == null) 0 else songs.count { !store.wants(it) }, songs.isEmpty())
+            .setProgress(100, NasLibrary.percent(prepared, left), songs.isEmpty())
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).setOnlyAlertOnce(true)
             .build()
