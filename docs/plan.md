@@ -143,8 +143,10 @@ Musicolet scan):
   document id ends with an audio extension: ours do since v18, not tried yet. It also makes each folder an album.
 - Musicolet (free, closed source, local files) accepts our folder and finds the songs, but opens each one. 1316 songs took
   22 min, two at a time, 2 s and 0.4 MB asked for each, so about 2 h 10 for the whole collection; the author stopped it.
-  With less read ahead (v16), 0.5 s each: about 1 h. It shows the id of the chosen folder as a path. A stopped scan starts
-  over. Not known yet: whether each song shows its own title.
+  With less read ahead (v16), 0.5 to 0.6 s each: 1 h to 1 h 15. It shows the id of the chosen folder as a path. A stopped scan starts
+  over. The
+  author's verdict (2026-12-30, v21): it works, with the tree of folders, the albums and the artists, from three folders
+  chosen apart; the first scan of a large folder is too long.
   From the trace of its calls (v19, 2026-12-30, 85 songs in 47 s):
   - It lists a folder with the id, name, type and modified date, not the size, and looks for a `.nomedia` file. So the date
     is the only sign of a changed file it has, and ours is empty. DSM gives none in the Audio Station answers captured;
@@ -158,6 +160,10 @@ Musicolet scan):
   - It asks `findDocumentPath` for the chosen folder within itself, is refused, and goes on: the answer would only repeat
     the id it has. Not worth adding.
   - One block failed and came back at the second attempt, without the player seeing it: the first recovery seen on a phone.
+  - A faster first scan is possible (measured on 769 songs, v21, not built). A song takes 1.06 s, two at a time; more than
+    half of it is spent waiting for about 7 blocks, one after the other, 85 to 95 ms each. All can be known in advance:
+    Musicolet opened the songs in the order of our listing, 781 times out of 781, and reads each at its start, its end,
+    and 20, 40, 60 and 80 % of it. Fetching the next songs ahead once a scan is recognised should about halve the time.
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
