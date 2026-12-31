@@ -23,7 +23,6 @@ import android.provider.DocumentsProvider
 import android.system.ErrnoException
 import android.system.OsConstants
 import io.github.anderewrey.dsmclient.DsmClient
-import io.github.anderewrey.dsmclient.Song
 import kotlinx.coroutines.runBlocking
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -37,8 +36,14 @@ import java.io.IOException
 class NasDocuments : DocumentsProvider() {
     private val root = NasItem(ROOT, "", Document.MIME_TYPE_DIR, folder = true, id = ROOT)
 
-    private val tree = NasTree(root, KEEP_MS, SystemClock::elapsedRealtime) { parent ->
+    private val tree = NasTree(root, KEEP_MS, SystemClock::elapsedRealtime, NasLibrary::version) { parent ->
         AppLog.init(context!!)
+        NasLibrary.refresh(context!!)
+        NasLibrary.catalog(context!!)?.let { songs ->
+            val items = songs.children(parent.id.removePrefix(ROOT).let { if (it.isEmpty()) "" else "/$it" })
+            AppLog.add("documents: ${items?.size} items from the phone for $callingPackage")
+            return@NasTree items ?: throw FileNotFoundException("not on the NAS any more")
+        }
         val start = SystemClock.elapsedRealtime()
         nas { list(it, parent.key.takeIf { key -> key != ROOT }) }.also {
             AppLog.add("documents: ${it.size} items in ${SystemClock.elapsedRealtime() - start} ms for $callingPackage")
@@ -48,6 +53,7 @@ class NasDocuments : DocumentsProvider() {
 
     private val scan = ScanAhead(
         SharedNas.blocks, tree::listed, { SharedNas.unmetered(context!!) },
+        ready = { NasLibrary.store(context!!)?.has(it) == true },
         fetch = { song, index -> fetchBlock(SharedNas.http, nas { it.streamUrl(song) }, index, BLOCK_SIZE) },
         log = AppLog::add, now = SystemClock::elapsedRealtime, blockSize = BLOCK_SIZE,
     )
@@ -116,7 +122,9 @@ class NasDocuments : DocumentsProvider() {
         AppLog.add("documents: open $song for $callingPackage")
         ShareService.start(context)
         val opening = scan.opened(item)
-        val reader = RangeReader(SharedNas.http, BLOCK_SIZE, song = song, cache = SharedNas.blocks, log = { AppLog.add("documents: $song $it") }) { failed ->
+        val store = NasLibrary.store(context)
+        val kept = store?.open(item)
+        val reader = RangeReader(SharedNas.http, BLOCK_SIZE, song = song, cache = SharedNas.blocks, kept = kept, log = { AppLog.add("documents: $song $it") }) { failed ->
             nas { dsm ->
                 if (failed) dsm.checkSession()
                 dsm.streamUrl(song)
@@ -131,6 +139,7 @@ class NasDocuments : DocumentsProvider() {
             override fun onGetSize() = attempt { reader.size }
 
             override fun onRead(offset: Long, size: Int, data: ByteArray): Int = attempt {
+                SharedNas.readAt = SystemClock.elapsedRealtime()
                 reader.read(offset, size, data).also {
                     bytes += it
                     reads.add(offset, it)
@@ -142,6 +151,7 @@ class NasDocuments : DocumentsProvider() {
                 try {
                     return work()
                 } catch (e: Exception) {
+                    if (e is ChangedException) store?.drop(item)
                     AppLog.add("documents: $song failed, ${e::class.simpleName}")
                     throw ErrnoException("read", OsConstants.EIO)
                 } finally {
@@ -152,8 +162,10 @@ class NasDocuments : DocumentsProvider() {
             }
 
             override fun onRelease() {
-                AppLog.add("documents: close $song, $bytes bytes read, ${reader.downloaded} downloaded, blocks ${reader.places}, ${reader.remembered} from memory")
-                opening.close(reader.downloaded, reader.runs().size)
+                AppLog.add("documents: close $song, $bytes bytes read, ${reader.downloaded} downloaded, blocks ${reader.places}, ${reader.remembered} from ${if (kept == null) "memory" else "the phone"}")
+                val places = reader.runs().size
+                opening.close(reader.downloaded, places)
+                if (opening.wasScan(places)) runCatching { store?.scanned(item) }
                 PlayerTrace.note { "$caller closes \"$documentId\" ($song), ${item.size} bytes long, reads $reads" }
                 reader.close()
                 thread.quitSafely()
@@ -236,18 +248,6 @@ class NasDocuments : DocumentsProvider() {
         } while (page.folders.size + page.songs.size > 0 && size < page.total.toInt())
     }
 
-    /** Under the name of its file. */
-    private fun fileOf(song: Song): NasItem {
-        val file = song.path.substringAfterLast('/').ifEmpty { "${song.id}.mp3" }
-        val tags = tags(song.title, song.artist, song.album, song.albumArtist, song.durationSeconds.toLong())
-        return NasItem(song.id, file, mimeOf(file.substringAfterLast('.', "mp3")), size = song.fileSize?.toLong(), tags = tags)
-    }
-
-    private fun tags(title: String, artist: String, album: String, albumArtist: String, seconds: Long) = mapOf(
-        "title" to title, "artist" to artist.ifEmpty { null }, "album" to album.ifEmpty { null },
-        "album_artist" to albumArtist.ifEmpty { null }, "duration" to seconds * 1000,
-    )
-
     private fun MatrixCursor.add(item: NasItem) {
         val row = newRow()
         row.add(Document.COLUMN_DOCUMENT_ID, item.id)
@@ -256,14 +256,6 @@ class NasDocuments : DocumentsProvider() {
             .add(Document.COLUMN_SIZE, item.size)
             .add(Document.COLUMN_FLAGS, 0)
         item.tags.forEach { (column, value) -> row.add(column, value) }
-    }
-
-    private fun mimeOf(extension: String) = when (extension.lowercase()) {
-        "mp3" -> "audio/mpeg"
-        "m4a", "m4b", "mp4", "aac" -> "audio/mp4"
-        "ogg", "oga", "opus" -> "audio/ogg"
-        "wma" -> "audio/x-ms-wma"
-        else -> "audio/${extension.lowercase()}"
     }
 
     private companion object {

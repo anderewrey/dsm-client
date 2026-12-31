@@ -5,6 +5,7 @@ package io.github.anderewrey.dsmclient.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -15,10 +16,13 @@ import android.widget.TextView
 import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.DsmException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The only screen: log in, see that the NAS is shared, log out. The players do the rest through [NasDocuments]. */
 class MainActivity : Activity() {
@@ -34,6 +38,11 @@ class MainActivity : Activity() {
     private val otp by lazy { findViewById<EditText>(R.id.otp) }
     private val action by lazy { findViewById<Button>(R.id.action) }
     private val retry by lazy { findViewById<Button>(R.id.retry) }
+    private val sync by lazy { findViewById<View>(R.id.sync) }
+    private val syncStatus by lazy { findViewById<TextView>(R.id.sync_status) }
+    private val syncAction by lazy { findViewById<Button>(R.id.sync_action) }
+    private val syncLimit by lazy { findViewById<Button>(R.id.sync_limit) }
+    private var watch: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +61,24 @@ class MainActivity : Activity() {
         }
         retry.setOnClickListener { resume() }
         findViewById<View>(R.id.log).setOnClickListener { startActivity(Intent(this, LogActivity::class.java)) }
+        syncAction.setOnClickListener { prepare() }
+        syncLimit.setOnClickListener { chooseLimit() }
         if (login.nas.isEmpty()) show(getString(R.string.logged_out)) else resume()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        watch = scope.launch {
+            while (true) {
+                showSync()
+                delay(1000)
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        watch?.cancel()
     }
 
     override fun onDestroy() {
@@ -84,6 +110,8 @@ class MainActivity : Activity() {
                 SharedNas.forget(dsm)
                 throw e
             }
+            // Another account may see other songs.
+            if (Login(this).run { nas != typed || account != name }) NasLibrary.forget(this)
             Login(this).keep(typed, name)
             password.text.clear()
             otp.text.clear()
@@ -99,6 +127,8 @@ class MainActivity : Activity() {
             SharedNas.forget(dsm)
         }
         ShareService.stop(this)
+        NasLibrary.Sync(this).on = false
+        NasLibrary.forget(this)
         loggedIn = false
         show(getString(R.string.logged_out))
     }
@@ -108,7 +138,48 @@ class MainActivity : Activity() {
         AppLog.add("connected by ${dsm.route()}")
         // Now that a screen is shown: Android refuses it later.
         ShareService.start(this)
+        NasLibrary.refresh(this)
+        if (NasLibrary.Sync(this).on) scope.launch(Dispatchers.Default) { SyncJob.start(this@MainActivity, shown = true) }
         show(getString(R.string.shared, Login(this).nas, getString(R.string.app_name)))
+    }
+
+    private suspend fun showSync() {
+        sync.visibility = if (loggedIn) View.VISIBLE else View.GONE
+        if (!loggedIn) return
+        val state = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
+        if (syncStatus.text.toString() != state.text) syncStatus.text = state.text
+        val on = NasLibrary.Sync(this).on && state.left > 0 && NasLibrary.lastEnd.let { it == null || it == ScanSync.End.FAILED }
+        syncAction.setText(if (state.running || on) R.string.sync_stop else if (state.left == 0) R.string.sync_again else R.string.sync_start)
+        syncAction.isEnabled = NasLibrary.catalog(this) != null
+        syncLimit.text = getString(R.string.sync_limit, NasLibrary.Sync(this).limitGb)
+    }
+
+    private fun prepare() {
+        val choice = NasLibrary.Sync(this)
+        when (syncAction.text) {
+            getString(R.string.sync_stop) -> {
+                choice.on = false
+                SyncJob.cancel(this)
+            }
+            else -> {
+                if (syncAction.text == getString(R.string.sync_again)) NasLibrary.store(this)?.forgetScans()
+                choice.on = true
+                SyncJob.start(this, shown = true)
+            }
+        }
+        scope.launch { showSync() }
+    }
+
+    private fun chooseLimit() {
+        val choice = NasLibrary.Sync(this)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.sync_limit_title)
+            .setSingleChoiceItems(NasLibrary.limits.map { getString(R.string.sync_gb, it) }.toTypedArray(), NasLibrary.limits.indexOf(choice.limitGb)) { dialog, which ->
+                choice.limitGb = NasLibrary.limits[which]
+                dialog.dismiss()
+                scope.launch { showSync() }
+            }
+            .show()
     }
 
     private fun start(name: String, work: suspend () -> Unit) {

@@ -140,6 +140,20 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     phone. It would take a second login (`session=FileStation`), not tried (commits 264ce20 to 23f2a35).
 
   `listPlaylists` and `listPlaylistSongs` stay in the library, without a fixture of `getinfo`: `tools/capture --playlists` makes one.
+- **4g, faster scans: written, to try on the phone** (asked by the author, 2026-12-31). The app prepares in the background what
+  Musicolet reads. Metadata alone cannot do it: Musicolet asks the storage for none, and reads the files. A start of file made up
+  from Audio Station's tags would be wrong for playback, which cannot be told apart for sure.
+  - The list of songs (`listAllSongs`) is kept on disk, asked again when older than 15 min (a day on a metered network). Folders
+    are listed from it, with the same ids as before. A folder without songs does not show any more.
+  - What a scan reads, from 1605 songs in the author's logs: 0.41 MB on average, 0.26 MB for half of them. The start with the tag
+    and the cover, then 32 or 100 KB at 20, 40, 60 and 80 % of the sound. Fetched ahead: the start, the tag and 24 KB after it, then
+    44 KB at each place (0.34 MB per song, 55 % of the songs need nothing more, 1.2 request more on average), or 108 KB when all
+    of it fits in the limit (0.6 MB, 74 %, 0.5 request).
+  - For 7642 songs: about 2.6 GB, or 4.6 GB with a limit of 6 GB. The limit is a setting, 4 GB by default (not the author's choice yet),
+    and 2 GB of the phone stay free. The parts of a song go a day after its scan, or sooner if their room is needed.
+  - The user starts it. Then new songs are prepared by themselves. It waits while a player reads.
+  - To see on the phone: the time it takes, how long the scan then takes, and whether Android lets it run with the screen off.
+  - Listening offline can use the same store: a part may be the whole song.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):

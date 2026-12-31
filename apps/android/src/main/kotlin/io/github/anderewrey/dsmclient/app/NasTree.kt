@@ -21,11 +21,14 @@ data class NasItem(
  * Names what the NAS holds by its path: `/Artist/song.mp3`. A player may show this id, look for the extension
  * in it, or keep it, whatever number Audio Station gives the song later. Finding an id again after a restart lists the
  * folders of its path.
+ *
+ * What was listed is forgotten when [version] changes.
  */
 class NasTree(
     private val root: NasItem,
     private val keepMs: Long,
     private val now: () -> Long,
+    private val version: () -> Int = { 0 },
     private val load: (NasItem) -> List<NasItem>,
 ) {
     private class Listing(val items: List<NasItem>, val at: Long)
@@ -35,8 +38,12 @@ class NasTree(
     // Kept for the life of the process, so that playing a song does not wait for a listing.
     private val known = ConcurrentHashMap<String, NasItem>()
 
+    // Of what is in the two above.
+    @Volatile private var seen = version()
+
     fun find(id: String): NasItem {
         if (id == root.id) return root
+        check()
         known[id]?.let { return it }
         if (!contains(root.id, id)) throw FileNotFoundException("not a folder or a song")
         return children(find(parentOf(id))).find { it.id == id }
@@ -50,6 +57,7 @@ class NasTree(
     fun contains(parent: String, id: String) = id == parent || id.startsWith("${parent.removeSuffix("/")}/")
 
     fun children(parent: NasItem): List<NasItem> {
+        check()
         fresh(parent)?.let { return it }
         // One listing at a time: a player asks for a whole folder's songs one by one.
         synchronized(listings) {
@@ -63,6 +71,17 @@ class NasTree(
 
     /** The last listing of a folder, without asking the NAS. */
     fun listed(id: String): List<NasItem>? = listings[id]?.items
+
+    private fun check() {
+        val now = version()
+        if (now == seen) return
+        synchronized(listings) {
+            if (now == seen) return
+            listings.clear()
+            known.clear()
+            seen = now
+        }
+    }
 
     private fun fresh(parent: NasItem) = listings[parent.id]?.takeIf { now() - it.at < keepMs }?.items
 

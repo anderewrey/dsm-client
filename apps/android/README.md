@@ -64,6 +64,10 @@ Made once by the owner of the repository, from any browser:
 | `NasTree` | Names songs by their path on the NAS, `/Artist/song.mp3`, and finds them again after a restart. Players keep these names |
 | `RangeReader` | Reads a song in blocks, and goes on after a lost network or an ended session |
 | `BlockCache` | The blocks read last, in memory |
+| `Catalog` | Every song of the NAS, kept on disk: the folders are listed from it, at once |
+| `ScanStore`, `ScanSync` | The parts of the songs that a scan reads, kept on disk, and their download ahead |
+| `SyncJob` | Runs that download in the background, on an unmetered network only |
+| `NasLibrary` | What of these belongs to the NAS of the last login. Erased at logout |
 | `ScanAhead` | Recognises a player that scans tags, and fetches the next songs. Never on a metered network |
 | `ShareService` | Keeps the app alive while a player reads |
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |

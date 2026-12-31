@@ -37,6 +37,12 @@ object SharedNas {
         override fun log(level: LogLevel, message: String) = AppLog.add("[rust ${level.name.lowercase()}] $message")
     }
 
+    /** When a player read last, in the time of [SystemClock.elapsedRealtime]. */
+    @Volatile var readAt = -3_600_000L
+
+    /** One store per NAS, whatever its address of the day. */
+    fun keyOf(nas: String) = if (isId(nas)) "quickconnect:${nas.trim().lowercase()}" else nas.trim().trimEnd('/')
+
     fun isId(nas: String) = nas.isNotBlank() && "." !in nas && "://" !in nas
 
     /** Replaces the client. No network access here. */
@@ -50,9 +56,7 @@ object SharedNas {
         client?.close()
         client = null
         blocks.clear()
-        // One store per NAS, whatever its address of the day.
-        val key = if (isId(nas)) "quickconnect:${nas.trim().lowercase()}" else nas.trim().trimEnd('/')
-        val secrets = KeystoreSecretStore(app, key)
+        val secrets = KeystoreSecretStore(app, keyOf(nas))
         return DsmClient(nas, secrets, logger).also { client = it }
     }
 
