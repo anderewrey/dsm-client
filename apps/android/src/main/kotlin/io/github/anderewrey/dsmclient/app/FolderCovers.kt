@@ -11,6 +11,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
 
 /** What Audio Station answers when asked for a cover: 404 if there is none. */
 class CoverReply(val status: Int, val type: String, val bytes: ByteArray) {
@@ -48,6 +49,9 @@ private fun fetchCover(http: OkHttpClient, url: String): CoverReply =
  * The image of a folder, which Audio Station does not list, asked for as the folder's cover. Kept in [dir]. A player
  * asks for `folder.jpg` by name, so nothing is asked of the NAS before that.
  *
+ * What is known of a folder, cover or not, is the answer at once, whatever its age: a player asks before it plays, with or
+ * without a network. When it is old, the NAS is asked [later], for the next time.
+ *
  * For a folder without an image file, Audio Station may answer with the cover inside one of its songs. Taken as it is:
  * nothing in the answer tells.
  */
@@ -55,6 +59,7 @@ class FolderCovers(
     private val dir: () -> File?,
     private val log: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    private val later: (() -> Unit) -> Unit = { work -> thread(name = "nas-cover", isDaemon = true) { work() } },
     /** The answer for the folder with this id. */
     private val ask: (id: String) -> CoverReply,
 ) {
@@ -63,6 +68,9 @@ class FolderCovers(
     private class Look(val task: FutureTask<Cover?>, val at: Long)
 
     private val found = ConcurrentHashMap<String, Look>()
+
+    /** When the NAS failed to answer: not asked again at once, a player would wait each time. */
+    @Volatile private var failedAt: Long? = null
 
     fun forget() = found.clear()
 
@@ -83,17 +91,50 @@ class FolderCovers(
     private fun look(folder: String, folderId: () -> String?): Cover? {
         val home = dir() ?: return null
         val name = ScanStore.hash(folder)
-        for ((mime, extension) in KINDS) File(home, "$name.$extension").let { if (it.length() > 0 && now() - it.lastModified() in 0..KEEP_FILE_MS) return Cover(it, mime) }
-        val answer = folderId()?.let(ask)
+        val none = File(home, "$name.$NONE")
+        val cover = KINDS.firstNotNullOfOrNull { (mime, extension) -> File(home, "$name.$extension").takeIf { it.length() > 0 }?.let { Cover(it, mime) } }
+        val age = now() - (cover?.file ?: none).lastModified()
+        if (cover == null && !none.exists()) return ask(home, name, folderId)
+        if (age !in 0..if (cover == null) KEEP_MS else KEEP_FILE_MS) {
+            later {
+                try {
+                    val new = ask(home, name, folderId)
+                    if (new?.file != cover?.file) found.remove(folder)
+                } catch (e: Exception) {
+                    log("covers: folder #$name not asked again: ${e::class.simpleName}")
+                }
+            }
+        }
+        return cover
+    }
+
+    private fun ask(home: File, name: String, folderId: () -> String?): Cover? {
+        failedAt?.let { if (now() - it in 0..RETRY_MS) throw IOException("the NAS did not answer") }
+        val answer = try {
+            folderId()?.let(ask)
+        } catch (e: IOException) {
+            failedAt = now()
+            throw e
+        }
+        failedAt = null
         // No cover: 404, with a page.
         log("covers: folder #$name: ${answer ?: "no id"}")
         for (extension in KINDS.values) File(home, "$name.$extension").delete()
-        val mime = answer?.mime ?: return null
+        if (answer == null) return null
         home.mkdirs()
+        val none = File(home, "$name.$NONE")
+        val mime = answer.mime
+        if (mime == null) {
+            none.writeText("")
+            none.setLastModified(now())
+            return null
+        }
+        none.delete()
         val new = File(home, "$name.new")
         new.writeBytes(answer.bytes)
         val file = File(home, "$name.${KINDS.getValue(mime)}")
         if (!new.renameTo(file)) throw FileNotFoundException("not saved")
+        file.setLastModified(now())
         return Cover(file, mime)
     }
 
@@ -102,6 +143,9 @@ class FolderCovers(
         const val NAME = "folder.jpg"
 
         private val KINDS = mapOf("image/jpeg" to "jpg", "image/png" to "png")
+        /** Marks a folder without a cover. */
+        private const val NONE = "none"
+        private const val RETRY_MS = 30_000L
         private const val KEEP_MS = 5 * 60_000L
         private const val KEEP_FILE_MS = 24 * 3_600_000L
     }

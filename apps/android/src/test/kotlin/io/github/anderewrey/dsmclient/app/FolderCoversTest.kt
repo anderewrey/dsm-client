@@ -20,10 +20,12 @@ class FolderCoversTest {
     private val none = CoverReply(404, "text/html", "<html></html>".toByteArray())
     private val refused = CoverReply(200, "text/plain", """{"error":{"code":105},"success":false}""".toByteArray())
     private var answer = image
+    private val late = mutableListOf<() -> Unit>()
+    private fun later() = late.toList().also { late.clear() }.forEach { it() }
     private val asked = mutableListOf<String>()
     private var time = System.currentTimeMillis() + 60_000 // Files are never newer.
 
-    private fun covers() = FolderCovers({ temp.root }, {}, { time }) { id -> asked += id; answer }
+    private fun covers() = FolderCovers({ temp.root }, {}, { time }, { late += it }) { id -> asked += id; answer }
     private fun FolderCovers.look() = of("D/x") { "dir_1" }
 
     @Test fun `the cover of the folder, kept after a restart`() {
@@ -39,13 +41,29 @@ class FolderCoversTest {
             val covers = covers()
             repeat(3) { assertNull(covers.look()) }
             assertEquals(1, asked.size)
-            assertTrue(temp.root.list()!!.isEmpty())
             time += 6 * 60_000
-            covers.look()
+            assertNull(covers.look())
+            later()
             assertEquals(2, asked.size)
+            temp.root.listFiles()!!.forEach { it.delete() }
         }
-        answer = image
+    }
+
+    @Test fun `what is known is the answer without the NAS, and is asked again for the next time`() {
         assertTrue(covers().look() != null)
+        time += 25 * 3_600_000
+        val covers = covers()
+        assertArrayEquals(image.bytes, covers.look()!!.file.readBytes())
+        assertEquals(1, asked.size)
+        answer = none // Removed on the NAS.
+        later()
+        assertNull(covers.look())
+        answer = image // And back.
+        time += 6 * 60_000
+        assertNull(covers.look())
+        later()
+        assertTrue(covers.look() != null)
+        assertEquals(3, asked.size)
     }
 
     @Test fun `nothing asked for a folder without an id`() {
@@ -55,9 +73,12 @@ class FolderCoversTest {
 
     @Test fun `asks again after a failure`() {
         var cut = true
-        val covers = FolderCovers({ temp.root }, {}) { if (cut) throw IOException() else image }
-        assertThrows(IOException::class.java) { covers.look() }
+        var tried = 0
+        val covers = FolderCovers({ temp.root }, {}, { time }) { tried++; if (cut) throw IOException() else image }
+        repeat(3) { assertThrows(IOException::class.java) { covers.look() } }
+        assertEquals(1, tried) // A player would wait each time.
         cut = false
+        time += 31_000
         assertTrue(covers.look() != null)
     }
 }
