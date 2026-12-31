@@ -16,7 +16,7 @@ mod library;
 mod runtime;
 mod secrets;
 
-pub use library::{Album, AlbumPage, Folder, FolderPage, Song, SongPage};
+pub use library::{Album, AlbumPage, Folder, FolderPage, Playlist, PlaylistPage, Song, SongPage};
 pub use secrets::{SecretStore, SecretStoreError};
 
 use dsm_core::Nas;
@@ -370,6 +370,30 @@ impl DsmClient {
         self.run("list_folder", |client| async move {
             let page =
                 dsm_audiostation::list_folder(&client, folder_id.as_deref(), offset, limit).await?;
+            Ok(page.into())
+        })
+        .await
+    }
+
+    /// Playlists of the account and shared ones, in the order of DSM.
+    pub async fn list_playlists(&self, offset: u32, limit: u32) -> Result<PlaylistPage, DsmError> {
+        self.run("list_playlists", |client| async move {
+            let page = dsm_audiostation::list_playlists(&client, offset, limit).await?;
+            Ok(page.into())
+        })
+        .await
+    }
+
+    /// Songs of a playlist, in its order. The same song may come more than once.
+    pub async fn list_playlist_songs(
+        &self,
+        playlist_id: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<SongPage, DsmError> {
+        self.run("list_playlist_songs", |client| async move {
+            let page =
+                dsm_audiostation::list_playlist_songs(&client, &playlist_id, offset, limit).await?;
             Ok(page.into())
         })
         .await

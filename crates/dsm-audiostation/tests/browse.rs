@@ -3,7 +3,10 @@
 
 //! Browsing and streaming against a fake DSM replaying the captured fixtures.
 
-use dsm_audiostation::{FolderItem, list_albums, list_folder, list_songs, stream_url};
+use dsm_audiostation::{
+    FolderItem, list_albums, list_folder, list_playlist_songs, list_playlists, list_songs,
+    stream_url,
+};
 use dsm_core::{Client, Credentials, DsmError, SecondFactor, Secret};
 use mock_nas::{Cert, FakeDsm, MockNas, Request};
 use std::sync::{Arc, Mutex};
@@ -119,6 +122,30 @@ async fn an_unknown_folder_is_not_an_ended_session() {
         "{error:?}"
     );
     assert_eq!(requests.lock().unwrap().len(), before + 1);
+}
+
+#[tokio::test]
+async fn playlists_keep_their_order() {
+    let (_nas, client, requests) = logged_in().await;
+    let playlists = list_playlists(&client, 0, 3).await.unwrap();
+    assert_eq!((playlists.total, playlists.items.len()), (15, 3));
+    assert!(playlists.items[0].id.contains("__SYNO_"));
+    let id = &playlists.items[1].id;
+    assert_eq!(id, "playlist_shared_normal/3");
+
+    let first = list_playlist_songs(&client, id, 0, 3).await.unwrap();
+    let rest = list_playlist_songs(&client, id, 3, 3).await.unwrap();
+    assert_eq!((first.total, first.items.len()), (4, 3));
+    assert_eq!((rest.offset, rest.items.len()), (3, 1));
+    assert_eq!(first.items[0], first.items[2]);
+    assert_ne!(first.items[0], first.items[1]);
+    assert!(first.items[0].audio().duration > 0);
+    let sent = requests.lock().unwrap().last().unwrap().clone();
+    assert_eq!(sent.param("library"), "shared");
+    assert_eq!(sent.param("songs_offset"), "3");
+
+    let empty = list_playlist_songs(&client, &playlists.items[2].id, 0, 3).await;
+    assert_eq!(empty.unwrap().total, 0);
 }
 
 #[tokio::test]

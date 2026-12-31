@@ -154,6 +154,8 @@ impl FakeDsm {
                     _ => "as_folder_unknown_id",
                 })
             }
+            ("/webapi/AudioStation/playlist.cgi", "list") => fixture("as_playlist_list"),
+            ("/webapi/AudioStation/playlist.cgi", "getinfo") => playlist_info(request),
             ("/webapi/AudioStation/song.cgi", "list") => fixture("as_song_list"),
             ("/webapi/AudioStation/stream.cgi", "stream") => Reply {
                 content_type: "audio/mpeg".to_owned(),
@@ -199,6 +201,29 @@ impl FakeDsm {
         reply.body = serde_json::to_vec(&body).unwrap();
         reply
     }
+}
+
+/// NOT CAPTURED: the shape *reported* by Sillon, around the songs of a fixture. A playlist of four songs, the first one
+/// also in third place; `playlist_shared_normal/4` is empty.
+fn playlist_info(request: &Request) -> Reply {
+    let songs: serde_json::Value =
+        serde_json::from_slice(&Reply::fixture(DSM_741, "as_song_list").body).unwrap();
+    let songs = &songs["data"]["songs"];
+    let id = request.param("id");
+    let all = match id {
+        "playlist_shared_normal/3" => vec![&songs[2], &songs[0], &songs[2], &songs[1]],
+        _ => Vec::new(),
+    };
+    let number = |name| request.param(name).parse().unwrap_or(0);
+    let page: Vec<_> = all
+        .iter()
+        .skip(number("songs_offset"))
+        .take(number("songs_limit"))
+        .collect();
+    let additional = serde_json::json!({ "songs": page, "songs_total": all.len() });
+    let playlist = serde_json::json!({ "id": id, "name": "REDACTED", "additional": additional });
+    let body = serde_json::json!({ "data": { "playlists": [playlist] }, "success": true });
+    Reply::json(&body.to_string())
 }
 
 fn error(code: u32) -> Reply {

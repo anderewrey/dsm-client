@@ -61,10 +61,26 @@ pub struct FolderPage {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SongPage {
-    /// Number of songs in the album, not in this page.
+    /// Number of songs in the album or playlist, not in this page.
     pub total: u32,
     pub offset: u32,
     pub songs: Vec<Song>,
+}
+
+/// A playlist made in Audio Station, by this account or shared.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Playlist {
+    /// One that contains `__SYNO_` is made by Audio Station itself: apps usually hide it.
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PlaylistPage {
+    /// Number of playlists, not in this page.
+    pub total: u32,
+    pub offset: u32,
+    pub playlists: Vec<Playlist>,
 }
 
 /// DSM writes 0 for an unknown number.
@@ -129,6 +145,20 @@ impl From<audio::Page<audio::Album>> for AlbumPage {
             total: p.total,
             offset: p.offset,
             albums: p.items.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<audio::Page<audio::Playlist>> for PlaylistPage {
+    fn from(p: audio::Page<audio::Playlist>) -> Self {
+        let playlists = p.items.into_iter().map(|p| Playlist {
+            id: p.id,
+            name: p.name,
+        });
+        PlaylistPage {
+            total: p.total,
+            offset: p.offset,
+            playlists: playlists.collect(),
         }
     }
 }

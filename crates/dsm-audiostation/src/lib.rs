@@ -11,11 +11,12 @@ use serde::Deserialize;
 
 const ALBUM: &str = "SYNO.AudioStation.Album";
 const FOLDER: &str = "SYNO.AudioStation.Folder";
+const PLAYLIST: &str = "SYNO.AudioStation.Playlist";
 const SONG: &str = "SYNO.AudioStation.Song";
 const STREAM: &str = "SYNO.AudioStation.Stream";
 
 /// The APIs used here, to be given to [`Client::new`].
-pub const APIS: &[&str] = &[ALBUM, FOLDER, SONG, STREAM];
+pub const APIS: &[&str] = &[ALBUM, FOLDER, PLAYLIST, SONG, STREAM];
 
 /// Part of a list, with the size of the whole.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +105,37 @@ pub enum FolderItem {
     Folder(Folder),
     #[serde(rename = "file")]
     Song(Song),
+}
+
+/// A playlist made in Audio Station, by this account or shared.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Playlist {
+    /// `playlist_shared_normal/3`. One that contains `__SYNO_` is made by Audio Station itself.
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Deserialize)]
+struct PlaylistList {
+    total: u32,
+    offset: u32,
+    playlists: Vec<Playlist>,
+}
+
+#[derive(Deserialize)]
+struct PlaylistInfo {
+    playlists: Vec<PlaylistDetails>,
+}
+
+#[derive(Deserialize)]
+struct PlaylistDetails {
+    additional: Option<PlaylistSongs>,
+}
+
+#[derive(Deserialize)]
+struct PlaylistSongs {
+    songs: Vec<Song>,
+    songs_total: u32,
 }
 
 #[derive(Deserialize)]
@@ -211,6 +243,68 @@ pub async fn list_folder(
         total: list.total,
         offset: list.offset,
         items: list.items,
+    })
+}
+
+/// Playlists of the account and shared ones, in the order of DSM.
+pub async fn list_playlists(
+    client: &Client,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<Playlist>, DsmError> {
+    let (offset, limit) = (offset.to_string(), limit.to_string());
+    let params = [
+        ("offset", offset.as_str()),
+        ("limit", &limit),
+        ("library", "all"),
+    ];
+    let list: PlaylistList = client.call(PLAYLIST, 3, "list", &params).await?;
+    Ok(Page {
+        total: list.total,
+        offset: list.offset,
+        items: list.playlists,
+    })
+}
+
+/// Songs of a playlist, in its order. The same song may come more than once.
+///
+/// The shape of this answer is *reported* by another client: no fixture yet (`docs/plan.md`, step 4f).
+pub async fn list_playlist_songs(
+    client: &Client,
+    playlist_id: &str,
+    offset: u32,
+    limit: u32,
+) -> Result<Page<Song>, DsmError> {
+    let library = if playlist_id.starts_with("playlist_shared") {
+        "shared"
+    } else {
+        "personal"
+    };
+    let (from, limit) = (offset.to_string(), limit.to_string());
+    let info: PlaylistInfo = client
+        .call(
+            PLAYLIST,
+            3,
+            "getinfo",
+            &[
+                ("id", playlist_id),
+                ("library", library),
+                ("songs_offset", &from),
+                ("songs_limit", &limit),
+                // DSM only counts the songs when it is asked for them too.
+                (
+                    "additional",
+                    "songs,songs_total,songs_song_tag,songs_song_audio",
+                ),
+            ],
+        )
+        .await?;
+    let songs = info.playlists.into_iter().next().and_then(|p| p.additional);
+    let (items, total) = songs.map_or((Vec::new(), 0), |s| (s.songs, s.songs_total));
+    Ok(Page {
+        total,
+        offset,
+        items,
     })
 }
 
