@@ -130,6 +130,18 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   same provider, a new screen, addresses masked in the log. It has a new identifier, so the author logs in, picks the
   folders and lets Musicolet scan once more. Waits for the signing key (`apps/android/README.md`). Not run on a phone yet.
 
+- **4f, playlists:** next, not approved yet (wanted by the author, 2026-12-31, who already has some on the NAS).
+  - Source: Audio Station itself, `Playlist.list` then `Playlist.getinfo` with `additional=songs,...`. This is how Sillon finds
+    them (*reported*); it reads no `.m3u` file. Our capture has the list only: 15 playlists, some shared, with a path.
+  - Proposal: a second entry in Android's picker, "playlists", with a folder per playlist. Its ids begin with `playlists:/`, so
+    those of the music folders do not change. File names begin with the rank of the song, or players would sort them by name.
+  - Fermata should show such a folder at once, with the tags given by the provider. An `.m3u` does not work there: its code
+    joins the path of a song to the address of the folder, which means nothing for a folder of another app.
+  - Musicolet would read each song of a chosen playlist once more, and probably show it twice, since it gets another
+    address. To be tried with one small playlist. Whether it can import an `.m3u` is not documented anywhere we found.
+  - Capture needed: `getinfo` of a normal, a shared and a smart playlist: song fields, order, a song twice, a missing file,
+    and how the songs of a long playlist are paged. `tools/capture` does not ask for it yet.
+
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
 
