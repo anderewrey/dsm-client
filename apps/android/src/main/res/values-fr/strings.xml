@@ -44,6 +44,9 @@
     <string name="sync_progress">%1$d sur %2$d prêtes, %3$s sur ce téléphone. %4$d scannées par un lecteur.</string>
     <string name="sync_running">Téléchargement en cours. Vous pouvez quitter cet écran.</string>
     <string name="sync_waiting">En pause pendant qu’un lecteur lit le NAS.</string>
+    <string name="sync_offline">En attente du réseau ou du NAS. Reprend tout seul.</string>
+    <string name="sync_login">Le NAS demande une nouvelle connexion : déconnectez-vous, puis reconnectez-vous.</string>
+    <string name="sync_battery">Ce téléphone arrête l’app en arrière-plan : l’autoriser dans Batterie</string>
     <string name="sync_done">Tout est prêt : scannez les dossiers dans votre lecteur. L’espace se libère le lendemain.</string>
     <string name="sync_full">Les %1$s permis sont utilisés. Scannez les premiers dossiers dans votre lecteur, puis revenez continuer.</string>
     <string name="sync_later">Continue tout seul, dès que le réseau le permet.</string>

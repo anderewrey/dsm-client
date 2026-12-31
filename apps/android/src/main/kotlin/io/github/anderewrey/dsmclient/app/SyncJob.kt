@@ -20,13 +20,15 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import io.github.anderewrey.dsmclient.DsmException
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
 
 /**
- * Runs [ScanSync] with the screen off, on a network without a limit unless the user says otherwise: Android stops it when that network goes, and
- * starts it again later. When the user starts it, Android 14 and later let it run as long as it takes, with a
- * notification. Otherwise it goes on by turns of about ten minutes.
+ * Runs [ScanSync] with the screen off, on a network without a limit unless the user says otherwise: Android stops it when
+ * that network goes, and starts it again later. When the user starts it, Android 14 and later let it run as long as it
+ * takes, in the sleep of the phone too, with a notification. Otherwise it goes on by turns of about ten minutes, and the
+ * sleep of the phone puts it off. Android keeps the processor awake meanwhile.
  */
 class SyncJob : JobService() {
     private val main = Handler(Looper.getMainLooper())
@@ -61,21 +63,30 @@ class SyncJob : JobService() {
         val sync = ScanSync(
             store, limit = { NasLibrary.limit(app) }, log = AppLog::add,
             busy = { SystemClock.elapsedRealtime() - SharedNas.readAt < QUIET_MS },
-        ) { song, from, to ->
-            val dsm = runBlocking { SharedNas.open(app) }
-            finding({ runBlocking { dsm.checkSession() } }) { fetchRange(SharedNas.http, dsm.streamUrl(song), from, to) }
-        }
+            answers = { answers(app) },
+        ) { song, from, to -> fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to) }
         this.sync = sync
         NasLibrary.sync = sync
         if (stopped) sync.stop()
         val start = SystemClock.elapsedRealtime()
         val before = songs.count(store::wants)
         val used = store.used
-        AppLog.add("sync: starts, $before of ${songs.size} songs to prepare")
+        AppLog.add("sync: starts, $before of ${songs.size} songs to prepare, ${Power.describe(app)}")
         val end = sync.run(songs)
         val done = before - songs.count(store::wants)
         AppLog.add("sync: $end, $done songs in ${(SystemClock.elapsedRealtime() - start) / 1000} s, ${(store.used - used) / 1_000_000} MB more on the phone")
         return end
+    }
+
+    /** Finds the NAS again when it was lost. Never insists on a login that was refused: DSM blocks after a few. */
+    private fun answers(app: Context): Boolean = try {
+        runBlocking { SharedNas.open(app).checkSession() }
+        true
+    } catch (e: Exception) {
+        when (e) {
+            is DsmException.InvalidCredentials, is DsmException.OtpRequired, is DsmException.OtpRejected, is DsmException.LoginRequired -> throw e
+            else -> false
+        }
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
@@ -100,7 +111,13 @@ class SyncJob : JobService() {
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.sync_channel))
-            .setContentText(getString(if (sync?.waiting == true) R.string.sync_waiting else R.string.sync_running))
+            .setContentText(getString(
+                when {
+                    sync?.offline == true -> R.string.sync_offline
+                    sync?.waiting == true -> R.string.sync_waiting
+                    else -> R.string.sync_running
+                },
+            ))
             .setProgress(songs.size, if (store == null) 0 else songs.count { !store.wants(it) }, songs.isEmpty())
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true).setOnlyAlertOnce(true)
@@ -126,7 +143,8 @@ class SyncJob : JobService() {
             if (left == 0) return
             NasLibrary.lastEnd = null
             val wifiOnly = NasLibrary.Sync(context).wifiOnly
-            fun job() = JobInfo.Builder(JOB, ComponentName(context, SyncJob::class.java))
+            // One minute more after each failure, instead of twice as long, up to hours.
+            fun job() = JobInfo.Builder(JOB, ComponentName(context, SyncJob::class.java)).setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_LINEAR)
             if (shown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .apply { if (wifiOnly) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }

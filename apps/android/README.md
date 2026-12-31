@@ -30,7 +30,10 @@ These trials were made with the test app this one comes from.
 - The certificate of the NAS must be one that Android trusts, as for the library.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
 - Besides the covers inside the songs, only one per folder, for a player that looks for a file named `folder.jpg`. Audio Station
-  chooses it: a file such as `cover.jpg` in the folder, else maybe the cover of one of its songs. Not tried with a player yet.
+  chooses it: a file such as `cover.jpg` in the folder, else maybe the cover of one of its songs. Seen in Musicolet.
+- The preparation goes on while the phone sleeps when it was started from the screen, on Android 14 and later. Otherwise the
+  sleep of the phone puts it off. When the network or the NAS is gone, it waits and goes on by itself. Two things stop it that the app cannot
+  change: a battery setting that restricts the app (it then shows a button to the setting), and Samsung's "sleeping apps".
 - Nothing offline yet.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
@@ -80,6 +83,7 @@ over the app.
 | `Catalog` | Every song of the NAS, kept on disk: the folders are listed from it, at once |
 | `ScanStore`, `ScanSync` | The parts of the songs that a scan reads, kept on disk, and their download ahead |
 | `SyncJob` | Runs that download in the background, on an unmetered network only |
+| `Power` | What the battery settings of the phone let it do, for the log and the screen |
 | `NasLibrary` | What of these belongs to the NAS of the last login. Erased at logout |
 | `ScanAhead` | Recognises a player that scans tags, and fetches the next songs. Never on a metered network |
 | `ShareService` | Keeps the app alive while a player reads |

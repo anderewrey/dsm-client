@@ -168,10 +168,12 @@ object NasLibrary {
             lines += context.getString(R.string.sync_progress, songs.size - left, songs.size, size(store.used), scanned)
         }
         lines += when {
+            now != null && now.offline -> context.getString(R.string.sync_offline)
             now != null && now.waiting -> context.getString(R.string.sync_waiting)
             now != null -> context.getString(R.string.sync_running)
             left == 0 -> context.getString(R.string.sync_done)
             lastEnd == ScanSync.End.FULL -> context.getString(R.string.sync_full, size(limit))
+            lastEnd == ScanSync.End.LOGIN -> context.getString(R.string.sync_login)
             Sync(context).on && lastEnd != ScanSync.End.DONE -> context.getString(R.string.sync_later)
             else -> context.getString(R.string.sync_needs, left, size(minOf(ScanSync.estimate(left, store.used, limit), limit)), size(home(context).usableSpace))
         }

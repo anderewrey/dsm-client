@@ -152,7 +152,13 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - For 7642 songs: about 2.6 GB, or 4.6 GB with a limit of 6 GB. The limit is a setting, 4 GB by default (not the author's choice yet),
     and 2 GB of the phone stay free. The parts of a song go a day after its scan, or sooner if their room is needed.
   - The user starts it. Then new songs are prepared by themselves. It waits while a player reads.
-  - To see on the phone: the time it takes, how long the scan then takes, and whether Android lets it run with the screen off.
+  - Without network or NAS it waits for it, 10 min at most, tries again after 1 s, then up to every minute, and at once when Android
+    announces a network. After that Android starts it again, one minute later after each failure. A refused login ends it. On
+    2026-12-31 the network came back within 5 s, but the 12 tries allowed were spent in 30 ms.
+  - Started from the screen, it is a user-initiated job: Android's sources let those run in Doze and with the battery saver
+    ([change](https://gitlab.e.foundation/e/os/android_frameworks_base/-/commit/90bf48b3741814624217f388cb97dd68cd750241)), so the battery exemption is not asked for.
+    What Samsung adds is not documented for them: the log now tells the state of the battery at each start, and when Android blocks the network.
+  - To see on the phone: the time it takes for all, and whether it goes on for hours with the screen off.
   - Listening offline can use the same store: a part may be the whole song.
 - **4h, covers and three screens: written, not run on a phone** (asked by the author, 2026-12-31). First tried in the test app of the
   fork (v26 to v29), then moved here.

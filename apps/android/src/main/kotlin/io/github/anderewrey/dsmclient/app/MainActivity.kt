@@ -9,8 +9,10 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.format.Formatter
 import android.view.View
 import android.view.ViewGroup
@@ -50,6 +52,7 @@ class MainActivity : Activity() {
     private val retry by lazy { findViewById<Button>(R.id.retry) }
     private val sync by lazy { findViewById<View>(R.id.sync) }
     private val syncStatus by lazy { findViewById<TextView>(R.id.sync_status) }
+    private val syncBattery by lazy { findViewById<Button>(R.id.sync_battery) }
     private val syncAction by lazy { findViewById<Button>(R.id.sync_action) }
     private val syncLimit by lazy { findViewById<Button>(R.id.sync_limit) }
     private val syncPercent by lazy { findViewById<TextView>(R.id.sync_percent) }
@@ -78,6 +81,9 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.log).setOnClickListener { startActivity(Intent(this, LogActivity::class.java)) }
         syncAction.setOnClickListener { prepare() }
         syncLimit.setOnClickListener { chooseLimit() }
+        syncBattery.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
         findViewById<CheckBox>(R.id.sync_wifi).apply {
             isChecked = NasLibrary.Sync(context).wifiOnly
             setOnCheckedChangeListener { _, on -> wifiOnly(on) }
@@ -214,6 +220,7 @@ class MainActivity : Activity() {
         if (syncStatus.text.toString() != now.text) syncStatus.text = now.text
         syncAction.setText(if (going(now)) R.string.sync_stop else if (now.left == 0) R.string.sync_again else R.string.sync_start)
         syncAction.isEnabled = now.songs > 0
+        syncBattery.visibility = if (NasLibrary.Sync(this).on && now.left > 0 && Power.restricted(this)) View.VISIBLE else View.GONE
     }
 
     /** Running, or to go on by itself. */

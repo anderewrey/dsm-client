@@ -140,6 +140,13 @@
                         android:paddingVertical="16dp" />
 
                     <Button
+                        android:id="@+id/sync_battery"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/sync_battery"
+                        android:visibility="gone" />
+
+                    <Button
                         android:id="@+id/sync_action"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" />

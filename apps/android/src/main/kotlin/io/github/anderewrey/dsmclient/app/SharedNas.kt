@@ -95,15 +95,25 @@ object SharedNas {
         val manager = app.getSystemService(ConnectivityManager::class.java)
         manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             private var known = false
+            private var blocked = false
 
             override fun onAvailable(network: Network) {
                 AppLog.add("network: ${describe(manager.getNetworkCapabilities(network))}")
                 // The first call only tells the current network. The client may be closed by now.
                 if (known) runCatching { client?.networkChanged() }
+                NasLibrary.sync?.nudge()
                 known = true
             }
 
             override fun onLost(network: Network) = AppLog.add("network: lost")
+
+            /** By the battery settings, or in the sleep of the phone. */
+            override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
+                if (blocked == this.blocked) return
+                this.blocked = blocked
+                AppLog.add(if (blocked) "network: blocked by Android, ${Power.describe(app)}" else "network: allowed again")
+                if (!blocked) NasLibrary.sync?.nudge()
+            }
         })
     }
 

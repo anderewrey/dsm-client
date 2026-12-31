@@ -6,6 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -15,7 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * and the cover, and four places of the sound (Musicolet, 1605 songs watched). What is done stays done: it can be stopped
  * at any time.
  *
- * [fetch] gives a part of a song. [busy] tells that a player reads from the NAS: it goes first.
+ * [fetch] gives a part of a song. [busy] tells that a player reads from the NAS: it goes first. [answers] looks for the
+ * NAS after a failure, and throws when only the user can help. Without an answer the downloads wait, up to [patienceMs].
  */
 class ScanSync(
     private val store: ScanStore,
@@ -24,9 +26,11 @@ class ScanSync(
     private val log: (String) -> Unit = {},
     private val threads: Int = 4,
     private val pauseMs: Long = 1000,
+    private val patienceMs: Long = 10 * 60_000L,
+    private val answers: () -> Boolean = { true },
     private val fetch: (song: String, from: Long, to: Long) -> Block,
 ) {
-    enum class End { DONE, FULL, STOPPED, FAILED }
+    enum class End { DONE, FULL, STOPPED, FAILED, LOGIN }
 
     @Volatile private var stopped = false
 
@@ -34,8 +38,48 @@ class ScanSync(
     @Volatile var waiting = false
         private set
 
+    /** The network or the NAS is gone: looked for again from time to time. */
+    @Volatile var offline = false
+        private set
+
+    private val gate = Any()
+    private val wake = Semaphore(0)
+    @Volatile private var over: End? = null
+
     fun stop() {
         stopped = true
+        wake.release()
+    }
+
+    /** There is a network again: no need to wait for the next try. */
+    fun nudge() = wake.release()
+
+    /** One thread looks for the NAS, the others wait for it here. False when there is no going on. */
+    private fun find(): Boolean = synchronized(gate) {
+        val start = System.nanoTime()
+        var pause = pauseMs
+        while (!stopped && over == null) {
+            wake.drainPermits()
+            val found = try {
+                answers()
+            } catch (e: Exception) {
+                log("sync: cannot go on, ${e::class.simpleName}")
+                over = End.LOGIN
+                break
+            }
+            val waited = (System.nanoTime() - start) / 1_000_000
+            if (found) {
+                if (offline) log("sync: the NAS answers again, after ${waited / 1000} s")
+                offline = false
+                return true
+            }
+            if (!offline) log("sync: no answer from the NAS, waits")
+            offline = true
+            if (waited >= patienceMs) over = End.FAILED
+            else if (!stopped) wake.tryAcquire(pause, TimeUnit.MILLISECONDS)
+            pause = minOf(pause * 2, MAX_PAUSE)
+        }
+        false
     }
 
     /** Returns once every song of [songs] was tried, or when it cannot go on: no room, or no answer any more. */
@@ -44,13 +88,13 @@ class ScanSync(
         // The longer parts spare a scan more requests, when there is room for them all.
         val sound = if (store.used + todo.size * LONG_SONG <= limit()) LONG else SHORT
         val next = AtomicInteger()
-        val again = ConcurrentLinkedQueue<NasItem>() // Those that failed, tried once more at the end.
+        val again = ConcurrentLinkedQueue<NasItem>() // Those that failed, tried again at the end.
         val lost = AtomicInteger() // In a row.
         val full = AtomicBoolean()
         val pool = Executors.newFixedThreadPool(threads) { Thread(it, "nas-sync").apply { isDaemon = true } }
         repeat(threads) {
             pool.execute {
-                while (!stopped && !full.get() && lost.get() < MAX_LOST) {
+                while (!stopped && !full.get() && over == null && lost.get() < MAX_LOST) {
                     if (busy()) {
                         waiting = true
                         Thread.sleep(pauseMs)
@@ -71,8 +115,8 @@ class ScanSync(
                         // The kind only: a message can quote the URL, which carries the session.
                         log("sync: ${song.key} failed, ${e::class.simpleName}")
                         if (at < todo.size) again += song
-                        // Longer and longer: the network often comes back within seconds.
-                        repeat(lost.incrementAndGet()) { if (!stopped) Thread.sleep(pauseMs) }
+                        lost.incrementAndGet()
+                        if (!find()) break
                     }
                 }
             }
@@ -80,8 +124,10 @@ class ScanSync(
         pool.shutdown()
         pool.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS)
         waiting = false
+        offline = false
         return when {
             stopped -> End.STOPPED
+            over != null -> over!!
             full.get() -> End.FULL
             lost.get() >= MAX_LOST -> End.FAILED
             else -> End.DONE
@@ -110,7 +156,8 @@ class ScanSync(
         private const val LONG_SONG = 600 * 1024L
         private const val SHORT_SONG = 340 * 1024L
         private const val MARGIN = 3 * 1024 * 1024L // One song with a big cover.
-        private const val MAX_LOST = 12
+        private const val MAX_LOST = 12 // Though the NAS answers.
+        private const val MAX_PAUSE = 60_000L
 
         /** About what [songs] more take on disk, given the room: measured on 1605 songs. */
         fun estimate(songs: Int, used: Long, limit: Long) = songs * (if (used + songs * LONG_SONG <= limit) LONG_SONG else SHORT_SONG)

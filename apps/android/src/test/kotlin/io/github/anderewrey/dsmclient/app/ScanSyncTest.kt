@@ -128,9 +128,61 @@ class ScanSyncTest {
         assertEquals(0, songs.count(store::wants))
     }
 
-    @Test fun `gives up when nothing answers`() {
+    private fun during(patienceMs: Long = 60_000, pauseMs: Long = 5, answers: () -> Boolean) =
+        ScanSync(store, { 1_000_000_000 }, { false }, threads = 2, pauseMs = pauseMs, patienceMs = patienceMs, answers = answers) { _, from, to ->
+            if (cut) throw IOException()
+            Block(file.copyOfRange(from.toInt(), minOf(to + 1, file.size.toLong()).toInt()), file.size.toLong())
+        }
+
+    private fun until(what: () -> Boolean) {
+        val end = System.nanoTime() + 5_000_000_000
+        while (!what() && System.nanoTime() < end) Thread.sleep(5)
+        assertTrue(what())
+    }
+
+    @Test fun `waits for a network that is gone for long, then does every song`() {
         cut = true
-        assertEquals(ScanSync.End.FAILED, sync().run(songs))
+        val tries = java.util.concurrent.atomic.AtomicInteger()
+        val sync = during { tries.incrementAndGet(); !cut }
+        var end: ScanSync.End? = null
+        val runs = thread { end = sync.run(songs) }
+        until { sync.offline && tries.get() > 5 }
+        cut = false
+        runs.join(5000)
+        assertEquals(ScanSync.End.DONE, end)
+        assertFalse(sync.offline)
+        assertEquals(0, songs.count(store::wants))
+    }
+
+    @Test fun `a new network ends the wait at once, and so does a stop`() {
+        cut = true
+        val sync = during(pauseMs = 60_000) { !cut }
+        var end: ScanSync.End? = null
+        val runs = thread { end = sync.run(songs) }
+        until { sync.offline }
+        cut = false
+        sync.nudge()
+        runs.join(5000)
+        assertEquals(ScanSync.End.DONE, end)
+        store.forgetScans()
+        cut = true
+        open()
+        val other = during(pauseMs = 60_000) { false }
+        val more = List(3) { songs[it].copy(tags = mapOf("title" to "New $it")) }
+        val stops = thread { end = other.run(more) }
+        until { other.offline }
+        other.stop()
+        stops.join(5000)
+        assertEquals(ScanSync.End.STOPPED, end)
+    }
+
+    @Test fun `gives up when nothing answers for long, or when the NAS refuses the login`() {
+        cut = true
+        assertEquals(ScanSync.End.FAILED, during(patienceMs = 30) { false }.run(songs))
+        val tries = java.util.concurrent.atomic.AtomicInteger()
+        assertEquals(ScanSync.End.LOGIN, during { tries.incrementAndGet(); throw IllegalStateException() }.run(songs))
+        assertEquals(1, tries.get())
+        assertEquals(ScanSync.End.FAILED, sync().run(songs)) // The NAS answers, the songs never come.
         assertNull(store.open(songs[0]))
     }
 
