@@ -395,6 +395,9 @@ is 4 on DSM 6 and 6 on DSM 7; the `entry.cgi` JSON-format APIs (Pin, Tag, Browse
 
 - Response shape: `{ offset, total, songs|albums|artists|genres|playlists|items }`; playlist `getinfo`
   nests `songs_offset` / `songs_total` (*reported*: AvMusic captures).
+- `Playlist.getinfo`: `id`, `library`, `songs_offset`, `songs_limit` (`-1` = all) and
+  `additional=songs,songs_total,songs_song_tag,songs_song_audio` give `playlists[0].additional.{songs, songs_total}`, in the
+  order of the playlist. `songs_total` only comes if `songs` is asked for too, and a song may come twice (*reported*: Sillon).
 - Page sizes seen: 1000 (AvMusic) up to 20000 songs / 5000 albums (g-amp). `limit=-1` only seen for
   `Pin.list` (*reported*).
 - Primuse rejects a page when `offset` or `total` drift during enumeration: a model for our resumable

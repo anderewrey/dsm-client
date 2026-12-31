@@ -12,6 +12,7 @@ It does not play music, and installs nothing on the NAS.
 1. Log in with the address of the NAS or its QuickConnect ID. The OTP is asked once.
 2. In the player, choose to add a folder. In Android's picker, open the menu and choose DSM Audio: it opens on the
    music folders of the NAS. Take one of them, or several, one after the other.
+3. For the playlists of Audio Station, add a folder again and choose "DSM Audio: playlists": it holds a folder per playlist.
 
 | Player | State |
 |---|---|
@@ -25,7 +26,10 @@ These trials were made with the test app this one comes from.
 - Android 9 or later.
 - The certificate of the NAS must be one that Android trusts, as for the library.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
-- No covers besides those inside the songs, no playlists, nothing offline yet.
+- No covers besides those inside the songs, nothing offline yet.
+- Playlists are read only, and not tried on a phone yet. Their songs are numbered, `001 song.mp3`, for the players that sort
+  by file name. A player that keeps a library, such as Musicolet, may show a song twice: once from its folder, once from
+  the playlist.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
 ## Build
@@ -50,7 +54,8 @@ Made once by the owner of the repository, from any browser:
    [Actions secrets](https://github.com/anderewrey/dsm-client/settings/secrets/actions) as `APP_KEYSTORE_PASSWORD`.
 2. Run [Create the signing key](https://github.com/anderewrey/dsm-client/actions/workflows/create-signing-key.yml), and download
    `signing-key.txt` from the run. It is the key, encrypted with the password.
-3. Save the text of that file as a second secret, `APP_KEYSTORE_BASE64`, and in the password manager. Then delete the run.
+3. Save the text of that file as a second secret, `APP_KEYSTORE_BASE64`, and in the password manager. Then delete the run: the
+   repository is public, so anyone with a GitHub account can download the file until it expires, a day later.
 
 **Keep that copy.** GitHub never shows a secret again, and without the key no update can be installed over the app.
 

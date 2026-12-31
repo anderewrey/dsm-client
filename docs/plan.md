@@ -128,19 +128,20 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
 
 - **4e, the app moves here:** in progress (2026-12-31). `apps/android`, "DSM Audio", takes over from the test app of the fork:
   same provider, a new screen, addresses masked in the log. It has a new identifier, so the author logs in, picks the
-  folders and lets Musicolet scan once more. Waits for the signing key (`apps/android/README.md`). Not run on a phone yet.
+  folders and lets Musicolet scan once more. The first APK waits for the signing key (`apps/android/README.md`), which the
+  author will make later. Not run on a phone yet.
 
-- **4f, playlists:** next, not approved yet (wanted by the author, 2026-12-31, who already has some on the NAS).
-  - Source: Audio Station itself, `Playlist.list` then `Playlist.getinfo` with `additional=songs,...`. This is how Sillon finds
-    them (*reported*); it reads no `.m3u` file. Our capture has the list only: 15 playlists, some shared, with a path.
-  - Proposal: a second entry in Android's picker, "playlists", with a folder per playlist. Its ids begin with `playlists:/`, so
-    those of the music folders do not change. File names begin with the rank of the song, or players would sort them by name.
-  - Fermata should show such a folder at once, with the tags given by the provider. An `.m3u` does not work there: its code
-    joins the path of a song to the address of the folder, which means nothing for a folder of another app.
-  - Musicolet would read each song of a chosen playlist once more, and probably show it twice, since it gets another
-    address. To be tried with one small playlist. Whether it can import an `.m3u` is not documented anywhere we found.
-  - Capture needed: `getinfo` of a normal, a shared and a smart playlist: song fields, order, a song twice, a missing file,
-    and how the songs of a long playlist are paged. `tools/capture` does not ask for it yet.
+- **4f, playlists:** written (2026-12-31, asked by the author), not tried on a NAS or a phone.
+  - `listPlaylists` and `listPlaylistSongs`, from `Playlist.list` and `Playlist.getinfo`. The answer of `getinfo` is *reported*
+    (Sillon uses it), and `mock-nas` imitates it: no fixture yet. `tools/capture --playlists` makes one, when the author is at
+    a computer. The first use on the phone will tell sooner if it is wrong.
+  - In DSM Audio, a second entry in Android's picker, with a folder per playlist. The ids begin with `playlists:/`, those of the
+    music folders do not change. The displayed name of a song begins with its rank, its id does not.
+  - Why not an `.m3u` per playlist, pointing at the songs of the music folders: Fermata joins the path of a song to the address
+    of the folder, which means nothing for a folder of another app (from its code). For Musicolet, no page we found says
+    that it imports one.
+  - To see on the phone, in normal use: the order in Musicolet and in Fermata, whether Musicolet shows the songs twice, and
+    whether it notices a playlist that changed.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
