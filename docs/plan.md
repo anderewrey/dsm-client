@@ -138,8 +138,10 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - In DSM Audio, a second entry in Android's picker, with a folder per playlist. The ids begin with `playlists:/`, those of the
     music folders do not change. The displayed name of a song begins with its rank, its id does not.
   - Why not an `.m3u` per playlist, pointing at the songs of the music folders: Fermata joins the path of a song to the address
-    of the folder, which means nothing for a folder of another app (from its code). For Musicolet, no page we found says
-    that it imports one.
+    of the folder, which means nothing for a folder of another app (from its code). Musicolet has
+    "External playlists" (seen by the author, 2026-12-31), said to be M3U, M3U8 or PLS files. Whether it looks for them in our
+    storage, and whether their lines can name songs there, is open: a playlist of NAS songs that it exports would show how it
+    writes their path. The numbered folders stay in any case.
   - To see on the phone, in normal use: the order in Musicolet and in Fermata, whether Musicolet shows the songs twice, and
     whether it notices a playlist that changed.
 
