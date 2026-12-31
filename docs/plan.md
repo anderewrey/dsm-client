@@ -205,8 +205,11 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     Tested with the network cut in the middle, a seek beyond what is there, a song skipped, and a restart without any network.
   - One size for all, 10 GB unless chosen otherwise, 2 GB of the phone left free. When it is full, what leaves first: the places that only
     served a scan already done, the songs played least recently, then starts and ends. The places leave anyway an hour after the scan:
-    about half of the 2.6 GB of the preparation, by the figures of 4g. Musicolet did not open again the 85 songs of an unchanged folder in its normal
-    scan; its full scan does, and then needs the NAS for them.
+    about half of the 2.6 GB of the preparation, by the figures of 4g. On the phone (2026-12-31), a new normal scan by Musicolet listed
+    the whole collection in 5 s and opened 18 songs, none in the middle: the places are not missed. Its full scan reads every song again,
+    and then needs the NAS. A new song during such a scan was not seen yet.
+  - To correct with the next build: 5 of these 18 songs still asked the NAS for 256 KB to show their cover. Likely cause, not proven: the
+    system reads ahead past the 24 KB kept after a tag of more than about 100 KB, and a read that is only partly on the phone goes to the NAS.
   - The next song (logs of 2026-12-31, a build of that day): Musicolet opens it about 5 s before the end of the one that plays, reading
     only its start and its end. That is certain, and enough at home, where a song comes in a few seconds. In 7 songs in a row the
     next one was the next file of the folder; shuffle and queues were not seen. If a slow network needs more: take the song opened during
