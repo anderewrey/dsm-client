@@ -36,6 +36,8 @@ impl FakeDsm {
     /// The device token of the fixtures.
     pub const DEVICE_TOKEN: &str = "REDACTED-TOKEN-2";
     pub const DEVICE_NAME: &str = "test-phone";
+    /// What the only playlist file of the NAS holds, not all in UTF-8.
+    pub const PLAYLIST_FILE: &[u8] = b"#EXTM3U\r\nd\xe9j\xe0 vu.mp3\r\n";
 
     #[allow(clippy::new_without_default)]
     pub fn new() -> Arc<Self> {
@@ -162,6 +164,15 @@ impl FakeDsm {
                 body: b"ID3 not really music".to_vec(),
                 ..Reply::status(200)
             },
+            ("/webapi/entry.cgi", "list") if api == "SYNO.FileStation.List" => file_list(request),
+            ("/webapi/entry.cgi", "download") => match request.param("path") {
+                r#"["/music/REDACTED-LIB_DIR-2/a \"b\".m3u"]"# => Reply {
+                    content_type: "audio/x-mpegurl".to_owned(),
+                    body: Self::PLAYLIST_FILE.to_vec(),
+                    ..Reply::status(200)
+                },
+                _ => Reply::status(404),
+            },
             _ => error(103),
         }
     }
@@ -224,6 +235,21 @@ fn playlist_info(request: &Request) -> Reply {
     let playlist = serde_json::json!({ "id": id, "name": "REDACTED", "additional": additional });
     let body = serde_json::json!({ "data": { "playlists": [playlist] }, "success": true });
     Reply::json(&body.to_string())
+}
+
+/// NOT CAPTURED: the shape *documented* by the File Station guide. One folder has a playlist file.
+fn file_list(request: &Request) -> Reply {
+    let folder: String = serde_json::from_str(request.param("folder_path")).unwrap_or_default();
+    let mut files = Vec::new();
+    if folder == "/music/REDACTED-LIB_DIR-2" && request.param("pattern").contains("*.m3u") {
+        let name = "a \"b\".m3u";
+        let size = FakeDsm::PLAYLIST_FILE.len();
+        files.push(serde_json::json!({
+            "path": format!("{folder}/{name}"), "name": name, "isdir": false, "additional": { "size": size },
+        }));
+    }
+    let data = serde_json::json!({ "total": files.len(), "offset": 0, "files": files });
+    Reply::json(&serde_json::json!({ "data": data, "success": true }).to_string())
 }
 
 fn error(code: u32) -> Reply {

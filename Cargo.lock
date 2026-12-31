@@ -419,6 +419,7 @@ version = "0.0.0"
 dependencies = [
  "dsm-audiostation",
  "dsm-core",
+ "dsm-filestation",
  "dsm-quickconnect",
  "jni",
  "mock-nas",
@@ -426,6 +427,18 @@ dependencies = [
  "thiserror",
  "tokio",
  "uniffi",
+]
+
+[[package]]
+name = "dsm-filestation"
+version = "0.0.0"
+dependencies = [
+ "dsm-audiostation",
+ "dsm-core",
+ "mock-nas",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -16,7 +16,9 @@ mod library;
 mod runtime;
 mod secrets;
 
-pub use library::{Album, AlbumPage, Folder, FolderPage, Playlist, PlaylistPage, Song, SongPage};
+pub use library::{
+    Album, AlbumPage, Folder, FolderPage, NasFile, Playlist, PlaylistPage, Song, SongPage,
+};
 pub use secrets::{SecretStore, SecretStoreError};
 
 use dsm_core::Nas;
@@ -404,6 +406,28 @@ impl DsmClient {
     pub fn stream_url(&self, song_id: String) -> Result<String, DsmError> {
         Ok(dsm_audiostation::stream_url(&self.inner, &song_id)?)
     }
+
+    /// Files directly in a folder of the NAS that Audio Station does not list, such as playlists. `folder_path`: the
+    /// `path` of a [`Folder`]. `pattern`: what their names look like, e.g. `*.m3u,*.pls`, whatever the case.
+    ///
+    /// Asks File Station: throws `PermissionDenied` if the account may not use it, `ApiNotFound` if the NAS does not
+    /// have it. The music does not depend on it.
+    pub async fn list_files(
+        &self,
+        folder_path: String,
+        pattern: String,
+    ) -> Result<Vec<NasFile>, DsmError> {
+        self.run("list_files", |client| async move {
+            let files = dsm_filestation::list_files(&client, &folder_path, &pattern).await?;
+            Ok(files.into_iter().map(Into::into).collect())
+        })
+        .await
+    }
+
+    /// URL of a file as it is on the NAS. **It contains the session id**, like [`stream_url`](Self::stream_url).
+    pub fn file_url(&self, path: String) -> Result<String, DsmError> {
+        Ok(dsm_filestation::file_url(&self.inner, &path)?)
+    }
 }
 
 #[cfg(feature = "test-app")]
@@ -444,8 +468,8 @@ impl DsmClient {
             .clone()
             .map(|l| Arc::new(LoggerAdapter(l)) as Arc<dyn dsm_core::Logger>);
         let keeper = Arc::new(Keeper::new(secrets, logger.clone()));
-        let apis = dsm_audiostation::APIS;
-        let inner = dsm_core::Client::new(nas, apis, Some(keeper.clone()), core_logger)?;
+        let apis = [dsm_audiostation::APIS, dsm_filestation::APIS].concat();
+        let inner = dsm_core::Client::new(nas, &apis, Some(keeper.clone()), core_logger)?;
         Ok(Arc::new(Self {
             inner,
             keeper,

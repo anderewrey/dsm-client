@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 anderewrey
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Audio Station records as apps see them.
+//! Audio Station and File Station records as apps see them.
 
 use dsm_audiostation as audio;
 
@@ -81,6 +81,25 @@ pub struct PlaylistPage {
     pub total: u32,
     pub offset: u32,
     pub playlists: Vec<Playlist>,
+}
+
+/// A file of the NAS.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NasFile {
+    pub name: String,
+    pub path: String,
+    /// Bytes. `None` if DSM does not say.
+    pub size: Option<u64>,
+}
+
+impl From<dsm_filestation::File> for NasFile {
+    fn from(f: dsm_filestation::File) -> Self {
+        NasFile {
+            size: f.size(),
+            name: f.name,
+            path: f.path,
+        }
+    }
 }
 
 /// DSM writes 0 for an unknown number.
