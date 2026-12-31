@@ -128,8 +128,8 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
 
 - **4e, the app moves here:** in progress (2026-12-31). `apps/android`, "DSM Audio", takes over from the test app of the fork:
   same provider, a new screen, addresses masked in the log. It has a new identifier, so the author logs in, picks the
-  folders and lets Musicolet scan once more. The first APK waits for the signing key (`apps/android/README.md`), which the
-  author will make later. Not run on a phone yet.
+  folders and lets Musicolet scan once more. The signing key exists since 2026-12-31 (`apps/android/README.md`).
+  Not run on a phone yet.
 
 - **4f, playlists: left out of the app** (2026-12-31). The author makes them in Musicolet. Audio Station answers with a list of
   songs, not a file, and Musicolet keeps playlists of its own: it copies a file when it imports one, and cannot follow a playlist
