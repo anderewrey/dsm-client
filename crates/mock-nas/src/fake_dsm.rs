@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::{Cert, DSM_741, MockNas, Reply, Request};
+use crate::{Cert, DSM_741, MockNas, Music, Reply, Request};
 
 struct State {
     /// Open sessions.
@@ -26,6 +26,8 @@ struct State {
 
 pub struct FakeDsm {
     state: Mutex<State>,
+    /// Songs that can be played, in place of the fixtures.
+    music: Option<Music>,
 }
 
 impl FakeDsm {
@@ -39,7 +41,17 @@ impl FakeDsm {
 
     #[allow(clippy::new_without_default)]
     pub fn new() -> Arc<Self> {
+        Self::build(None)
+    }
+
+    /// With songs that can be played, and orders under `/control/` to make it fail.
+    pub fn with_music(music: Music) -> Arc<Self> {
+        Self::build(Some(music))
+    }
+
+    fn build(music: Option<Music>) -> Arc<Self> {
         Arc::new(Self {
+            music,
             state: Mutex::new(State {
                 sids: Vec::new(),
                 opened: 0,
@@ -108,6 +120,19 @@ impl FakeDsm {
     }
 
     pub fn reply(&self, request: &Request) -> Reply {
+        let Some(music) = &self.music else {
+            return self.answer(request);
+        };
+        if request.path == "/control/end_sessions" {
+            self.end_sessions(105);
+            return Reply::status(200);
+        }
+        music
+            .control(request)
+            .unwrap_or_else(|| music.failing(self.answer(request)))
+    }
+
+    fn answer(&self, request: &Request) -> Reply {
         let fixture = |name| Reply::fixture(DSM_741, name);
         if request.path == "/webapi/query.cgi" {
             let mut reply = fixture("info_query_all");
@@ -134,6 +159,9 @@ impl FakeDsm {
         }
         if denied {
             return error(105);
+        }
+        if let Some(reply) = self.music.as_ref().and_then(|music| music.reply(request)) {
+            return reply;
         }
         match (request.path.as_str(), method) {
             ("/webapi/entry.cgi", "logout") => {

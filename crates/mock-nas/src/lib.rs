@@ -8,9 +8,9 @@
 //! with the certificate verification it ships with: no test hook, no disabled check.
 
 mod fake_dsm;
+mod music;
 
 use std::collections::HashMap;
-use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -31,6 +31,7 @@ use tokio_rustls::rustls::crypto::aws_lc_rs;
 use tokio_rustls::rustls::pki_types::PrivatePkcs8KeyDer;
 
 pub use fake_dsm::FakeDsm;
+pub use music::Music;
 
 /// Fixtures of the author's NAS.
 pub const DSM_741: &str = "dsm-7.4.1-90080-Update-2";
@@ -60,6 +61,8 @@ pub struct Request {
     /// Parameters of a form body.
     pub form: HashMap<String, String>,
     pub body: Vec<u8>,
+    /// The first and last byte asked for by a `Range` header.
+    pub range: Option<(u64, u64)>,
 }
 
 impl Request {
@@ -90,6 +93,9 @@ pub struct Reply {
     pub delay: Duration,
     /// `Location` header, for redirects.
     pub location: String,
+    /// `Content-Range` header, for a part of a file.
+    pub content_range: String,
+    cut: bool,
 }
 
 impl Reply {
@@ -101,6 +107,8 @@ impl Reply {
             body: body.as_bytes().to_vec(),
             delay: Duration::ZERO,
             location: String::new(),
+            content_range: String::new(),
+            cut: false,
         }
     }
 
@@ -134,6 +142,8 @@ impl Reply {
             body: serde_json::to_vec(&response["body"]).unwrap(),
             delay: Duration::ZERO,
             location: String::new(),
+            content_range: String::new(),
+            cut: false,
         }
     }
 
@@ -141,6 +151,22 @@ impl Reply {
         self.delay = delay;
         self
     }
+
+    /// The connection is closed instead of an answer.
+    pub fn cut(mut self) -> Self {
+        self.cut = true;
+        self
+    }
+
+    pub fn is_cut(&self) -> bool {
+        self.cut
+    }
+}
+
+/// Of a `Range` header such as `bytes=0-99`.
+fn range(header: &str) -> Option<(u64, u64)> {
+    let (first, last) = header.strip_prefix("bytes=")?.split_once('-')?;
+    Some((first.parse().ok()?, last.parse().unwrap_or(u64::MAX)))
 }
 
 /// A running mock NAS; it stops when dropped.
@@ -189,16 +215,22 @@ impl MockNas {
                                 form: params(&body),
                                 body,
                                 raw_query,
+                                range: head
+                                    .headers
+                                    .get("range")
+                                    .and_then(|h| range(h.to_str().ok()?)),
                             });
                             tokio::time::sleep(reply.delay).await;
-                            Ok::<_, Infallible>(
-                                hyper::Response::builder()
-                                    .status(reply.status)
-                                    .header("Content-Type", reply.content_type)
-                                    .header("Location", reply.location)
-                                    .body(Full::new(Bytes::from(reply.body)))
-                                    .unwrap(),
-                            )
+                            if reply.cut {
+                                return Err(std::io::Error::other("cut"));
+                            }
+                            Ok(hyper::Response::builder()
+                                .status(reply.status)
+                                .header("Content-Type", reply.content_type)
+                                .header("Location", reply.location)
+                                .header("Content-Range", reply.content_range)
+                                .body(Full::new(Bytes::from(reply.body)))
+                                .unwrap())
                         }
                     });
                     let _ = hyper::server::conn::http1::Builder::new()
