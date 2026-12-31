@@ -148,7 +148,7 @@ object NasLibrary {
 
     class State(val text: String, val running: Boolean, val left: Int)
 
-    /** For the screen and the notification. Not for the main thread of a player: it looks at every song. */
+    /** For the screen and the notification. Looks at every song: not for the main thread. */
     fun state(context: Context): State {
         val catalog = catalog(context) ?: return State(context.getString(R.string.sync_listing), false, 0)
         val store = store(context) ?: return State("", false, 0)

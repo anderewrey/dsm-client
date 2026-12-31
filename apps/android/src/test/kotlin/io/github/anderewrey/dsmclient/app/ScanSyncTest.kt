@@ -107,14 +107,15 @@ class ScanSyncTest {
         val sync = sync()
         var end: ScanSync.End? = null
         val runs = thread { end = sync.run(songs) }
-        Thread.sleep(100)
+        val until = System.nanoTime() + 5_000_000_000
+        while (!sync.waiting && System.nanoTime() < until) Thread.sleep(5)
         assertTrue(sync.waiting && asked.isEmpty())
-        busy = false
-        Thread.sleep(20)
-        busy = true
         sync.stop()
         runs.join(5000)
         assertEquals(ScanSync.End.STOPPED, end)
+        assertTrue(asked.isEmpty())
+        busy = false
+        assertEquals(ScanSync.End.DONE, sync().run(songs))
     }
 
     @Test fun `gives up when nothing answers`() {

@@ -15,7 +15,12 @@ data class NasItem(
     val size: Long? = null,
     val tags: Map<String, Any?> = emptyMap(),
     val id: String = "",
-)
+) {
+    /** Names the song in [ScanStore]. Another one when the song changes. */
+    val version: String by lazy {
+        key + "-" + ScanStore.hash(listOf(name, size, tags["title"], tags["artist"], tags["album"]).joinToString("\n"))
+    }
+}
 
 /**
  * Names what the NAS holds by its path: `/Artist/song.mp3`. A player may show this id, look for the extension

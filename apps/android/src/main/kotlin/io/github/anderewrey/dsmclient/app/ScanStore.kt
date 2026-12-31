@@ -44,17 +44,17 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
 
     /** Neither here nor scanned already. */
     @Synchronized
-    fun wants(song: NasItem) = nameOf(song) !in entries
+    fun wants(song: NasItem) = song.version !in entries
 
     @Synchronized
-    fun wasScanned(song: NasItem) = (entries[nameOf(song)]?.scannedAt ?: 0) != 0L
+    fun wasScanned(song: NasItem) = (entries[song.version]?.scannedAt ?: 0) != 0L
 
     @Synchronized
-    fun has(song: NasItem) = (entries[nameOf(song)]?.size ?: 0) > 0
+    fun has(song: NasItem) = (entries[song.version]?.size ?: 0) > 0
 
     /** [total] is the size of the whole song. */
     fun add(song: NasItem, total: Long, pieces: List<Piece>) {
-        val name = nameOf(song)
+        val name = song.version
         val new = File(dir, "$name.new")
         DataOutputStream(new.outputStream().buffered()).use { out ->
             out.writeLong(total)
@@ -75,7 +75,7 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
     fun open(song: NasItem): Kept? {
         if (!has(song)) return null
         return try {
-            Kept(File(dir, "${nameOf(song)}.$DATA"))
+            Kept(File(dir, "${song.version}.$DATA"))
         } catch (e: IOException) {
             null
         }
@@ -83,7 +83,7 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
 
     @Synchronized
     fun scanned(song: NasItem) {
-        val name = nameOf(song)
+        val name = song.version
         val mark = File(dir, "$name.$SCANNED")
         if (!mark.createNewFile()) mark.setLastModified(now())
         put(name, Entry(entries[name]?.size ?: 0, now()))
@@ -91,7 +91,7 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
 
     /** The song changed on the NAS under the same name. */
     @Synchronized
-    fun drop(song: NasItem) = delete(nameOf(song))
+    fun drop(song: NasItem) = delete(song.version)
 
     /** Everything is to be prepared again. */
     @Synchronized
@@ -105,7 +105,7 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
     /** Forgets the songs that are not on the NAS any more, and the parts of those scanned long ago. */
     @Synchronized
     fun clean(songs: Collection<NasItem>) {
-        val names = songs.mapTo(HashSet(), ::nameOf)
+        val names = songs.mapTo(HashSet(), NasItem::version)
         for ((name, entry) in entries.toMap()) {
             if (name !in names) delete(name) else if (entry.scannedAt != 0L && now() - entry.scannedAt > keepMs) free(name)
         }
@@ -143,11 +143,6 @@ class ScanStore(private val dir: File, private val keepMs: Long = 24 * 3_600_000
         File(dir, "$name.$DATA").delete()
         File(dir, "$name.$SCANNED").delete()
         used -= entries.remove(name)?.size ?: 0
-    }
-
-    private fun nameOf(song: NasItem): String {
-        val told = listOf(song.name, song.size, song.tags["title"], song.tags["artist"], song.tags["album"]).joinToString("\n")
-        return song.key + "-" + hash(told)
     }
 
     /** The parts of one song. Read by one thread at a time. */
