@@ -136,6 +136,36 @@ async fn a_lan_address_that_does_not_answer_delays_nothing() {
 }
 
 #[tokio::test]
+async fn the_lan_is_preferred_even_when_it_answers_later() {
+    let dsm = FakeDsm::new();
+    let outside = door(&dsm).await;
+    let served = dsm.clone();
+    let home = MockNas::start(Cert::Trusted, move |request| {
+        let reply = served.reply(request);
+        match request.param("method") {
+            "query" => reply.after(Duration::from_millis(700)),
+            _ => reply,
+        }
+    })
+    .await;
+    let book = Arc::new(Book::default());
+    *book.remembered.lock().unwrap() =
+        vec![at(Route::Lan, home.url()), at(Route::Direct, outside.url())];
+    let client = client(&book);
+    let start = Instant::now();
+    client.login(&known_device()).await.unwrap();
+    assert!(start.elapsed() < Duration::from_millis(600), "{start:?}");
+    assert_eq!(client.route(), Some(Route::Direct), "nothing waits");
+
+    while client.route() != Some(Route::Lan) {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    info(&client).await.unwrap();
+    assert_eq!(dsm.logins().len(), 1, "the session goes on");
+}
+
+#[tokio::test]
 async fn another_machine_at_the_lan_address_gets_nothing() {
     let dsm = FakeDsm::new();
     let outside = door(&dsm).await;

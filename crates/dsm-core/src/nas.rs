@@ -41,6 +41,18 @@ pub enum Route {
     Relay,
 }
 
+impl Route {
+    /// The LAN, then any direct address, then the relay.
+    fn beats(self, other: Self) -> bool {
+        let rank = |route| match route {
+            Self::Lan => 0,
+            Self::Direct => 1,
+            Self::Relay => 2,
+        };
+        rank(self) < rank(other)
+    }
+}
+
 /// One address of the NAS: `https://host[:port]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address {
@@ -141,6 +153,12 @@ impl Connection {
 }
 
 type Found = Result<Arc<Connection>, DsmError>;
+
+/// The address that answered first, and the others that were tried with it and may still answer.
+struct Winner {
+    nas: Arc<Connection>,
+    others: JoinSet<Found>,
+}
 
 /// At most one search runs at a time; calls that need one wait for its outcome.
 pub(crate) type Search = Option<watch::Receiver<Option<Found>>>;
@@ -248,8 +266,14 @@ impl Client {
                         };
                         let mut search = client.0.search.lock().unwrap();
                         *search = None;
-                        *client.0.nas.write().unwrap() = found.as_ref().ok().cloned();
+                        let nas = found.as_ref().ok().map(|winner| winner.nas.clone());
+                        client.0.nas.write().unwrap().clone_from(&nas);
                         drop(search);
+                        let found = found.map(|winner| {
+                            let nas = winner.nas.clone();
+                            client.prefer_near(winner);
+                            nas
+                        });
                         let _ = sender.send(Some(found));
                     });
                     receiver
@@ -265,9 +289,9 @@ impl Client {
 
     /// Tries the addresses of each stage together, and returns the first that answers as a DSM.
     /// Those of a stage go on while the next one is asked for.
-    async fn look(&self, locator: &dyn Locator, stages: &[Stage]) -> Found {
+    async fn look(&self, locator: &dyn Locator, stages: &[Stage]) -> Result<Winner, DsmError> {
         let mut tried = HashSet::new();
-        let mut trying = JoinSet::new();
+        let mut trying: JoinSet<Found> = JoinSet::new();
         let mut last_error = None;
         let mut refusal = None;
         for (i, stage) in stages.iter().enumerate() {
@@ -276,7 +300,7 @@ impl Client {
                 tokio::select! {
                     biased;
                     Some(done) = trying.join_next() => match done {
-                        Ok(Ok(nas)) => return Ok(nas),
+                        Ok(Ok(nas)) => return Ok(Winner { nas, others: trying }),
                         Ok(Err(e)) => last_error = Some(e),
                         Err(_) => {}
                     },
@@ -304,7 +328,7 @@ impl Client {
             loop {
                 tokio::select! {
                     done = trying.join_next() => match done {
-                        Some(Ok(Ok(nas))) => return Ok(nas),
+                        Some(Ok(Ok(nas))) => return Ok(Winner { nas, others: trying }),
                         Some(Ok(Err(e))) => last_error = Some(e),
                         Some(Err(_)) => {}
                         None => break,
@@ -341,6 +365,46 @@ impl Client {
         result
     }
 
+    /// Moves to the LAN address if it answers after another one won, without holding up calls. The
+    /// URLs already given stay good: the other address still answers.
+    fn prefer_near(&self, winner: Winner) {
+        let Winner {
+            mut nas,
+            mut others,
+        } = winner;
+        if nas.route == Route::Lan || others.is_empty() {
+            return;
+        }
+        let client = self.clone();
+        let mut network = self.0.network.subscribe();
+        tokio::spawn(async move {
+            loop {
+                let done = tokio::select! {
+                    // What is tried here is tried on the old network.
+                    _ = network.changed() => return,
+                    done = others.join_next() => done,
+                };
+                match done {
+                    Some(Ok(Ok(found))) if found.route.beats(nas.route) => {
+                        client.move_to(&nas, found.clone());
+                        nas = found;
+                    }
+                    Some(_) => {}
+                    None => return,
+                }
+            }
+        });
+    }
+
+    /// Only if `old` is still in use.
+    fn move_to(&self, old: &Arc<Connection>, new: Arc<Connection>) {
+        let mut current = self.0.nas.write().unwrap();
+        if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, old)) {
+            self.log(LogLevel::Info, || format!("{:?} from now on", new.route));
+            *current = Some(new);
+        }
+    }
+
     /// On the relay, tries the direct addresses again from time to time, without holding up calls.
     fn leave_relay(&self, nas: &Arc<Connection>) {
         let Some(locator) = self.0.locator.clone() else {
@@ -359,11 +423,9 @@ impl Client {
         let (client, relay) = (self.clone(), nas.clone());
         tokio::spawn(async move {
             const DIRECT: [Stage; 2] = [Stage::Remembered, Stage::Directory];
-            if let Ok(found) = client.look(&*locator, &DIRECT).await {
-                let mut current = client.0.nas.write().unwrap();
-                if current.as_ref().is_some_and(|c| Arc::ptr_eq(c, &relay)) {
-                    *current = Some(found);
-                }
+            if let Ok(winner) = client.look(&*locator, &DIRECT).await {
+                client.move_to(&relay, winner.nas.clone());
+                client.prefer_near(winner);
             }
         });
     }
