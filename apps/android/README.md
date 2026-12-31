@@ -13,10 +13,6 @@ It does not play music, and installs nothing on the NAS.
 2. In the player, choose to add a folder. In Android's picker, open the menu and choose DSM Audio: it opens on the
    music folders of the NAS. Take one of them, or several, one after the other.
 
-The playlist files of the NAS (`.m3u`, `.m3u8`, `.pls`) are in their folder, next to the songs, as they are. For them, the
-account also needs the File Station permission in DSM (Control Panel, Application Privileges), and to read the folder.
-Without it, only the songs show, and the log of the app says "no playlist files".
-
 | Player | State |
 |---|---|
 | [Fermata](https://github.com/AndreyPavlenko/Fermata) | Tried on a phone and in a car. Opens a folder at once |
@@ -30,9 +26,7 @@ These trials were made with the test app this one comes from.
 - The certificate of the NAS must be one that Android trusts, as for the library.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
 - No covers besides those inside the songs, nothing offline yet.
-- Playlist files are not tried on a real NAS or a phone yet. The app does not change them: if the player finds the songs depends on how
-  the file names them. A folder without music may be missing, with its playlist files, if Audio Station does not list it. The one where
-  Audio Station writes its group playlists, `playlists`, is always shown when it holds some. Its personal playlists are not shown.
+- No playlists: make them in the player. Those of Audio Station do not show.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
 ## Build

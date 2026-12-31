@@ -131,22 +131,15 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   folders and lets Musicolet scan once more. The first APK waits for the signing key (`apps/android/README.md`), which the
   author will make later. Not run on a phone yet.
 
-- **4f, playlist files:** written (2026-12-31), not tried on a NAS or a phone. The author wants the playlist files that are already on
-  the NAS, unchanged and in their folder; no playlist made by the app. (A first version made a folder per playlist of Audio
-  Station: taken out of the app, `listPlaylists` and `listPlaylistSongs` stay in the library, without a fixture.)
-  - `Folder.list` of Audio Station only gave folders and songs in our captures, and nothing there reads another file. So
-    `dsm-filestation`: `listFiles` and `fileUrl`, for `.m3u`, `.m3u8` and `.pls`, one more call per folder, at the same time as
-    the songs.
-  - To confirm on the NAS of the author: that DSM lets a session opened with `session=AudioStation` use File Station (the guide
-    says `session=FileStation`), and that the account has the permission. If DSM says no, the songs still show, and the log
-    of the app tells the answer.
-  - Audio Station writes the group playlists made in it to `playlists`, in the shared folder of the music (path column of its web
-    page, seen by the author 2026-12-31). No song is there, so `Folder.list` may leave that folder out: the app asks File Station
-    for it, and shows it if it holds a playlist file.
-  - Not shown: the personal playlists. Audio Station says `playlists` for them too, probably `/home/music/playlists` of the account
-    (*reported*, viking-studios). It would take one more folder at the top, and an id that never changes for it.
-  - To see in normal use: whether Musicolet offers the files, and finds the songs. It copies a file into a playlist of its own (the
-    author, 2026-12-31), and exports lines such as `Artist/song.mp3`, from the folder picked in it (*hypothesis*, two exports).
+- **4f, playlists: left out of the app** (2026-12-31). The author makes them in Musicolet. Audio Station answers with a list of
+  songs, not a file, and Musicolet keeps playlists of its own: it copies a file when it imports one, and cannot follow a playlist
+  of the NAS. Written, then removed:
+  - a folder per playlist, songs numbered in order: what is closest to Audio Station's answer, but a folder for the player, whose songs
+    may show twice in its library (commit 9e7ab4b, never tried on a phone);
+  - the `.m3u` files of the NAS, as they are, through File Station: DSM refuses the session of Audio Station (160), seen on the
+    phone. It would take a second login (`session=FileStation`), not tried (commits 264ce20 to 23f2a35).
+
+  `listPlaylists` and `listPlaylistSongs` stay in the library, without a fixture of `getinfo`: `tools/capture --playlists` makes one.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
@@ -224,7 +217,6 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Catalog change detection: no field known (compare `total` + ids, albums by `time`?) | When the app needs it |
 | Artist vs album artist filters: what `artist=` matches on Album.list and Song.list | When browsing by artist is added |
 | Parameter escaping (`,` → `\,`) still applied on DSM 7? | Live test when a parameter with a comma is needed |
-| Is an `AudioStation` session refused by other packages? | Only if File Station is needed |
 | Minimum DSM / Audio Station versions supported (only DSM 7.4.1 captured so far) | More captures if someone has another version |
 | Stream URL variants (`ext` vs path suffix) with ExoPlayer / AVPlayer | When covers and players are done in the fork |
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |

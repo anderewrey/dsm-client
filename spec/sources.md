@@ -85,7 +85,7 @@ Index: [Synology Dev Center](https://www.synology.com/en-global/support/develope
 | Document | Covers | Use for dsm-client |
 |---|---|---|
 | [DSM Login Web API Guide](https://global.download.synology.com/download/Document/Software/DeveloperGuide/Os/DSM/All/enu/DSM_Login_Web_API_Guide_enu.pdf) (last updated Apr 19, 2023, examples on DSM 7.0) | Request format, `SYNO.API.Info`, `SYNO.API.Auth`, common and auth error codes | **Primary reference for `dsm-core`** |
-| [File Station API Guide](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf) | `SYNO.FileStation.*` (list, upload, download…) | `dsm-filestation`: playlist files |
+| [File Station API Guide](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/FileStation/All/enu/Synology_File_Station_API_Guide.pdf) | `SYNO.FileStation.*` (list, upload, download…) | Only if File Station is ever needed |
 | [Download Station Web API](https://cndl.synology.cn/download/Document/Software/DeveloperGuide/Package/DownloadStation/All/enu/Synology_Download_Station_Web_API.pdf) | `SYNO.DownloadStation.*` | Out of scope; confirms the common request model |
 | Audio Station Guide (Dev Center) | **Lyrics plug-in modules only** | No Web API documentation for Audio Station exists |
 | [Developer Guide: Application Authentication](https://help.synology.com/developer-guide/integrate_dsm/web_authentication.html) | Cookie sessions for packages running on the NAS | Not applicable (we are a remote client) |
@@ -404,8 +404,8 @@ is 4 on DSM 6 and 6 on DSM 7; the `entry.cgi` JSON-format APIs (Pin, Tag, Browse
   *hypothesis*, the captured folders may have none.
 - Other files, through `SYNO.FileStation.List` `list` and `SYNO.FileStation.Download` `download`, v2 on `entry.cgi`, parameters in
   JSON: `folder_path="/music/X"`, `pattern="*.m3u,*.pls"`, `path=["/music/X/a.m3u"]`, `mode="open"` (HTTP 404 if it fails)
-  (*documented*). Both are listed by Info on DSM 7.4.1 (*verified*). The guide logs in with `session=FileStation`: that a session of
-  `AudioStation` works too is a *hypothesis*.
+  (*documented*). Both are listed by Info, and DSM answers 160 to a session of `AudioStation` (*verified*, DSM 7.4.1, from
+  the phone; 160: insufficient application privilege, *reported*). The guide logs in with `session=FileStation`: not tried.
 - Page sizes seen: 1000 (AvMusic) up to 20000 songs / 5000 albums (g-amp). `limit=-1` only seen for
   `Pin.list` (*reported*).
 - Primuse rejects a page when `offset` or `total` drift during enumeration: a model for our resumable

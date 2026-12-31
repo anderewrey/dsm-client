@@ -7,7 +7,7 @@ Context for Claude Code sessions. Read this file and everything in `docs/` befor
 `dsm-client` makes the music of a Synology NAS (Audio Station) available to the music players people already have.
 It is **unofficial**, and holds two products (ADR-0010):
 
-- **The library**: a cross-platform client of the Synology DSM Web API, usable alone. File Station only lists and reads files, added when a
+- **The library**: a cross-platform client of the Synology DSM Web API, usable alone. File Station is added only when a
   consumer needs it.
 - **The Android app** (`apps/android`): shares the NAS with the players of the phone, through Android's `DocumentsProvider`.
 
@@ -53,9 +53,9 @@ Library, out of scope (belongs to apps, the one of this repository included):
 - Secret storage implementation (apps implement `SecretStore`, see ADR-0004).
 - Transporting audio or image bytes (the library returns URLs, see ADR-0003).
 
-Android app, in scope: login screen, `SecretStore`, `DocumentsProvider`, reading and caching the bytes of songs, the
-playlist files of the NAS as they are, later songs kept for listening offline. Music of Audio Station only.
-Out of scope: playback, queue, media integration (the player's work), other files (Synology's DS file does it).
+Android app, in scope: login screen, `SecretStore`, `DocumentsProvider`, reading and caching the bytes of songs, later
+songs kept for listening offline. Music of Audio Station only.
+Out of scope: playback, queue, playlists, media integration (the player's work), other files (Synology's DS file does it).
 
 Never: anything running on the NAS.
 

@@ -59,8 +59,6 @@ Checked against one NAS so far: DSM 7.4.1, Audio Station 7.2.1.
 
 - **No covers or search yet**, and no list of every song at once: go through the folders or the albums.
 - **Playlists are read only, and not checked against a real NAS yet**: how DSM answers comes from another client's use of it.
-- **Files other than songs, such as `.m3u`, need File Station** on the NAS, and an account that may use it. Not checked against a
-  real NAS yet: it follows Synology's guide, except that the session is the one opened for Audio Station.
 - **HTTPS with a certificate the system trusts, only.** Plain HTTP and self-signed certificates are refused.
   So is a valid certificate reached by the LAN IP: use the name it was issued for, or QuickConnect, which gives the
   LAN address a name of its own.
