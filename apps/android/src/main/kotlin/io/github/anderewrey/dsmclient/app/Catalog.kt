@@ -68,6 +68,27 @@ class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long
         files = buildList { walk("", this) }
     }
 
+    private val byKey by lazy { files.associateBy(NasItem::key) }
+
+    /** By its Audio Station id. */
+    fun song(key: String): NasItem? = byKey[key]
+
+    private val byAlbum by lazy { files.groupBy { it.tags["album"] to it.tags["album_artist"] } }
+    private val byArtist by lazy {
+        HashMap<Any?, MutableList<NasItem>>().apply {
+            for (song in files) for (artist in setOf(song.tags["album_artist"], song.tags["artist"])) getOrPut(artist) { ArrayList() } += song
+        }
+    }
+
+    /** The songs of an album by their tags, in no order. None if Audio Station knows it otherwise. */
+    fun album(name: String, albumArtist: String): List<NasItem> = byAlbum[name.ifEmpty { null } to albumArtist.ifEmpty { null }].orEmpty()
+
+    /** The songs of an artist, and the albums. */
+    fun artist(name: String): List<NasItem> = byArtist[name.ifEmpty { null }].orEmpty()
+
+    /** The songs of a folder and of those within it: `/Artist/Album`, or nothing for all. */
+    fun within(folder: String): List<NasItem> = if (folder.isEmpty()) files else buildList { walk(folder, this) }
+
     private fun walk(folder: String, into: MutableList<NasItem>) {
         for (item in folders[folder].orEmpty()) if (item.folder) walk("$folder/${item.name}", into) else into += item
     }

@@ -27,7 +27,7 @@ object NasLibrary {
 
     val limits = listOf(2, 5, 10, 20, 50)
 
-    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache)
+    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val updating = Mutex()
@@ -52,6 +52,9 @@ object NasLibrary {
     /** The songs played. */
     fun media(context: Context): MediaStore? = cache(context)?.media
 
+    /** The songs that the user wants whole, still to download. */
+    fun preloads(context: Context): PreloadList? = kept(context)?.preloads
+
     /** The images of [FolderCovers]. */
     fun covers(context: Context): File? = kept(context)?.dir?.resolve("covers")
 
@@ -68,7 +71,8 @@ object NasLibrary {
         dir.mkdirs()
         val catalog = Catalog.load(File(dir, "songs"))
         if (catalog != null) AppLog.add("list: ${catalog.songs.size} songs from the phone")
-        return Kept(dir, catalog, SongCache(ScanStore(File(dir, "scan")), MediaStore(File(dir, "media"))) { limit(app, it) }).also {
+        val cache = SongCache(ScanStore(File(dir, "scan")), MediaStore(File(dir, "media"))) { limit(app, it) }
+        return Kept(dir, catalog, cache, PreloadList(File(dir, "preload"))).also {
             kept = it
             versions.incrementAndGet()
         }
@@ -80,6 +84,7 @@ object NasLibrary {
     @Synchronized
     fun forget(context: Context) {
         SyncJob.cancel(context)
+        if (kept != null) PreloadJob.cancel(context)
         kept?.cache?.media?.clear() // One may be growing.
         kept = null
         lastEnd = null
