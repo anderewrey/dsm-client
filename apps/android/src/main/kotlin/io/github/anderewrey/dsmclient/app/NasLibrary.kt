@@ -97,13 +97,13 @@ object NasLibrary {
         versions.incrementAndGet()
     }
 
-    /** Asks the NAS again in the background, if the list is old. */
-    fun refresh(context: Context) {
+    /** Asks the NAS again in the background, if the list is old, or at once when the user has [opened] the app on a network without a limit. */
+    fun refresh(context: Context, opened: Boolean = false) {
         val app = context.applicationContext
         scope.launch {
             try {
                 val old = System.currentTimeMillis() - ((kept(app)?.doubtful ?: catalog(app))?.at ?: 0)
-                if (old in 0..if (SharedNas.unmetered(app)) STALE_MS else STALE_METERED_MS) return@launch
+                if (old in 0..if (!SharedNas.unmetered(app)) STALE_METERED_MS else if (opened) TRY_MS else STALE_MS) return@launch
                 if (!turn()) return@launch
                 update(app)
                 if (Sync(app).on) SyncJob.start(app, shown = false)

@@ -121,7 +121,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        if (away) resume()
+        if (away) resume() else if (loggedIn) NasLibrary.refresh(this, opened = true)
         watch = scope.launch {
             while (true) {
                 showLogin()
@@ -240,7 +240,7 @@ class MainActivity : Activity() {
         AppLog.add("connected by ${dsm.route()}")
         // Now that a screen is shown: Android refuses it later.
         ShareService.start(this)
-        NasLibrary.refresh(this)
+        NasLibrary.refresh(this, opened = true)
         if (NasLibrary.Sync(this).on) scope.launch(Dispatchers.Default) { SyncJob.start(this@MainActivity, shown = true) }
         PreloadJob.start(this)
         show(getString(R.string.shared, Login(this).nas, getString(R.string.app_name)))
