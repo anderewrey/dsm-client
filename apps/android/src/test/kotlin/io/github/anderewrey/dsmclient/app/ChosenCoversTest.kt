@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import io.github.anderewrey.dsmclient.app.NasLibrary.coverFor
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -195,15 +196,26 @@ class ChosenCoversTest {
         assertTrue("nothing asked of the NAS either", nas.coversAsked.isEmpty())
     }
 
-    @Test fun `what was found while the music played is told, and waits in the list`() {
+    @Test fun `what was found before is told, waits in the list, and is used once the music plays`() {
         NasCovers.web = web.covers
-        NasLibrary.seekCover(phone.app, "/Rock/Bare")
+        NasLibrary.bare(phone.app)!!.let { runBlocking { it.seek("/Rock/Bare", Sought("Album", "Artist"), { true }) { web.covers.propose(it) } } }
         until("it is found") { NasLibrary.bare(phone.app)!!.all.singleOrNull()?.state == BareFolders.State.FOUND }
         assertNull(offered("Bare"))
         open()
         shows(phone.app.resources.getQuantityString(R.plurals.bare_found, 1, 1))
         taps(text(R.string.bare))
         until("both") { texts(root()).count { it == "Album, Artist, 1999" } == 2 }
+        assertEquals(2, web.queries.size)
+
+        // It waited for the user since an earlier version, or since the list was seen: used once it plays. Not in place of another one.
+        val mine = Pictures.jpeg(FakeWeb.image(Color.GREEN, 300))
+        NasLibrary.chosen(phone.app)!!.keep("/Rock/Other", mine)
+        web.statuses += listOf(500)
+        for (folder in listOf("/Rock/Bare", "/Rock/Other")) NasLibrary.seekCover(phone.app, folder)
+        until("it is used") { offered("Bare") != null }
+        assertTrue("the small one, as the large one did not come", isNear(Color.BLUE, offered("Bare")))
+        assertTrue(isNear(Color.GREEN, offered("Other")))
+        assertFalse(NasLibrary.chosen(phone.app)!!.keepFound("/Rock/Other", ByteArray(5)))
         assertEquals(2, web.queries.size)
     }
 

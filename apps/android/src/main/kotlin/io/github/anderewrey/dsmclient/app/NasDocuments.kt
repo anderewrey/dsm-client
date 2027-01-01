@@ -136,6 +136,7 @@ class NasDocuments : DocumentsProvider() {
         if (mode != "r") throw FileNotFoundException("read only")
         val item = find(documentId)
         if (item.folder) throw FileNotFoundException("not a song")
+        if (item.key.isEmpty()) throw FileNotFoundException("no cover yet")
         if (item.mime.startsWith("image/")) return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
         val song = item.key
         val silent = absent(item)
@@ -333,16 +334,23 @@ class NasDocuments : DocumentsProvider() {
     }
 
     // -- The cover of a folder, as the image file that Musicolet looks for by name. It is in no listing.
+    // Musicolet asks once if it is there, and believes it until it is closed for good. So it always is, and cannot be opened as long as
+    // there is none: Musicolet tries again each time it shows the folder, and a cover that comes while the music plays is seen.
 
     private fun cover(id: String): NasItem? {
         val folder = tree.parentOf(id)
         if (id.substringAfterLast('/') != FolderCovers.NAME || folder == ROOT || !tree.contains(ROOT, id)) return null
+        try {
+            if (!tree.find(folder).folder) return null
+        } catch (e: IOException) {
+            return null
+        }
         return try {
-            val cover = NasCovers.of(context!!, folder) ?: return null
+            val cover = NasCovers.of(context!!, folder) ?: return NO_COVER.copy(id = id)
             NasItem(cover.file.path, FolderCovers.NAME, cover.mime, size = cover.file.length(), id = id)
         } catch (e: IOException) {
             AppLog.add("covers: ${e::class.simpleName}")
-            null
+            NO_COVER.copy(id = id)
         }
     }
 
@@ -362,6 +370,8 @@ class NasDocuments : DocumentsProvider() {
         const val BLOCK_SIZE = 128 * 1024
         const val KEEP_MS = 10 * 60_000L
         const val CHECK_MS = 8_000L
+
+        val NO_COVER = NasItem("", FolderCovers.NAME, "image/jpeg")
 
         val COLUMNS = arrayOf(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,

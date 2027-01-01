@@ -316,7 +316,9 @@ Musicolet scan):
   - First trial on the phone (0.1.244): the list started again from nothing each time it was left. Now what is found, and what is ticked, is kept, and the
     search no longer depends on the screen.
   - Asked by the author (2027-01-01): a song that a player really plays (it reads on after 3 s), in a folder without a cover, has one looked for. Once for each
-    folder; the player is served first, and what is found is added to the list, to accept: never used by itself (the author, the same day). Later maybe: a sure one (same artist and album) used at once.
+    folder; the player is served first, and what is found is added to the list, to accept.
+  - Corrected by the author the same day: what is found for a song that plays is used at once, sure or not, with nothing to accept. One removed by the user does not come back,
+    one chosen by the user stays. It also goes before the other searches.
   - Found slow by the author, faster since (2027-01-01): one request for each album instead of up to three, its answers sorted here (same first album as before for 20 known
     albums out of 20, asked of the real MusicBrainz), four folders at once so that the images come while the next are searched, and one second of waiting after a
     refusal, as its `Retry-After` says, instead of 2, 4 then 8. Against a web made up in a test (0.45 s for a search, 1.5 s for an image), 15 folders: 35 s before, 17 s after; with half

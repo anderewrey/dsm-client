@@ -93,7 +93,7 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
         job = scope.launch {
             try {
                 val web = NasCovers.web(context)
-                val found = withContext(Dispatchers.IO) { web.search(sought) }
+                val found = withContext(Dispatchers.IO) { web.search(sought, first = true) }
                 // Only those with an image, in their order.
                 val images = coroutineScope {
                     found.map { async(Dispatchers.IO) { web.image(it, 250)?.let { bytes -> Pictures.decode(bytes, 500) } } }.awaitAll()

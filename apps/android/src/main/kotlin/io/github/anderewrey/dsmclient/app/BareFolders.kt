@@ -115,8 +115,8 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
     }
 
     /**
-     * The same for one [folder], now. Nothing is asked again of what is known: a cover, one to accept, or none on the web. Gives what
-     * came of it, or null if there was nothing to ask.
+     * The same for one [folder], now. Nothing is asked again of what is known. Gives what is known of it then, or null if it has
+     * a cover, or if nobody could tell.
      */
     suspend fun seek(folder: String, sought: Sought, isBare: suspend (String) -> Boolean, propose: suspend (Sought) -> WebCovers.Proposal?): State? {
         val one = synchronized(this) {
@@ -132,7 +132,7 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
         } catch (e: IOException) {
             return null
         }
-        if (!one.isOpen) return null
+        if (!one.isOpen) return one.state
         if (synchronized(this) { now() - (failedAt[folder] ?: 0) in 0..RETRY_MS }) return null
         search(one, propose)
         return synchronized(this) { bare[folder]?.state }

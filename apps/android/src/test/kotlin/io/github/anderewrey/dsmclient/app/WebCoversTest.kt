@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 /** What is asked of MusicBrainz and of the Cover Art Archive, and how often. */
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +61,23 @@ class WebCoversTest {
         web.statuses += List(20) { 503 }
         assertThrows(IOException::class.java) { web.covers.search(Sought("Kind of Blue", "")) }
         assertTrue(web.statuses.isEmpty())
+    }
+
+    @Test fun `the one that plays goes before those that wait`() {
+        val busy = CountDownLatch(1)
+        val web = FakeWeb { query -> if ("zero" in query) busy.await(); listOf(Found(query, query, "x", "")) }
+        fun search(name: String, first: Boolean = false) = thread { web.covers.search(Sought(name, ""), first) }
+        fun waits(size: Int) { while (web.queries.size < size) Thread.sleep(5) }
+        val zero = search("zero", first = true)
+        waits(1)
+        val others = List(3) { search("other") }
+        Thread.sleep(100)
+        assertEquals(1, web.queries.size)
+        search("played", first = true).join()
+        assertTrue("played" in web.queries[1])
+        busy.countDown()
+        (others + zero).forEach { it.join() }
+        assertEquals(5, web.queries.size)
     }
 
     @Test fun `proposes an album that has an image, and is sure of the same names only`() {

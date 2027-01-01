@@ -8,7 +8,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The covers that the user chose for folders, one file each in [dir]. Not a cache: they cannot be found again by themselves, so they stay
+ * The covers that the user chose for folders, or that were found while their music played, one file each in [dir]. Not a cache: they cannot be found again by themselves, so they stay
  * when the cache is cleared, and when the user logs out. They are only on this phone.
  */
 class ChosenCovers(private val dir: File) {
@@ -29,12 +29,25 @@ class ChosenCovers(private val dir: File) {
         val new = File(dir, "new")
         new.writeBytes(jpeg)
         if (!new.renameTo(file(folder))) throw IOException("not saved")
+        refusal(folder).delete()
         changes.incrementAndGet()
     }
 
+    /** One that nobody has looked at: it replaces none, and does not come back once removed. False if it was not wanted. */
+    @Synchronized
+    fun keepFound(folder: String, jpeg: ByteArray): Boolean {
+        if (!wants(folder)) return false
+        keep(folder, jpeg)
+        return true
+    }
+
+    fun wants(folder: String) = of(folder) == null && !refusal(folder).exists()
+
+    private fun refusal(folder: String) = File(dir, "${ScanStore.hash(folder)}.removed")
+
     @Synchronized
     fun remove(folder: String) {
-        file(folder).delete()
+        if (file(folder).delete()) refusal(folder).createNewFile()
         changes.incrementAndGet()
     }
 }

@@ -106,14 +106,20 @@ class NasDocumentsTest {
         assertTrue(web.asked.isEmpty())
         playWhole(long) // Its folder has a cover.
         playWhole(other)
-        val bare = NasLibrary.bare(phone.app)!!
-        await("the cover is found") { bare.all.singleOrNull()?.state == BareFolders.State.FOUND }
-        assertEquals("/Jazz", bare.all.single().folder)
-        assertEquals(2, web.asked.size)
-        assertEquals("it waits for the user", null, NasCovers.of(phone.app, "/Jazz"))
+        fun cover() = try {
+            phone.documents.openDocument("/Jazz/folder.jpg", "r", null).use { it.statSize }
+        } catch (e: FileNotFoundException) {
+            null
+        }
+        await("the cover is used, without a word of the user") { cover() != null }
+        await("it left the list") { NasLibrary.bare(phone.app)!!.all.isEmpty() }
+        assertEquals("a search, a small image, a large one", 3, web.asked.size)
+        playWhole(other)
+        NasLibrary.chosen(phone.app)!!.remove("/Jazz")
         playWhole(other)
         Thread.sleep(300)
-        assertEquals(2, web.asked.size)
+        assertEquals("removed for good", null, cover())
+        assertEquals(3, web.asked.size)
     }
 
     // -- The folders.
@@ -168,7 +174,12 @@ class NasDocumentsTest {
     }
 
     @Test fun `a folder without a cover has no such file`() {
-        repeat(2) { assertThrows(FileNotFoundException::class.java) { phone.documents.queryDocument("/Jazz/folder.jpg", null) } }
+        repeat(2) {
+            // There, so that a player tries again later, but not yet.
+            phone.documents.queryDocument("/Jazz/folder.jpg", null).use { assertEquals(1, it.count) }
+            assertThrows(FileNotFoundException::class.java) { phone.documents.openDocument("/Jazz/folder.jpg", "r", null) }
+        }
+        assertThrows(FileNotFoundException::class.java) { phone.documents.queryDocument("/Nowhere/folder.jpg", null) }
         assertThrows(FileNotFoundException::class.java) { phone.documents.queryDocument("/Rock/Album/cover.jpg", null) }
         assertEquals("asked once", listOf("dir_Jazz"), nas.coversAsked)
     }

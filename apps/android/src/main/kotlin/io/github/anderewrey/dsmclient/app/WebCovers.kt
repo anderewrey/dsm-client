@@ -9,6 +9,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** An album to look for. [artist] is empty for a compilation, or when nothing tells. */
 data class Sought(val name: String, val artist: String) {
@@ -63,18 +65,21 @@ class WebCovers(
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
     private val http = http.newBuilder().callTimeout(30, TimeUnit.SECONDS).build()
-    private val turn = Any()
+    private val turn = ReentrantLock()
+    private val noneFirst = turn.newCondition()
+    /** How many cannot wait. */
+    private var firsts = 0
     private var askedAt: Long? = null
 
     /**
      * The albums that may be this one, the most likely first. One request for all: its words must be in the name, the exact name and the
-     * artist only put an album higher. What is the nearest is chosen here, and the rest left out.
+     * artist only put an album higher. What is the nearest is chosen here, and the rest left out. One that is [first] goes before the others that wait.
      */
-    fun search(album: Sought): List<Found> {
+    fun search(album: Sought, first: Boolean = false): List<Found> {
         if (query(album.name).isEmpty()) return emptyList()
         val plain = query(album.plain)
         val by = query(album.artist).let { if (it.isEmpty()) "" else " artist:($it)^4" }
-        val found = ask("+releasegroup:(${query(album.name)} $plain) releasegroup:\"$plain\"^4$by").groupBy { it.rank(album) }
+        val found = ask("+releasegroup:(${query(album.name)} $plain) releasegroup:\"$plain\"^4$by", first).groupBy { it.rank(album) }
         return (0..2).firstNotNullOfOrNull { found[it] }.orEmpty().take(MOST)
     }
 
@@ -82,8 +87,8 @@ class WebCovers(
     private fun query(text: String) = text.lowercase().replace(Regex("""[-+&|!(){}\[\]^"~*?:\\/]+"""), " ").replace(Regex("\\s+"), " ").trim()
 
     /** The likeliest album that has an image, and this image. Few are tried. */
-    fun propose(album: Sought): Proposal? {
-        val found = search(album)
+    fun propose(album: Sought, first: Boolean = false): Proposal? {
+        val found = search(album, first)
         for (one in found.sortedByDescending { it.isSurely(album) }.take(3)) image(one, 250)?.let { return Proposal(one, it, one.isSurely(album)) }
         return null
     }
@@ -93,11 +98,21 @@ class WebCovers(
     /** The image to keep. Not every album has the largest. */
     fun large(of: Found): ByteArray = image(of, 1200) ?: image(of, 500) ?: throw IOException("Cover Art Archive: no image any more")
 
-    private fun ask(query: String): List<Found> {
+    private fun ask(query: String, first: Boolean): List<Found> {
+        if (!first) return ask(query) { while (firsts > 0) noneFirst.await() }
+        turn.withLock { firsts++ }
+        try {
+            return ask(query) {}
+        } finally {
+            turn.withLock { if (--firsts == 0) noneFirst.signalAll() }
+        }
+    }
+
+    private fun ask(query: String, others: () -> Unit): List<Found> {
         val url = "https://musicbrainz.org/ws/2/release-group".toHttpUrl().newBuilder()
             .addQueryParameter("query", query).addQueryParameter("fmt", "json").addQueryParameter("limit", "$ASKED").build()
         repeat(TRIES) { time ->
-            takeTurn()
+            takeTurn(others)
             val (status, body) = get(url.toString(), "search" + if (time > 0) ", try ${time + 1}" else "")
             if (status == 200) return read(String(body))
             // Too many requests, mostly of everybody together: it then says to come back after one second, which is the next turn.
@@ -106,7 +121,8 @@ class WebCovers(
         throw IOException("MusicBrainz is busy")
     }
 
-    private fun takeTurn() = synchronized(turn) {
+    private fun takeTurn(others: () -> Unit) = turn.withLock {
+        others()
         askedAt?.let { last -> (last + EVERY_MS - now()).let { if (it > 0) pause(it) } }
         askedAt = now()
     }

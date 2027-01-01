@@ -94,10 +94,10 @@ class BareFoldersTest {
             seek("/$name", Sought(name, "x"), { seen += it; nas(it); it !in covered }, { searched += it.name; web(it.name); if (it.name == "none") null else WebCovers.Proposal(Found("id", it.name, "x", ""), ByteArray(1), true) })
         val bare = open()
         assertEquals(listOf(State.FOUND, State.NOTHING, null), listOf("a", "none", "c").map { bare.seek(it) })
-        for (name in listOf("a", "none", "c")) assertNull(bare.seek(name))
+        assertEquals(listOf(State.FOUND, State.NOTHING, null), listOf("a", "none", "c").map { bare.seek(it) })
         assertEquals(listOf("a", "none"), searched)
         assertEquals(3, seen.size)
-        for (name in listOf("a", "none", "c")) assertNull(open().seek(name))
+        assertEquals(listOf(State.FOUND, State.NOTHING, null), listOf("a", "none", "c").map { open().seek(it) })
 
         // The web fails: not asked at each song. The NAS fails: nothing is concluded.
         web = { throw IOException() }
