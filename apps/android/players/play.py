@@ -105,11 +105,15 @@ def musicolet():
     p.tap("#iv_clear")
     p.describe("musicolet folders")
     p.tap("#b_addFolder")
-    for _ in range(3):
-        if p.find("show roots|use this folder"):
+    # A sheet from the bottom, longer than what it shows.
+    p.sh("input swipe 540 2000 540 900 300")
+    time.sleep(1)
+    p.describe("musicolet storages")
+    for wanted in ("^other|^another|browse|document|provider|cloud|^add", "internal storage"):
+        if p.wait("show roots|use this folder", 1):
             break
-        p.describe("musicolet before the picker")
-        p.tap("^(ok|add|select|choose|continue|got it)|(select|add|choose).*folder", 2)
+        p.tap(wanted, 2)
+        p.describe("musicolet after the storage")
     pick()
     p.describe("musicolet folder added")
     p.tap("#b_next")
