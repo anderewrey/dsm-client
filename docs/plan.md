@@ -321,7 +321,7 @@ Musicolet scan):
     Proposed: keep the `Last-Modified` of `stream.cgi` with the parts, and drop them when it differs. To capture first: that it changes after a retag.
   - The list is asked again when it is 15 min old (24 h on a metered network), as a folder is listed or the app connects, and that first listing
     still gives the old one. Proposed: opening the app on Wi-Fi asks at once.
-  - Today a song deleted on the NAS leaves the phone, preloaded by hand or not. Whether that stays is the author's choice, still open.
+  - A song deleted on the NAS leaves the phone, preloaded by hand or not, as it does today (author's choice, 2027-01-01).
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
