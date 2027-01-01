@@ -84,7 +84,7 @@ jobs:
             # Closed source and free: only from its author's own page, used here and kept nowhere.
             page=https://krosbits.in/musicolet/download
             curl -fsSL --retry 3 --connect-timeout 20 -o page.html "$page"
-            grep -oiE '(href|action|onclick|data-[a-z]+)="[^"]*"' page.html | grep -iE 'apk|download' | sort -u
+            wc page.html; grep -n -i -B6 -A6 'download apk' page.html | cut -c1-500; grep -oE '<script[^>]*src=[^>]*>' page.html; grep -n -iE 'apk|download' page.html | cut -c1-400
             grep -iE 'terms|licen[cs]e|redistribut' page.html | cut -c1-300 || true
             url="$(python3 -c 'import re, sys, urllib.parse as u; print(u.urljoin(sys.argv[1], re.findall(r"href=\"([^\"]*\.apk[^\"]*)\"", open("page.html").read())[0]))' "$page")"
           else
