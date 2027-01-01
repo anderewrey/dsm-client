@@ -252,16 +252,17 @@ def main():
                 mpv()
         to_list()
         _, mark = app_log(0)
-        # Whole on the phone first: how soon it is depends on how the player reads. Then from its beginning.
         song(1)
-        end = time.time() + 28
-        while time.time() < end and not any("music_1 is whole" in l for l in app_log(mark)[0]):
-            time.sleep(1)
-        print("  song 1 is whole:", time.time() < end)
-        command("pause")
-        to_list()
-        song(1)
+        if PLAYERS[PKG] in (symphony, files):
+            # They read far ahead, then pause: DSM Audio keeps the song whole only when they read again. Then from its beginning.
+            end = time.time() + 28
+            while time.time() < end and not any("music_1 is whole" in l for l in app_log(mark)[0]):
+                time.sleep(1)
+            command("pause")
+            to_list()
+            song(1)
         watch(10, lambda now: now[0] == "PLAYING" and now[1] > 1500)
+        time.sleep(3)
         before = p.playing(PKG)
         kept = asked()
         network(False)
@@ -285,8 +286,9 @@ def main():
             p.sh(f"am force-stop {PKG}")
             launch(PKG)
         to_list()
-        song(8)
-        result(f"network back, song 8, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "8" in now[2])[0]))
+        # Not song 8: some open the last one again at the next start, and it must be absent then.
+        song(7)
+        result(f"network back, song 7, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "7" in now[2])[0]))
 
 
 try:
