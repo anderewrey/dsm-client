@@ -5,6 +5,7 @@ package io.github.anderewrey.dsmclient.app
 
 import android.content.Context
 import android.os.SystemClock
+import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,10 @@ object NasLibrary {
 
     val limits = listOf(2, 5, 10, 20, 50)
 
-    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList)
+    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList) {
+        /** A list of the NAS that lost many songs: the user decides. */
+        var doubtful: Catalog? = null
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val updating = Mutex()
@@ -98,7 +102,7 @@ object NasLibrary {
         val app = context.applicationContext
         scope.launch {
             try {
-                val old = System.currentTimeMillis() - (catalog(app)?.at ?: 0)
+                val old = System.currentTimeMillis() - ((kept(app)?.doubtful ?: catalog(app))?.at ?: 0)
                 if (old in 0..if (SharedNas.unmetered(app)) STALE_MS else STALE_METERED_MS) return@launch
                 if (!turn()) return@launch
                 update(app)
@@ -121,7 +125,48 @@ object NasLibrary {
     suspend fun update(context: Context) = updating.withLock {
         val start = SystemClock.elapsedRealtime()
         val target = kept(context) ?: throw IOException(context.getString(R.string.log_in_first))
-        val dsm = SharedNas.open(context)
+        val new = SharedNas.call(context, ::ask)
+        synchronized(this) {
+            if (kept !== target) return@withLock // Logged out meanwhile.
+            val old = target.catalog
+            if (old?.doubts(new) == true) {
+                target.doubtful = new
+                AppLog.add("list: ${new.files.size} songs from the NAS instead of ${old.files.size}, the old list stays until the user decides")
+                return@withLock
+            }
+            val same = new.sameAs(old)
+            take(target, new)
+            AppLog.add(
+                "list: ${new.songs.size} songs from the NAS in ${SystemClock.elapsedRealtime() - start} ms, " +
+                    (if (same) "no change" else "changed") + if (new.astray > 0) ", ${new.astray} in no folder" else "",
+            )
+        }
+        tidy(context)
+    }
+
+    private fun take(target: Kept, new: Catalog) {
+        val same = new.sameAs(target.catalog)
+        new.save(File(target.dir, "songs"))
+        target.catalog = new
+        target.doubtful = null
+        if (!same) versions.incrementAndGet()
+    }
+
+    /** How many songs the NAS has, when they are so few that the user must decide. */
+    fun doubtful(context: Context): Int? = kept(context)?.doubtful?.files?.size
+
+    /** The user says that the songs are really gone: so are their files. */
+    fun accept(context: Context) {
+        synchronized(this) {
+            val target = kept(context) ?: return
+            val new = target.doubtful ?: return
+            take(target, new)
+            AppLog.add("list: the user takes the one of ${new.files.size} songs")
+        }
+        tidy(context)
+    }
+
+    private suspend fun ask(dsm: DsmClient): Catalog {
         val tops = LinkedHashMap<String, String>()
         var offset = 0u
         do {
@@ -129,7 +174,8 @@ object NasLibrary {
             page.folders.forEach { tops[it.path] = it.name }
             val count = (page.folders.size + page.songs.size).toUInt()
             offset += count
-        } while (count > 0u && offset < page.total)
+            if (count == 0u && offset < page.total) throw IOException("incomplete")
+        } while (offset < page.total)
         val songs = LinkedHashMap<String, Song>()
         offset = 0u
         do {
@@ -139,19 +185,7 @@ object NasLibrary {
             // The NAS may be indexing: a part of the list would make players forget the rest.
             if (page.songs.isEmpty() && offset < page.total) throw IOException("incomplete")
         } while (offset < page.total)
-        val new = Catalog(tops, songs.values.toList(), System.currentTimeMillis())
-        synchronized(this) {
-            if (kept !== target) return@withLock // Logged out meanwhile.
-            val same = new.sameAs(target.catalog)
-            new.save(File(target.dir, "songs"))
-            target.catalog = new
-            if (!same) versions.incrementAndGet()
-            AppLog.add(
-                "list: ${songs.size} songs from the NAS in ${SystemClock.elapsedRealtime() - start} ms, " +
-                    (if (same) "no change" else "changed") + if (new.astray > 0) ", ${new.astray} in no folder" else "",
-            )
-        }
-        tidy(context)
+        return Catalog(tops, songs.values.toList(), System.currentTimeMillis())
     }
 
     /** What is not needed any more leaves, and more if the songs kept take more than the user wants. */

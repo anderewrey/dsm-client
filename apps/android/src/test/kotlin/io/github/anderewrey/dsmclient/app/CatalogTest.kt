@@ -5,6 +5,7 @@ package io.github.anderewrey.dsmclient.app
 
 import io.github.anderewrey.dsmclient.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,6 +46,13 @@ class CatalogTest {
 
     @Test fun `gives the songs in the order of the folders`() =
         assertEquals(listOf("y.ogg", "x.flac", "1.mp3", "2.mp3", "top.mp3"), catalog.files.map { it.name })
+
+    @Test fun `a new list is doubted when it is empty, or lost more than a hundred songs`() {
+        fun of(count: Int) = Catalog(mapOf("/music/B" to "B"), List(count) { song(it, "/music/B/$it.mp3") }, at = 7)
+        assertEquals(listOf(true, true, false, false), listOf(0, 99, 100, 300).map { of(200).doubts(of(it)) })
+        assertEquals(listOf(true, false), listOf(0, 1).map { of(5).doubts(of(it)) })
+        assertFalse(of(0).doubts(of(0)))
+    }
 
     @Test fun `comes back the same from the disk`() {
         val file = temp.root.resolve("songs")

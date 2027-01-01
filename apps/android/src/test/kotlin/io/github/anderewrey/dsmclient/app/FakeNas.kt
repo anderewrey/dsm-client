@@ -50,6 +50,9 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
     /** The NAS wants a new login. */
     @Volatile var refuses = false
 
+    /** What the NAS lists: fewer while it indexes. */
+    @Volatile var listed = files
+
     /** Another one means that DSM ended the session of before. */
     @Volatile var session = "1"
 
@@ -100,7 +103,7 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
         }
 
         override suspend fun listAllSongs(offset: UInt, limit: UInt) = answer {
-            SongPage(files.size.toUInt(), offset, files.map { it.song }.drop(offset.toInt()).take(limit.toInt()))
+            SongPage(listed.size.toUInt(), offset, listed.map { it.song }.drop(offset.toInt()).take(limit.toInt()))
         }
 
         private fun <T> answer(work: () -> T): T = when {

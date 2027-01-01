@@ -17,6 +17,8 @@
     <string name="logged_out">Log in to share the music of the NAS.</string>
     <string name="login_again">The NAS asks for a new login. What is on this phone stays.</string>
     <string name="away">You stay logged in. The songs that are whole on this phone play, and Explore shows its list.</string>
+    <string name="doubt">The NAS now has %1$d songs instead of %2$d. It may be indexing them again, so nothing leaves this phone for now. If they are really gone, take the new list: what is kept of them leaves this phone.</string>
+    <string name="doubt_accept">Take the new list</string>
     <string name="shared">Connected to %1$s.\n\nIn your music player, choose to add a folder, then %2$s in the list of storages.</string>
 
     <string name="error_nas">This address cannot be used. Give the name of the NAS, such as nas.example.com:5001, or its QuickConnect ID.</string>

@@ -7,6 +7,7 @@ import android.app.Application
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,4 +71,24 @@ class HomeTest {
         assertEquals(3, kept)
     }
 
+    @Test fun `a list that lost everything waits for the user, and the songs stay`() {
+        nas.listed = emptyList()
+        runBlocking { NasLibrary.update(phone.app) }
+        until("the question") { shown(R.id.doubt) }
+        assertTrue(text(R.id.doubt_text), "0 songs instead of 3" in text(R.id.doubt_text))
+        assertEquals(3, NasLibrary.catalog(phone.app)!!.files.size)
+        assertEquals(3, kept)
+
+        // Found again by itself: nothing to decide any more.
+        nas.listed = nas.files
+        runBlocking { NasLibrary.update(phone.app) }
+        until("no question") { !shown(R.id.doubt) }
+
+        nas.listed = emptyList()
+        runBlocking { NasLibrary.update(phone.app) }
+        until("the question") { shown(R.id.doubt) }
+        view<Button>(R.id.doubt_accept).performClick()
+        until("the new list") { NasLibrary.catalog(phone.app)!!.files.isEmpty() && !shown(R.id.doubt) }
+        until("the songs left") { kept == 0 }
+    }
 }

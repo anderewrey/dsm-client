@@ -48,6 +48,10 @@ These trials were made with the test app this one comes from.
   with the last two. Refused (the default), Musicolet stays at 0:00 until another song is chosen, and the song does not show the cover inside it either. With a network but no answer from the NAS, only
   the last two apply.
 - A song that loses the network while it plays waits about 30 s for it, then ends. What was received stays, and is never taken for the whole song.
+- Opened when the NAS does not answer, the app shows the list kept on the phone, and the songs that are whole play. It connects when asked again.
+- When the NAS refuses the login, Home asks for the password again. Nothing leaves the phone, and nothing insists: DSM blocks after a few failures.
+- When the list of the NAS is suddenly empty, or has over 100 songs fewer, the old list and its songs stay until the user accepts the new one on Home.
+  Fewer gone than that leave the phone by themselves.
 - The first time, a cover waits for the NAS. Later it comes from the phone, and a change on the NAS shows one time later.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.

@@ -108,6 +108,9 @@ class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long
     /** What is in a folder: `/Artist/Album`, or nothing for the top. */
     fun children(folder: String): List<NasItem>? = folders[folder] ?: if (folder.isEmpty()) emptyList() else null
 
+    /** So much is missing in the [new] list that the NAS may be indexing again, or its disk be away. */
+    fun doubts(new: Catalog) = files.isNotEmpty() && new.files.isEmpty() || files.size - new.files.size > MANY_GONE
+
     fun sameAs(other: Catalog?) = other != null && tops == other.tops && songs == other.songs
 
     fun save(file: File) {
@@ -128,6 +131,8 @@ class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long
     }
 
     companion object {
+        private const val MANY_GONE = 100
+
         private const val FORMAT = 1
         private const val MAX_TEXT = 20_000 // writeUTF takes 65535 bytes.
 

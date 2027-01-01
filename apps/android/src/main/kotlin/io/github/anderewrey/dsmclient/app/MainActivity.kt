@@ -55,6 +55,8 @@ class MainActivity : Activity() {
     private val otp by lazy { findViewById<EditText>(R.id.otp) }
     private val action by lazy { findViewById<Button>(R.id.action) }
     private val retry by lazy { findViewById<Button>(R.id.retry) }
+    private val doubt by lazy { findViewById<View>(R.id.doubt) }
+    private val doubtText by lazy { findViewById<TextView>(R.id.doubt_text) }
     private val sync by lazy { findViewById<View>(R.id.sync) }
     private val syncStatus by lazy { findViewById<TextView>(R.id.sync_status) }
     private val syncBattery by lazy { findViewById<Button>(R.id.sync_battery) }
@@ -85,6 +87,12 @@ class MainActivity : Activity() {
         tabs.forEachIndexed { index, button -> button.setOnClickListener { choose(index) } }
         retry.setOnClickListener { resume() }
         findViewById<View>(R.id.debug).setOnClickListener { startActivity(Intent(this, DebugActivity::class.java)) }
+        findViewById<View>(R.id.doubt_accept).setOnClickListener {
+            scope.launch {
+                withContext(Dispatchers.Default) { NasLibrary.accept(this@MainActivity) }
+                showSync()
+            }
+        }
         syncAction.setOnClickListener { prepare() }
         syncLimit.setOnClickListener { chooseLimit() }
         findViewById<TextView>(R.id.about).text =
@@ -249,10 +257,14 @@ class MainActivity : Activity() {
         sync.visibility = if (loggedIn) View.VISIBLE else View.GONE
         syncLimit.text = getString(R.string.sync_limit, NasLibrary.Sync(this).limitGb)
         if (!loggedIn) {
+            doubt.visibility = View.GONE
             return
         }
         val now = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
         state = now
+        val few = NasLibrary.doubtful(this)
+        doubt.visibility = if (few != null) View.VISIBLE else View.GONE
+        if (few != null) doubtText.text = getString(R.string.doubt, few, now.songs)
         showCache()
         if (syncPercent.text.toString() != now.title) syncPercent.text = now.title
         syncBar.progress = now.percent
