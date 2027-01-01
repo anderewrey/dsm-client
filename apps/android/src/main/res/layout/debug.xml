@@ -23,11 +23,4 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:divider="@null" />
-
-    <!-- Far from the button to save, which is used often. -->
-    <Button
-        android:id="@+id/speed"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/speed" />
 </LinearLayout>
