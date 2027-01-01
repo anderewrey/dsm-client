@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: 2026 anderewrey
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+package io.github.anderewrey.dsmclient.app
+
+import android.app.Application
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** What Home tells of the NAS, and what stays on the phone. Opened without the NAS, it is tested in an emulator. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class, instrumentedPackages = ["io.github.anderewrey.dsmclient.app"])
+class HomeTest {
+    private val nas = FakeNas((1..3).map { FakeNas.File("music_$it", "Rock", "$it.mp3", 1000, 100) })
+
+    @get:Rule val phone = PhoneRule { nas }
+
+    private lateinit var screen: ActivityController<MainActivity>
+
+    @Before fun open() {
+        for (song in NasLibrary.catalog(phone.app)!!.files) NasLibrary.media(phone.app)!!.run {
+            keep(song, 1000)!!.run { write(0, Block(ByteArray(1000), 1000)); release() }
+        }
+        screen = Robolectric.buildActivity(MainActivity::class.java).setup()
+        until("connected") { "Connected" in text(R.id.status) }
+    }
+
+    @After fun close() {
+        screen.pause().stop().destroy()
+    }
+
+    private fun <T : View> view(id: Int): T = screen.get().findViewById(id)
+    private fun text(id: Int) = view<TextView>(id).text.toString()
+    private fun shown(id: Int) = view<View>(id).isShown
+    private val kept get() = NasLibrary.media(phone.app)!!.wholeSongs
+
+    private fun until(what: String, test: () -> Boolean) {
+        repeat(500) {
+            ShadowLooper.idleMainLooper()
+            if (test()) return
+            Thread.sleep(10)
+        }
+        assertTrue("in time: $what, ${text(R.id.status)}", test())
+    }
+
+    @Test fun `a login refused is told, never tried again by itself, and takes nothing from the phone`() {
+        nas.refuses = true
+        assertTrue(runCatching { SharedNas.answers(phone.app) }.isFailure)
+        until("the form") { shown(R.id.form) }
+        assertEquals(phone.app.getString(R.string.login_again), text(R.id.status))
+        assertFalse(shown(R.id.log_out) || shown(R.id.retry))
+        nas.refuses = false
+        assertTrue("nobody insists", runCatching { SharedNas.answers(phone.app) }.isFailure)
+        view<Button>(R.id.tab_explore).performClick()
+        assertTrue(screen.get().findViewById<android.view.ViewGroup>(R.id.explore).getChildAt(0) is ExploreView)
+        assertEquals(3, kept)
+    }
+
+}

@@ -65,6 +65,13 @@ object SharedNas {
 
     fun isId(nas: String) = nas.isNotBlank() && "." !in nas && "://" !in nas
 
+    /** The login that the NAS refused, until a new one. Nobody insists meanwhile, DSM blocks after a few; Home asks the user. */
+    @Volatile var refusal: DsmException? = null
+        private set
+
+    /** The client is there, and not being opened. */
+    val connected get() = client != null && !opening.isLocked
+
     /** Replaces the client. No network access here. */
     @Synchronized
     fun connect(context: Context, nas: String): DsmClient {
@@ -75,6 +82,7 @@ object SharedNas {
         watchNetwork(app)
         client?.close()
         client = null
+        refusal = null
         blocks.clear()
         val secrets = KeystoreSecretStore(app, keyOf(nas))
         return DsmClient(nas, secrets, logger).also { client = it }
@@ -82,6 +90,7 @@ object SharedNas {
 
     /** For another app that comes first: takes up the login remembered by the screen. */
     suspend fun open(context: Context): DsmClient = opening.withLock {
+        refusal?.let { throw it }
         client?.let { return it }
         val nas = Login(context).nas
         if (nas.isBlank()) throw IOException(context.getString(R.string.log_in_first))
@@ -89,6 +98,7 @@ object SharedNas {
         try {
             if (dsm.resume()) return dsm
         } catch (e: Exception) {
+            note(dsm, e)
             forget(dsm)
             throw e
         }
@@ -96,9 +106,26 @@ object SharedNas {
         throw IOException(context.getString(R.string.log_in_first))
     }
 
+    /** Calls the NAS, and keeps in mind a login that it refuses. */
+    suspend fun <T> call(context: Context, work: suspend (DsmClient) -> T): T {
+        val dsm = open(context)
+        try {
+            return work(dsm)
+        } catch (e: Exception) {
+            note(dsm, e)
+            throw e
+        }
+    }
+
+    private fun note(dsm: DsmClient, e: Exception) {
+        if (!isRefusal(e) || client !== dsm) return
+        refusal = e as DsmException
+        AppLog.add("login: refused, ${e::class.simpleName}")
+    }
+
     /** Finds the NAS again when it was lost. Throws on a login that was refused, never to insist: DSM blocks after a few. */
     fun answers(context: Context): Boolean = try {
-        runBlocking { open(context).checkSession() }
+        runBlocking { call(context) { it.checkSession() } }
         true
     } catch (e: Exception) {
         if (isRefusal(e)) throw e
@@ -128,26 +155,23 @@ object SharedNas {
     @Volatile private var network: Network? = null
     private val finder = Executors.newSingleThreadExecutor { Thread(it, "find-nas").apply { isDaemon = true } }
 
-    /** The client whose login was refused: not to be tried again at each change of network, DSM blocks after a few. */
-    private var refused: DsmClient? = null
-
     /**
      * The address at home says nothing elsewhere, and the one for elsewhere still answers at home: looks for the right one now, not when
      * a song waits for it. Nothing to do when no client is open, as opening one looks for it.
      */
     private fun findAgain(network: Network) = finder.execute {
         val dsm = client
-        if (dsm == null || dsm === refused || network != this.network) return@execute
+        if (dsm == null || refusal != null || network != this.network) return@execute
         try {
             runBlocking { dsm.checkSession() }
             AppLog.add("network: the NAS answers by ${dsm.route()}")
         } catch (e: Exception) {
-            if (isRefusal(e)) refused = dsm
+            note(dsm, e)
             AppLog.add("network: the NAS does not answer, ${e.javaClass.simpleName}")
         }
     }
 
-    private fun isRefusal(e: Exception) =
+    fun isRefusal(e: Exception) =
         e is DsmException.InvalidCredentials || e is DsmException.OtpRequired || e is DsmException.OtpRejected || e is DsmException.LoginRequired
 
     private fun watchNetwork(app: Context) {

@@ -53,7 +53,7 @@ class TestRunner : Instrumentation() {
             override fun describe() = "named like $wanted"
             override fun shouldRun(test: Description) = test.isSuite || wanted in test.methodName
         }
-        val result = core.run(Request.classes(PlayersTest::class.java, NetworkTest::class.java).filterWith(filter))
+        val result = core.run(Request.classes(PlayersTest::class.java, HomeTest::class.java, NetworkTest::class.java).filterWith(filter))
         finish(
             if (result.wasSuccessful()) Activity.RESULT_OK else Activity.RESULT_CANCELED,
             Bundle().apply { putString(REPORT_KEY_STREAMRESULT, "\n$report") },

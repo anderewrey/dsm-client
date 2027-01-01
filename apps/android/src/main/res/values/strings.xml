@@ -15,6 +15,8 @@
 
     <string name="connecting">Connecting…</string>
     <string name="logged_out">Log in to share the music of the NAS.</string>
+    <string name="login_again">The NAS asks for a new login. What is on this phone stays.</string>
+    <string name="away">You stay logged in. The songs that are whole on this phone play, and Explore shows its list.</string>
     <string name="shared">Connected to %1$s.\n\nIn your music player, choose to add a folder, then %2$s in the list of storages.</string>
 
     <string name="error_nas">This address cannot be used. Give the name of the NAS, such as nas.example.com:5001, or its QuickConnect ID.</string>
@@ -66,7 +68,7 @@
     <string name="sync_waiting">Paused for a moment: a player is waiting for the NAS.</string>
     <string name="sync_slow">Downloading slowly while a player plays.</string>
     <string name="sync_offline">Waiting for the network or the NAS. Goes on by itself.</string>
-    <string name="sync_login">The NAS asks for a new login: log out, then log in again.</string>
+    <string name="sync_login">The NAS asks for a new login: log in again on the Home screen. What is on this phone stays.</string>
     <string name="sync_battery">This phone stops the app in the background: allow it in Battery</string>
     <string name="sync_done">Everything is ready, and stays on this phone.</string>
     <string name="sync_full">The cache is full: %1$s. Raise “Clean up above” in Settings, or scan the first folders in your player, then go on.</string>

@@ -316,7 +316,7 @@ class NasDocuments : DocumentsProvider() {
 
     /** Calls the NAS from one of the provider's own threads. */
     private fun <T> nas(work: suspend (DsmClient) -> T): T = try {
-        runBlocking { work(SharedNas.open(context!!)) }
+        runBlocking { SharedNas.call(context!!, work) }
     } catch (e: IOException) {
         throw e
     } catch (e: Exception) {

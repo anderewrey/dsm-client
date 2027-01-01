@@ -232,7 +232,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope, private
     )
 
     private suspend fun <T> nas(work: suspend (DsmClient) -> T): T =
-        withContext(Dispatchers.IO) { work(SharedNas.open(context)) }
+        withContext(Dispatchers.IO) { SharedNas.call(context, work) }
 
     private class Timed(val answer: Answer, val milliseconds: Long) {
         val items get() = answer.items

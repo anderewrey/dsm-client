@@ -41,6 +41,12 @@ class MainActivity : Activity() {
     private var job: Job? = null
     private var loggedIn = false
 
+    /** Logged in before, but the NAS does not answer: what is on the phone is shown. */
+    private var away = false
+
+    /** The list of the songs is on the phone. */
+    private var listed = false
+
     private val status by lazy { findViewById<TextView>(R.id.status) }
     private val form by lazy { findViewById<View>(R.id.form) }
     private val nas by lazy { findViewById<EditText>(R.id.nas) }
@@ -107,8 +113,10 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        if (away) resume()
         watch = scope.launch {
             while (true) {
+                showLogin()
                 showSync()
                 if (tab == EXPLORE) (explore.getChildAt(0) as? ExploreView)?.tick()
                 delay(1000)
@@ -148,18 +156,39 @@ class MainActivity : Activity() {
     }
 
     private fun showExplore() {
-        if (loggedIn && explore.getChildAt(0) is ExploreView) return
+        val usable = loggedIn || listed
+        if (usable && explore.getChildAt(0) is ExploreView) return
         explore.removeAllViews()
-        if (loggedIn) explore.addView(ExploreView(this, scope, ::chooseLimit)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
+        if (usable) explore.addView(ExploreView(this, scope, ::chooseLimit)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
     }
 
     /** Takes up the remembered login. A client already in use by a player is kept. */
     private fun resume() = start("resume") {
+        listed = withContext(Dispatchers.Default) { NasLibrary.catalog(this@MainActivity) != null }
+        if (tab == EXPLORE) showExplore()
         try {
             shared(SharedNas.open(this))
         } catch (e: java.io.IOException) {
-            show(getString(R.string.logged_out))
+            away = false
+            loggedIn = false
+            show(getString(if (listed) R.string.login_again else R.string.logged_out))
+        } catch (e: DsmException) {
+            away = listed && !SharedNas.isRefusal(e)
+            loggedIn = away
+            throw e
         }
+    }
+
+    /** What was learned of the login while the screen was there. */
+    private fun showLogin() {
+        if (job != null || !loggedIn) return
+        val refusal = SharedNas.refusal
+        if (refusal != null) {
+            away = false
+            loggedIn = false
+            listed = NasLibrary.catalog(this) != null
+            show(explain(refusal))
+        } else if (away && SharedNas.connected) resume()
     }
 
     private fun login() {
@@ -188,14 +217,16 @@ class MainActivity : Activity() {
     }
 
     private fun logout() = start("logout") {
-        SharedNas.client?.let { dsm ->
-            dsm.logout()
-            SharedNas.forget(dsm)
-        }
+        // Without the NAS too: the password must leave the phone.
+        val dsm = SharedNas.client ?: SharedNas.connect(this, Login(this).nas)
+        dsm.logout()
+        SharedNas.forget(dsm)
         ShareService.stop(this)
         NasLibrary.Sync(this).on = false
         NasLibrary.forget(this)
         loggedIn = false
+        away = false
+        listed = false
         choose(HOME)
         explore.removeAllViews()
         show(getString(R.string.logged_out))
@@ -203,6 +234,7 @@ class MainActivity : Activity() {
 
     private fun shared(dsm: DsmClient) {
         loggedIn = true
+        away = false
         AppLog.add("connected by ${dsm.route()}")
         // Now that a screen is shown: Android refuses it later.
         ShareService.start(this)
@@ -216,7 +248,9 @@ class MainActivity : Activity() {
     private suspend fun showSync() {
         sync.visibility = if (loggedIn) View.VISIBLE else View.GONE
         syncLimit.text = getString(R.string.sync_limit, NasLibrary.Sync(this).limitGb)
-        if (!loggedIn) return
+        if (!loggedIn) {
+            return
+        }
         val now = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
         state = now
         showCache()
@@ -334,16 +368,18 @@ class MainActivity : Activity() {
         job = scope.launch {
             show(getString(R.string.connecting))
             var failed: String? = null
+            var canRetry = name == "resume"
             try {
                 work()
             } catch (e: CancellationException) {
-                failed = getString(R.string.logged_out)
+                failed = getString(if (loggedIn) R.string.away else R.string.logged_out)
             } catch (e: Exception) {
                 AppLog.add("$name: ${e::class.simpleName} ${(e as? DsmException)?.message.orEmpty()}")
-                failed = explain(e)
+                failed = explain(e) + if (away) "\n\n" + getString(R.string.away) else ""
+                if (e is DsmException && SharedNas.isRefusal(e)) canRetry = false // It takes what is asked above.
             }
             job = null
-            show(failed ?: status.text, canRetry = failed != null && name == "resume")
+            show(failed ?: status.text, canRetry = failed != null && canRetry)
         }
         // The button is "Cancel" from now on.
         show(status.text)
@@ -374,7 +410,7 @@ class MainActivity : Activity() {
             is DsmException.InvalidCredentials -> getString(R.string.error_credentials)
             is DsmException.OtpRequired -> getString(R.string.error_otp)
             is DsmException.OtpRejected -> getString(R.string.error_otp_rejected)
-            is DsmException.LoginRequired -> getString(R.string.logged_out)
+            is DsmException.LoginRequired -> getString(if (listed) R.string.login_again else R.string.logged_out)
             is DsmException.PermissionDenied -> getString(R.string.error_permission)
             is DsmException.ApiNotFound -> getString(R.string.error_no_audio_station)
             else -> getString(R.string.error_other, e::class.simpleName)

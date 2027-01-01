@@ -9,6 +9,7 @@ import io.github.anderewrey.dsmclient.DsmException
 import io.github.anderewrey.dsmclient.Folder
 import io.github.anderewrey.dsmclient.FolderPage
 import io.github.anderewrey.dsmclient.NoHandle
+import io.github.anderewrey.dsmclient.Route
 import io.github.anderewrey.dsmclient.Song
 import io.github.anderewrey.dsmclient.SongPage
 import okhttp3.mockwebserver.Dispatcher
@@ -45,6 +46,9 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
 
     /** No request gets an answer. */
     @Volatile var down = false
+
+    /** The NAS wants a new login. */
+    @Volatile var refuses = false
 
     /** Another one means that DSM ended the session of before. */
     @Volatile var session = "1"
@@ -84,6 +88,7 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
 
         override suspend fun checkSession() = answer { sid = session }
         override fun networkChanged() = Unit
+        override fun route() = Route.DIRECT
 
         override suspend fun listFolder(folderId: String?, offset: UInt, limit: UInt) = answer {
             val path = folderId?.removePrefix("dir_").orEmpty()
@@ -98,7 +103,11 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
             SongPage(files.size.toUInt(), offset, files.map { it.song }.drop(offset.toInt()).take(limit.toInt()))
         }
 
-        private fun <T> answer(work: () -> T): T = if (down) throw DsmException.Network("down") else work()
+        private fun <T> answer(work: () -> T): T = when {
+            down -> throw DsmException.Network("down")
+            refuses -> throw DsmException.LoginRequired()
+            else -> work()
+        }
     }
 
     override fun close() = server.shutdown()
