@@ -272,11 +272,18 @@ def cut(n, after):
         p.tap("Long$")
         song(n)
     watch(20, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
+    since = p.listen(300)
     before, at = p.playing(PKG), p.sh("date +%T.%N")[:12]
     network(False, pause=False)
-    # Until DSM Audio tells how far the player went: it kept the song whole, or has nothing more to give.
+    # How far the player went: DSM Audio kept the song whole, or has nothing more to give.
     verdict = re.compile(rf"music_{n} is whole|music_{n}(?: read)?: block (\d+)(?:, attempt| not kept)|music_{n}, no network at (\d+) of")
-    told = watch(50, lambda now: now[0] in ("STOPPED", "no session") or any(verdict.search(l) for l in app_log(mark)[0]))[0]
+    # Until the sound has ended for good. A long song that is whole is not heard to its end.
+    def over(now):
+        return p.quiet(since) > 8 or (n > 10 and time.time() - start > 30 and any(f"music_{n} is whole" in l for l in app_log(mark)[0]))
+
+    start = time.time()
+    told = watch(200 if n > 10 else 60, over)[0]
+    result(f"heard, network cut {after} s after the start of song {n}", f"{p.heard(since)}; says {'; '.join(told)}; then {p.playing(PKG)}")
     p.describe(f"cut after {after} s, song {n}", nodes=False)
     # It closes the song: the app then tells how much was read.
     p.sh(f"am force-stop {PKG}")
@@ -334,9 +341,11 @@ def offline(choice):
     time.sleep(3)
     before = p.playing(PKG)
     kept = asked()
+    since = p.listen(150)
     network(False)
     told, last = watch(75)
     result(f"offline, {choice}", f"was {before}, had {kept}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
+    result(f"offline, heard, {choice}", p.heard(since))
     p.describe(f"offline {CHOICES.index(choice)}", nodes=False)
     # Songs chosen by hand, one of them surely absent.
     command("pause")
@@ -381,6 +390,7 @@ def main():
     if not there:
         return
 
+    since = p.listen(60)
     # Songs 3 then 4 have a cover inside them.
     song(3)
     told, last = watch(15, lambda now: now[0] == "PLAYING" and now[1] > 3000)
@@ -391,6 +401,12 @@ def main():
         p.describe("no media session")
         print(p.sh("logcat -d | grep -E 'AndroidRuntime|FATAL|SecurityException' | tail -30"))
         return
+    # Is it heard, and a pause too?
+    command("pause")
+    time.sleep(4)
+    command("play")
+    time.sleep(4)
+    result("heard, with a pause of 4 s", p.heard(since))
     if PART == "minimal":
         return
     if PART == "cuts":

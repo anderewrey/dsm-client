@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Takes its orders from the tests through a provider: a call that answers. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- To hear the sound of the whole phone: see Ear. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <application android:allowBackup="false" android:label="Test player">
         <provider
             android:name=".Orders"

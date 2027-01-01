@@ -131,3 +131,62 @@ def sounding(package):
     uid = re.search(rf"package:{re.escape(package)} uid:(\d+)", sh("pm list packages -U"))
     lines = [l for l in sh("dumpsys audio").splitlines() if "AudioPlaybackConfiguration piid" in l]
     return bool(uid) and any(f"u/pid:{uid[1]}/" in l and "state:started" in l for l in lines)
+
+
+EAR = "io.github.anderewrey.dsmclient.testplayer"
+
+
+def clock():
+    return float(sh("date +%s.%N"))
+
+
+def listen(seconds):
+    """From now on, the test player hears what comes out of the phone. Gives the time of it, for `heard`."""
+    now = clock()
+    subprocess.Popen(["adb", "shell", f"content call --uri content://{EAR} --method hear --arg {seconds}"])
+    return now
+
+
+def changes(since):
+    """What was heard: (seconds since then, tone or None for silence). The last one goes on."""
+    told = []
+    for line in sh("logcat -d -v epoch -s Ear:I AndroidRuntime:E").splitlines():
+        m = re.match(r"\s*([\d.]+) .*Ear\s*: (?:tone (\d+)|(silence))", line)
+        if m and float(m[1]) >= since:
+            told.append((float(m[1]) - since, int(m[2]) if m[2] else None))
+    return told
+
+
+def quiet(since):
+    """For how long it has been silent after some sound, in seconds."""
+    told = changes(since)
+    if not any(tone for _, tone in told) or told[-1][1]:
+        return 0
+    return clock() - since - told[-1][0]
+
+
+def heard(since):
+    """In words: each stretch of a song without a jump, with its first and last second, and each silence. mock-nas gives the song
+    the tone 3 + its number, then each second the tone 20 + its place, modulo 30."""
+    told = changes(since)
+    stretches, song = [], None
+    for n, (at, tone) in enumerate(told):
+        end = told[n + 1][0] if n + 1 < len(told) else clock() - since
+        last = stretches[-1] if stretches else None
+        if tone is None:
+            stretches.append(["silence", None, None, at, end])
+        elif tone < 20:
+            song = f"song {tone - 3}"
+            if last and last[0] == song:
+                last[4] = end
+            else:
+                stretches.append([song, None, None, at, end])
+        else:
+            second = tone - 20
+            if last and last[0] == song and (last[2] is None or (second - last[2]) % 30 <= 1):
+                last[1] = second if last[1] is None else last[1]
+                last[2], last[4] = second, end
+            else:
+                stretches.append([song or "a song", second, second, at, end])
+    return ", ".join(f"{at:.1f}s {what}" + ("" if a is None else f" second {a} to {b}") + f" ({end - at:.1f} s)"
+                     for what, a, b, at, end in stretches) or "NOTHING HEARD"

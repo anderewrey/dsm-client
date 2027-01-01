@@ -28,4 +28,7 @@ for _ in 1 2 3; do
     adb shell grep -q localhost "/data/data/$app/shared_prefs/login.xml" && break
 done
 adb logcat -c
+# What the test player hears goes there; Android lets no app listen from the background without this.
+adb logcat -G 8M
+adb shell appops set --uid "$app.testplayer" RECORD_AUDIO allow
 python3 players/play.py "$1" "$nas"
