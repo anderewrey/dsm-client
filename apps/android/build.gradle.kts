@@ -65,8 +65,10 @@ android {
     // Lint cannot see that UniFFI only uses Cleaner where Android has it.
     lint.disable += "NewApi"
 
-    // The classes of Android give neutral values in the tests, which run on the computer.
+    // The tests run on the computer. The classes of Android give neutral values there, or do their work under Robolectric, which
+    // then needs the resources of the app.
     testOptions.unitTests.isReturnDefaultValues = true
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
@@ -78,6 +80,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 
     // In an emulator: emulator/test.sh.
     androidTestImplementation("junit:junit:4.13.2")

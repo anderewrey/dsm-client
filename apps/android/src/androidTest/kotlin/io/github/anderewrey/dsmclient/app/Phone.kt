@@ -69,6 +69,8 @@ object Phone {
 
     fun keepsWhole(song: Int) = NasLibrary.media(app)!!.hasWhole(item(song))
 
+    fun wasScanned(song: Int) = NasLibrary.store(app)!!.wasScanned(item(song))
+
     fun answers(choice: NasLibrary.Unread) {
         NasLibrary.Sync(app).unread = choice
     }

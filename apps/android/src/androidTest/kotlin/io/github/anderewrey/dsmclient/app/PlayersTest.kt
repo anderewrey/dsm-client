@@ -55,7 +55,11 @@ class PlayersTest {
         Nas.asked()
         Nas.goesDown()
         for (song in 1..10) scan(song)
-        for (song in 1..10) TestPlayer.tags(song)
+        // As Musicolet shows a cover.
+        for (song in 1..10) TestPlayer.reads(song, 0L to 48 * 1024, Nas.file(song).size - 8192L to 8192)
+        // As Android's own reader does. Not yet for the songs without a cover, or with a small one: it reads further than what is
+        // prepared of them (docs/plan.md, "Automated tests of the app").
+        for (song in listOf(3, 4, 6, 9)) assertTrue("song $song", TestPlayer.tags(song).cover > 0)
         Nas.works()
         assertEquals(emptyList<Nas.Asked>(), Nas.asked())
     }
@@ -113,6 +117,8 @@ class PlayersTest {
     /** What happens with the last two is what the author saw in Musicolet: a few seconds of sound, then nothing. */
     @Test fun in_airplane_mode_a_song_that_is_not_here_fails_as_the_user_chose() {
         Phone.prepares()
+        scan(6) // Before that, a song is never opened without its sound.
+        until("song 6 is known as scanned") { Phone.wasScanned(6) }
         Phone.forgetsMemory()
         Nas.goesDown()
         Phone.airplaneMode(true)

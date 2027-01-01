@@ -5,7 +5,7 @@
 # Tests DSM Audio in the emulator that runs, as the players see it: a test player in another app, mock-nas for the music.
 #
 # Usage: emulator/test.sh [part of the name of a test]
-# Needs: adb, and one emulator without Google Play (adb root). Build first, for its processor:
+# Needs: adb, and one emulator with Android 14 or later, without Google Play (adb root). Build first, for its processor:
 #   ./build-library.sh x86_64 && ./gradlew :assembleDebug :assembleDebugAndroidTest :testplayer:assembleDebug
 #   cargo build -p mock-nas
 # The log of the app goes to build/emulator/.
@@ -25,7 +25,8 @@ adb reverse "tcp:${nas##*:}" "tcp:${nas##*:}" >> "$out/adb.txt"
 emulator/trust.sh "$(sed -n 2p "$out/nas.txt")"
 
 for apk in build/outputs/apk/debug testplayer/build/outputs/apk/debug build/outputs/apk/androidTest/debug; do
-    adb install -r -t "$(ls "$apk"/*.apk)" >> "$out/adb.txt"
+    # Otherwise Android hides the test player from the app.
+    adb install -r -t --force-queryable "$(ls "$apk"/*.apk)" >> "$out/adb.txt"
 done
 adb logcat -c
 adb shell am instrument -w -e nas "$nas" ${1:+-e test "'$1'"} "$app.test/$app.app.TestRunner" | tee "$out/report.txt"
