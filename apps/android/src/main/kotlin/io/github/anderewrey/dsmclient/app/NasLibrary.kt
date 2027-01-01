@@ -28,7 +28,7 @@ object NasLibrary {
 
     val limits = listOf(2, 5, 10, 20, 50)
 
-    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList) {
+    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList, val chosen: ChosenCovers) {
         /** A list of the NAS that lost many songs: the user decides. */
         var doubtful: Catalog? = null
     }
@@ -62,6 +62,19 @@ object NasLibrary {
     /** The images of [FolderCovers]. */
     fun covers(context: Context): File? = kept(context)?.dir?.resolve("covers")
 
+    /** The covers that the user chose. */
+    fun chosen(context: Context): ChosenCovers? = kept(context)?.chosen
+
+    private fun chosenOf(context: Context, nas: String) = File(context.noBackupFilesDir, "chosen-covers/${ScanStore.hash(SharedNas.keyOf(nas))}")
+
+    /** The folder that waits for an image from the phone or from the browser: Android may stop the app meanwhile. */
+    var Context.coverFor: String?
+        get() = kept(this)?.dir?.resolve("cover_for")?.takeIf { it.exists() }?.readText()
+        set(folder) {
+            val file = kept(this)?.dir?.resolve("cover_for") ?: return
+            if (folder == null) file.delete() else file.writeText(folder)
+        }
+
     /** Nothing is loaded before a login. */
     @Synchronized
     private fun kept(context: Context): Kept? {
@@ -76,7 +89,7 @@ object NasLibrary {
         val catalog = Catalog.load(File(dir, "songs"))
         if (catalog != null) AppLog.add("list: ${catalog.songs.size} songs from the phone")
         val cache = SongCache(ScanStore(File(dir, "scan")), MediaStore(File(dir, "media"))) { limit(app, it) }
-        return Kept(dir, catalog, cache, PreloadList(File(dir, "preload"))).also {
+        return Kept(dir, catalog, cache, PreloadList(File(dir, "preload")), ChosenCovers(chosenOf(app, nas))).also {
             kept = it
             versions.incrementAndGet()
         }

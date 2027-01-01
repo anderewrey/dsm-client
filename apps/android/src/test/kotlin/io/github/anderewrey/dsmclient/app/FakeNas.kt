@@ -87,7 +87,7 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
 
         override fun streamUrl(songId: String) = server.url("/song/$songId?_sid=$sid").toString()
         override fun coverUrl(of: CoverOf) =
-            server.url("/cover").newBuilder().addPathSegment((of as CoverOf.Folder).id).addQueryParameter("_sid", sid).build().toString()
+            server.url("/cover").newBuilder().addPathSegment(if (of is CoverOf.Folder) of.id else (of as CoverOf.Song).id).addQueryParameter("_sid", sid).build().toString()
 
         override suspend fun checkSession() = answer { sid = session }
         override fun networkChanged() = Unit

@@ -307,6 +307,14 @@ Musicolet scan):
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPL-3.0) accepts such folders, but has no folder view.
 - If no player fits: a small OpenSubsonic server on the phone, in front of dsm-client, for free players such as Tempus.
 
+- **4m, covers from the web: written, to try on the phone** (asked by the author, 2027-01-01, chosen from sketches). How to use it and its limits are in
+  `apps/android/README.md`.
+  - MusicBrainz and the Cover Art Archive: no key, and images may be kept on the phone. Tried on one album only (2027-01-01): an exact name with "(Remastered)
+    [Disc 1]" finds nothing, its words without quotes find the album first. Album and artist are asked apart: put together, the album came out of the
+    first five. MusicBrainz often answered 503 from a shared address, so a search is tried four times. No image was downloaded in that trial, `archive.org` being out of reach.
+  - A folder is in the list only if neither it nor its first song has a cover. A proposal is ticked only if the album and the artist have the same names.
+  - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
+
 ## Horizon (one line each, will change)
 
 - More of Audio Station: search, album covers, playlists, ratings, random, transcode. Each is tried in the test app of

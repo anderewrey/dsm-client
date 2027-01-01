@@ -29,6 +29,17 @@
             android:exported="false"
             android:label="@string/debug"
             android:parentActivityName=".MainActivity" />
+        <!-- An image that another app shares, for the cover of a folder. -->
+        <activity
+            android:name=".PictureActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
 
         <!-- MANAGE_DOCUMENTS: only Android's file picker, and the apps to which the user gives a folder with it. -->
         <provider

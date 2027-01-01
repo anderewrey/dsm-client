@@ -60,6 +60,8 @@ class FolderCovers(
     private val log: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
     private val later: (() -> Unit) -> Unit = { work -> thread(name = "nas-cover", isDaemon = true) { work() } },
+    /** The one that the user chose for a folder. It goes before the one of the NAS, which is then not asked. */
+    private val chosen: (folder: String) -> File? = { null },
     /** The answer for the folder with this id. */
     private val ask: (id: String) -> CoverReply,
 ) {
@@ -76,6 +78,7 @@ class FolderCovers(
 
     /** Null if there is none. [folder] is its path, [folderId] its id for Audio Station. */
     fun of(folder: String, folderId: () -> String?): Cover? {
+        chosen(folder)?.let { return Cover(it, "image/jpeg") }
         // The image may be added or replaced on the NAS.
         found[folder]?.let { if (now() - it.at > KEEP_MS) found.remove(folder, it) }
         val mine = Look(FutureTask { look(folder, folderId) }, now())

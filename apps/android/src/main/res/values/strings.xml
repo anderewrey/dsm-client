@@ -188,4 +188,44 @@
     <string name="fact_seconds">Seconds</string>
     <string name="fact_codec">Codec</string>
     <string name="fact_bytes">Bytes</string>
+
+    <string name="cover_find">Find a cover</string>
+    <string name="cover_change">Change the cover</string>
+    <string name="cover_remove">Remove the cover you chose</string>
+    <string name="cover_for">Cover for %1$s</string>
+    <string name="cover_album">Album</string>
+    <string name="cover_artist">Artist</string>
+    <string name="cover_search">Search again</string>
+    <string name="cover_searching">Searching…</string>
+    <string name="cover_saving">Saving…</string>
+    <string name="cover_use">Use this cover</string>
+    <string name="cover_none">None of these</string>
+    <string name="cover_or">Change the words above, or:</string>
+    <string name="cover_nothing">Nothing found, even with a wider search. Change the words above, or:</string>
+    <string name="cover_failed">No answer from MusicBrainz or the Cover Art Archive. Search again later, or:</string>
+    <string name="cover_offline">This phone has no network. Search again later, or:</string>
+    <string name="cover_no_browser">This phone has no browser.</string>
+    <string name="cover_phone">Pick an image on this phone</string>
+    <string name="cover_browser">Search in the browser</string>
+    <string name="cover_share">In the browser, DuckDuckGo receives these words. Share the image you like with %1$s.</string>
+    <string name="cover_source">Searched in MusicBrainz and the Cover Art Archive, which receive this album and this artist. Nothing changes on the NAS.</string>
+    <string name="cover_sources">Searched in MusicBrainz and the Cover Art Archive, which receive the names of these albums and artists. Nothing changes on the NAS.</string>
+    <string name="picture">The image</string>
+    <string name="picture_failed">This image cannot be used.</string>
+    <string name="picture_for_none">Which folder is it for? In Explore, choose “Find a cover” for a folder first, then share the image again.</string>
+    <string name="bare">Folders without a cover</string>
+    <string name="bare_looking">Looking for folders without a cover: %1$d of %2$d seen</string>
+    <string name="bare_none">Every folder has a cover.</string>
+    <string name="bare_failed">No answer from the NAS. The list is not complete.</string>
+    <string name="bare_nothing">Nothing found. Tap to choose an image.</string>
+    <string name="bare_no_answer">No answer from the web. Tap to try again.</string>
+    <string name="bare_take">Use the cover found for %1$s</string>
+    <plurals name="bare_count">
+        <item quantity="one">%1$d folder. Tap it for other covers.</item>
+        <item quantity="other">%1$d folders. Tap one for other covers.</item>
+    </plurals>
+    <plurals name="bare_use">
+        <item quantity="one">Use %1$d cover</item>
+        <item quantity="other">Use %1$d covers</item>
+    </plurals>
 </resources>

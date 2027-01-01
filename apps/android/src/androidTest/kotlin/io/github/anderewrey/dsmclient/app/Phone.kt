@@ -221,6 +221,12 @@ object TestPlayer {
     /** Why the song cannot be opened or read, or null. */
     fun failure(song: Int): String? = order("read", uri(song), Bundle().apply { putLongArray("places", longArrayOf(0, 1000)) }).getString("failed")
 
+    /** The size of the image that a player finds in this folder, by its name, or null. */
+    fun cover(folder: String): Int? = order(
+        "read", DocumentsContract.buildDocumentUriUsingTree(Phone.tree, "$folder/folder.jpg").toString(),
+        Bundle().apply { putLongArray("places", longArrayOf(0, 5_000_000)) },
+    ).run { if (getString("failed") != null) null else getIntArray("bytes")!![0] }
+
     fun tags(song: Int) = order("tags", uri(song)).orFail().run {
         Tags(getString("title"), getString("artist"), ((getLong("duration") + 500) / 1000).toInt(), getInt("cover"), getLong("ms"))
     }

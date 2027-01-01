@@ -11,7 +11,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -51,8 +50,8 @@ import java.io.IOException
  * chooses, or removes them. Changes nothing on the NAS and plays nothing.
  */
 @SuppressLint("ViewConstructor")
-class ExploreView(activity: Activity, private val scope: CoroutineScope) : LinearLayout(activity) {
-    private class Page(val of: Told, val compares: Boolean) {
+class ExploreView(private val activity: Activity, private val scope: CoroutineScope) : LinearLayout(activity) {
+    private class Page(val of: Told, val compares: Boolean, val screen: Screen? = null) {
         /** What it showed, and where the list was: to find both again on the way back. */
         var answer: Timed? = null
         var rows: List<Row>? = null
@@ -145,7 +144,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
             if (pages.last().chosen.isNotEmpty()) {
                 if (row is Row.Item) choose(row.told)
             } else when (row) {
-                is Row.Item -> open(Page(row.told, compares = row.told.kind == Told.Kind.SONG))
+                is Row.Item -> if (row.told.kind == Told.Kind.BARE) openBare(row.told) else open(Page(row.told, compares = row.told.kind == Told.Kind.SONG))
                 is Row.Compare -> open(Page(row.of, compares = true))
                 is Row.Text -> Unit
             }
@@ -165,12 +164,21 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
             return true
         }
         if (pages.size <= 1) return false
-        pages.removeLast()
+        pages.removeLast().screen?.leave()
         show()
         return true
     }
 
     private fun getString(id: Int, vararg with: Any?): String = resources.getString(id, *with)
+
+    private fun openBare(of: Told) = open(Page(of, compares = false, BareView(activity, scope, ::openCover)))
+
+    /** To look for a cover of this folder, until it has one. */
+    private fun openCover(folder: String, sought: Sought) {
+        lateinit var page: Page
+        page = Page(Told(Told.Kind.BARE, ""), compares = false, CoverView(activity, scope, folder, sought) { if (pages.last() === page) back() })
+        open(page)
+    }
 
     private fun open(page: Page) {
         pages.lastOrNull()?.let {
@@ -186,6 +194,14 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         val page = pages.last()
         job?.cancel()
         here = emptyMap()
+        for (at in childCount - 1 downTo 0) if (getChildAt(at) is Screen) removeViewAt(at)
+        if (page.screen != null) {
+            for (view in listOf(note, head, list, reportScroll, actions, working)) view.visibility = View.GONE
+            addView(page.screen, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+            return page.screen.tick()
+        }
+        head.visibility = View.VISIBLE
+        actions.visibility = View.VISIBLE
         showHead()
         list.visibility = if (page.compares) View.GONE else View.VISIBLE
         reportScroll.visibility = if (page.compares) View.VISIBLE else View.GONE
@@ -229,6 +245,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         Row.Item(Told(Told.Kind.ALBUMS, getString(R.string.report_albums))),
         Row.Item(Told(Told.Kind.ARTISTS, getString(R.string.report_artists))),
         Row.Item(Told(Told.Kind.PLAYLISTS, getString(R.string.report_playlists))),
+        Row.Item(Told(Told.Kind.BARE, getString(R.string.bare))),
     )
 
     private suspend fun <T> nas(work: suspend (DsmClient) -> T): T =
@@ -431,6 +448,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
     /** Shows again what may have changed on the phone. Every second or so. */
     suspend fun tick() {
         val page = pages.last()
+        if (page.screen != null) return page.screen.tick()
         val status = PreloadJob.status(context)
         working.visibility = if (status == null) View.GONE else View.VISIBLE
         stop.visibility = if ((NasLibrary.preloads(context)?.left ?: 0) > 0) View.VISIBLE else View.GONE
@@ -474,7 +492,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         Told.Kind.ALBUM -> catalog.album(of.title, of.albumArtist).ifEmpty { null }
         Told.Kind.ARTIST -> catalog.artist(of.title).ifEmpty { null }
         Told.Kind.PLAYLIST -> null
-        Told.Kind.TOP, Told.Kind.ALBUMS, Told.Kind.ARTISTS, Told.Kind.PLAYLISTS -> emptyList()
+        Told.Kind.TOP, Told.Kind.ALBUMS, Told.Kind.ARTISTS, Told.Kind.PLAYLISTS, Told.Kind.BARE -> emptyList()
     }
 
     private suspend fun ask(catalog: Catalog, of: Told): List<NasItem> = songs(catalog, of)
@@ -582,7 +600,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
 
         fun show(of: Told, state: OnPhone?, absent: Boolean = false) {
             visibility = View.VISIBLE
-            val cover = of.cover?.let { covers[it] }
+            val cover = chosenArt(of) ?: of.cover?.let { covers[it] }
             picture.imageTintList = if (cover == null) ColorStateList.valueOf(themed(android.R.attr.textColorSecondary) and 0xFFFFFF or 0x77000000) else null
             if (cover != null) picture.setImageBitmap(cover) else picture.setImageResource(drawing(of.kind))
             picture.alpha = if (absent) 0.4f else 1f
@@ -597,8 +615,33 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
             Told.Kind.ARTIST, Told.Kind.ARTISTS -> R.drawable.ic_artist
             Told.Kind.PLAYLIST, Told.Kind.PLAYLISTS -> R.drawable.ic_playlist
             Told.Kind.SONG -> R.drawable.ic_song
-            Told.Kind.FOLDER, Told.Kind.TOP -> R.drawable.ic_folder
+            Told.Kind.FOLDER, Told.Kind.TOP, Told.Kind.BARE -> R.drawable.ic_folder
         }
+    }
+
+    /** The covers that the user chose, by folder, as long as none changes. */
+    private val chosenArts = HashMap<String, Bitmap?>()
+    private var chosenOf = -1
+
+    private fun chosenFolder(of: Told): String? = if (of.kind != Told.Kind.FOLDER || of.path.isEmpty()) null else idOf(of)
+
+    private fun chosenArt(of: Told): Bitmap? {
+        val chosen = NasLibrary.chosen(context) ?: return null
+        val folder = chosenFolder(of) ?: return null
+        if (chosenOf != chosen.version) {
+            chosenOf = chosen.version
+            chosenArts.clear()
+        }
+        if (folder in chosenArts) return chosenArts[folder]
+        chosenArts[folder] = null
+        val file = chosen.of(folder) ?: return null
+        scope.launch {
+            val art = withContext(Dispatchers.IO) { runCatching { Pictures.decode(file.readBytes(), 250) }.getOrNull() } ?: return@launch
+            chosenArts[folder] = Bitmap.createScaledBitmap(art, dp(48), dp(48), true)
+            showHead()
+            rows.refresh()
+        }
+        return null
     }
 
     private fun fetch(cover: CoverOf) {
@@ -606,7 +649,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         scope.launch {
             val result = try {
                 val reply = turns.withPermit { cover(cover) }
-                val bitmap = if (reply.mime == null) null else withContext(Dispatchers.Default) { decode(reply.bytes) }
+                val bitmap = if (reply.mime == null) null else withContext(Dispatchers.Default) { Pictures.decode(reply.bytes) }
                 bitmap?.let { Bitmap.createScaledBitmap(it, dp(48), dp(48), true) }
             } catch (e: CancellationException) {
                 throw e
@@ -619,15 +662,15 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         }
     }
 
-    private fun themed(attribute: Int): Int = context.obtainStyledAttributes(intArrayOf(attribute)).run { getColor(0, 0).also { recycle() } }
+    private fun themed(attribute: Int) = context.themed(attribute)
 
-    private fun tint(alpha: Int) = themed(android.R.attr.colorAccent) and 0xFFFFFF or (alpha shl 24)
+    private fun tint(alpha: Int) = context.tint(alpha)
 
     // -- What can be done with them.
 
     private fun act() {
         val page = pages.last()
-        offer(heading.text, meant(page))
+        offer(heading.text, meant(page), page.of)
     }
 
     private class Choice(val text: String, val first: Boolean, val work: () -> Unit)
@@ -681,19 +724,29 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         },
     )
 
-    private fun button(choice: Choice, before: () -> Unit) = Button(context).apply {
-        text = choice.text
-        isAllCaps = false
-        textSize = 16f
-        if (choice.first) {
-            backgroundTintList = ColorStateList.valueOf(themed(android.R.attr.colorAccent))
-            setTextColor(themed(android.R.attr.colorBackground))
-        }
-        setOnClickListener { before(); choice.work() }
+    private fun button(choice: Choice, before: () -> Unit) = context.choice(choice.text, choice.first) { before(); choice.work() }
+
+    /** For a folder that holds songs, and that Audio Station gives no cover for. */
+    private fun coverChoices(of: Told?): List<Choice> {
+        val folder = of?.let(::chosenFolder) ?: return emptyList()
+        val songs = NasLibrary.catalog(context)?.songsIn(folder).orEmpty()
+        val chosen = NasLibrary.chosen(context) ?: return emptyList()
+        if (songs.isEmpty()) return emptyList()
+        fun look(text: Int) = Choice(getString(text), first = false) { openCover(folder, Sought.of(folder.substringAfterLast('/'), songs)) }
+        if (chosen.of(folder) != null) return listOf(
+            look(R.string.cover_change),
+            Choice(getString(R.string.cover_remove), first = false) {
+                chosen.remove(folder)
+                AppLog.add("covers: folder #${ScanStore.hash(folder)}: the one chosen is removed")
+                showHead()
+                rows.refresh()
+            },
+        )
+        return if (of.cover in covers && covers[of.cover] == null) listOf(look(R.string.cover_find)) else emptyList()
     }
 
     /** The choices for [songs], from the bottom of the screen. */
-    private fun offer(name: CharSequence, songs: List<NasItem>) {
+    private fun offer(name: CharSequence, songs: List<NasItem>, of: Told? = null) {
         val cache = NasLibrary.cache(context) ?: return
         if (songs.isEmpty()) return
         val state = OnPhone.of(songs, cache, NasLibrary.preloads(context), PreloadJob.running?.current.orEmpty())
@@ -703,11 +756,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
             setPadding(dp(16), dp(20), dp(16), dp(24))
             background = GradientDrawable().apply { setColor(themed(android.R.attr.colorBackground)); dp(16).toFloat().let { cornerRadii = floatArrayOf(it, it, it, it, 0f, 0f, 0f, 0f) } }
         }
-        fun text(text: String, size: Float, strong: Boolean = false) = TextView(context).apply {
-            this.text = text
-            textSize = size
-            if (strong) { typeface = Typeface.DEFAULT_BOLD; setTextColor(themed(android.R.attr.textColorPrimary)) }
-        }
+        fun text(text: String, size: Float, strong: Boolean = false) = context.text(text, size, strong)
         content.addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(LinearLayout(context).apply {
@@ -722,7 +771,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         }
         fun tell(text: String, size: Float, strong: Boolean = false) = content.addView(text(text, size, strong).apply { setPadding(0, dp(12), 0, 0) })
         val above = if (state.toAsk > 0) NasLibrary.above(context, songs) else null
-        if (above == null) show(choices(name, songs)) else {
+        if (above == null) show(choices(name, songs) + coverChoices(of)) else {
             val limit = getString(R.string.sync_limit, (above.threshold / Above.GB).toInt())
             tell(if (above.total > above.threshold) getString(R.string.above, size(above.total), size(above.threshold)) else getString(R.string.above_phone, size(above.adds)), 15f, strong = true)
             content.addView(GaugeView(context, above, limit, themed(android.R.attr.colorAccent), themed(android.R.attr.textColorPrimary)), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
@@ -738,7 +787,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
                 ).joinToString(" "), 14f,
             )
             // Not to preload, but to clear these songs or to take them off the list.
-            show(choices(name, songs).filterNot(Choice::first) + Choice(getString(R.string.cancel), first = false) {})
+            show(choices(name, songs).filterNot(Choice::first) + coverChoices(of) + Choice(getString(R.string.cancel), first = false) {})
         }
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
         sheet.setContentView(ScrollView(context).apply { addView(content) })
@@ -790,7 +839,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
     })
 
     private fun image(name: String, bytes: ByteArray?, about: String) {
-        val bitmap = bytes?.let(::decode)
+        val bitmap = bytes?.let { Pictures.decode(it) }
         line("$name\n$about" + if (bitmap != null) ", ${bitmap.width} × ${bitmap.height}" else "")
         if (bitmap != null) report.addView(ImageView(context).apply { setImageBitmap(bitmap); contentDescription = name }, LinearLayout.LayoutParams(dp(160), dp(160)))
     }
@@ -802,16 +851,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
 
     private fun View.pad(by: Int) = setPadding(dp(by), dp(by), dp(by), dp(by))
 
-    private fun dp(size: Int) = (size * resources.displayMetrics.density).toInt()
-
-    /** Small enough for the screen, whatever the image. */
-    private fun decode(bytes: ByteArray): Bitmap? {
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
-        var part = 1
-        while (maxOf(size.outWidth, size.outHeight) / part > 1024) part *= 2
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = part })
-    }
+    private fun dp(size: Int) = context.dp(size)
 
     private inner class Rows : BaseAdapter() {
         var items = emptyList<Row>()
@@ -884,7 +924,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
             (row.getChildAt(2) as ImageView).apply {
                 about(state, first.text)
                 if (of == null || choosing) visibility = View.GONE
-                setOnClickListener { if (of != null) offer(first.text, page.songs[of].orEmpty()) }
+                setOnClickListener { if (of != null) offer(first.text, page.songs[of].orEmpty(), of) }
             }
             row.setBackgroundColor(if (of != null && of in page.chosen) tint(0x1F) else 0)
             if (of != null && state == null) findSongs(of)

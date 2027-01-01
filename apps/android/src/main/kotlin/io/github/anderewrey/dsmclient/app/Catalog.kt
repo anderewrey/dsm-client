@@ -93,6 +93,18 @@ class Catalog(val tops: Map<String, String>, val songs: List<Song>, val at: Long
         for (item in folders[folder].orEmpty()) if (item.folder) walk("$folder/${item.name}", into) else into += item
     }
 
+    /** The folders that hold songs themselves, each before those within it. */
+    val holders: List<String> by lazy { buildList { holders("", this) } }
+
+    private fun holders(folder: String, into: MutableList<String>) {
+        val items = folders[folder].orEmpty()
+        if (folder.isNotEmpty() && items.any { !it.folder }) into += folder
+        for (item in items) if (item.folder) holders("$folder/${item.name}", into)
+    }
+
+    /** The songs of a folder, not of those within it. */
+    fun songsIn(folder: String): List<NasItem> = folders[folder].orEmpty().filterNot(NasItem::folder)
+
     /** The folder of a song as the players see it: `/Artist/Album`, or nothing for the top. */
     fun folderOf(song: String): String? {
         val folder = song.substringBeforeLast('/')

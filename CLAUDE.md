@@ -54,7 +54,7 @@ Library, out of scope (belongs to apps, the one of this repository included):
 - Transporting audio or image bytes (the library returns URLs, see ADR-0003).
 
 Android app, in scope: login screen, `SecretStore`, `DocumentsProvider`, reading and caching the bytes of songs, later
-songs kept for listening offline. Music of Audio Station only.
+songs kept for listening offline, covers that the user chooses for folders without one. Music of Audio Station only.
 Out of scope: playback, queue, playlists, media integration (the player's work), other files (Synology's DS file does it).
 
 Never: anything running on the NAS.

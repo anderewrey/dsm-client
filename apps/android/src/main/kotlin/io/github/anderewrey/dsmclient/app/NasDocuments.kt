@@ -22,13 +22,11 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.system.ErrnoException
 import android.system.OsConstants
-import io.github.anderewrey.dsmclient.CoverOf
 import io.github.anderewrey.dsmclient.DsmClient
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Shows the music of the NAS as a folder in Android's file picker, so that a music player can browse it and play from it.
@@ -48,7 +46,7 @@ class NasDocuments : DocumentsProvider() {
             return@NasTree items ?: throw FileNotFoundException("not on the NAS any more")
         }
         val start = SystemClock.elapsedRealtime()
-        nas { list(it, parent.key.takeIf { key -> key != ROOT }) }.also {
+        nas { NasCovers.list(it, parent.key.takeIf { key -> key != ROOT }) }.also {
             AppLog.add("documents: ${it.size} items in ${SystemClock.elapsedRealtime() - start} ms for $callingPackage")
             PlayerTrace.note { "the NAS lists \"${parent.id}\": ${it.joinToString(" | ") { item -> if (item.folder) item.name + "/" else item.name }}" }
         }
@@ -334,44 +332,16 @@ class NasDocuments : DocumentsProvider() {
 
     // -- The cover of a folder, as the image file that Musicolet looks for by name. It is in no listing.
 
-    private val covers = FolderCovers({ NasLibrary.covers(context!!) }, AppLog::add) { id -> nas { SharedNas.cover(it, CoverOf.Folder(id)) } }
-    private val folderIds = ConcurrentHashMap<String, String>()
-    @Volatile private var coversOf = -1
-
     private fun cover(id: String): NasItem? {
         val folder = tree.parentOf(id)
         if (id.substringAfterLast('/') != FolderCovers.NAME || folder == ROOT || !tree.contains(ROOT, id)) return null
-        // Another login, or a new list of songs.
-        if (coversOf != NasLibrary.version) {
-            coversOf = NasLibrary.version
-            covers.forget()
-            folderIds.clear()
-        }
         return try {
-            val cover = covers.of(folder) { folderId(folder) } ?: return null
+            val cover = NasCovers.of(context!!, folder) ?: return null
             NasItem(cover.file.path, FolderCovers.NAME, cover.mime, size = cover.file.length(), id = id)
         } catch (e: IOException) {
             AppLog.add("covers: ${e::class.simpleName}")
             null
         }
-    }
-
-    /** The list on the phone has no ids for the folders: found from the top. */
-    private fun folderId(path: String): String? {
-        folderIds[path]?.let { return it }
-        val parent = tree.parentOf(path)
-        val above = if (parent == ROOT) null else folderId(parent) ?: return null
-        nas { list(it, above) }.filter { it.folder }.forEach { folderIds["${parent.removeSuffix("/")}/${it.name}"] = it.key }
-        return folderIds[path]
-    }
-
-    /** The music of the NAS as it is in its folders: [folder] null for the top. */
-    private suspend fun list(dsm: DsmClient, folder: String?) = buildList {
-        do {
-            val page = dsm.listFolder(folder, size.toUInt(), 1000u)
-            page.folders.forEach { add(NasItem(it.id, it.name, Document.MIME_TYPE_DIR, folder = true)) }
-            page.songs.forEach { add(fileOf(it)) }
-        } while (page.folders.size + page.songs.size > 0 && size < page.total.toInt())
     }
 
     private fun MatrixCursor.add(item: NasItem) {

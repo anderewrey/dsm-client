@@ -19,7 +19,7 @@ class Told(
     val albumArtist: String = "",
     val facts: List<Pair<Int, String>> = emptyList(),
 ) {
-    enum class Kind { TOP, FOLDER, SONG, ALBUMS, ALBUM, ARTISTS, ARTIST, PLAYLISTS, PLAYLIST }
+    enum class Kind { TOP, FOLDER, SONG, ALBUMS, ALBUM, ARTISTS, ARTIST, PLAYLISTS, PLAYLIST, /** The folders without a cover. */ BARE }
 
     constructor(folder: Folder) : this(Kind.FOLDER, folder.name, folder.id, folder.path, facts = listOf(R.string.fact_path to folder.path, R.string.fact_id to folder.id))
 
@@ -62,7 +62,7 @@ object NasReport {
         Told.Kind.ALBUM -> all { from -> dsm.listSongs(of.title, of.albumArtist, from, PAGE).run { songs.map(::Told) to total } }
         Told.Kind.PLAYLISTS -> all { from -> dsm.listPlaylists(from, PAGE).run { playlists.map(::Told) to total } }
         Told.Kind.PLAYLIST -> all { from -> dsm.listPlaylistSongs(of.id, from, PAGE).run { songs.map(::Told) to total } }
-        Told.Kind.TOP, Told.Kind.SONG -> Answer(emptyList(), 0)
+        Told.Kind.TOP, Told.Kind.SONG, Told.Kind.BARE -> Answer(emptyList(), 0)
     }
 
     /** The same from the list on the phone, when the NAS does not answer. Null for what that list does not tell. */

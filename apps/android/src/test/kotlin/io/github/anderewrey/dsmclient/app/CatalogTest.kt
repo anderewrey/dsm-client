@@ -44,6 +44,11 @@ class CatalogTest {
         assertEquals("1.mp3", catalog.song("music_3")?.name)
     }
 
+    @Test fun `tells the folders that hold songs themselves`() {
+        assertEquals(listOf("/a/deep/er", "/B", "/B/live"), catalog.holders)
+        assertEquals(listOf("1.mp3", "2.mp3"), catalog.songsIn("/B").map { it.name })
+    }
+
     @Test fun `gives the songs in the order of the folders`() =
         assertEquals(listOf("y.ogg", "x.flac", "1.mp3", "2.mp3", "top.mp3"), catalog.files.map { it.name })
 
