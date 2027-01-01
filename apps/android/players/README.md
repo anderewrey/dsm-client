@@ -17,7 +17,7 @@ Musicolet is not open source and is not here.
 
 Android 14, DSM Audio of that day, ten songs of 30 s. Auxio (F-Droid build 75), Symphony (115), mpv (48), VLC (13070208), Fermata 2.0.4. Five
 passes for the first four, each corrected after the one before (four for mpv); they agree, except where said. Three passes for Fermata, two of
-them complete.
+them complete. The last pass had all five.
 
 | | Auxio | Symphony | mpv | VLC | Fermata |
 |---|---|---|---|---|---|
@@ -35,12 +35,13 @@ song chosen by hand does:
 |---|---|---|---|---|---|
 | Refuse to open it | skips to the next song kept, at once | stops on the absent song; chosen by hand, **its own crash screen** | back to its list | nothing starts | tries for 30 s, then stops; chosen by hand, tries without end |
 | Open it without its sound | the same | the same: refused (1) | refused (1) | refused (1) | refused (1) |
-| Play its start, then end of file | 3 s of sound, then silence for the length of the song, then the next | stays on the song that ended, its clock running, silent (2) | 3 s, then its list | 3 s, then stops | stays between two songs, silent |
-| Play its start, then read error | about 5 s on each song, one after the other | about 5 s on each song, one after the other, once in a while stuck on one | 3 s, then its list | 3 s, then stops | 3 s, then stops |
+| Play its start, then end of file | 3 s of sound, then silence for the length of the song, then the next | either about 5 s on each song, one after the other, or stuck on the song that ended, its clock running, silent (2) | 3 s, then its list | 3 s, then stops | stays between two songs, silent |
+| Play its start, then read error | about 5 s on each song, one after the other | the same two outcomes (2) | 3 s, then its list | 3 s, then stops | 3 s, then stops |
 
 1. DSM Audio opens a song without its sound only when it knows that a player has scanned it. mpv, VLC and Fermata never scan. Symphony scanned, and was
    refused all the same: its scan reads too little to be recognised as one.
-2. Three passes of five. In the two others it went on, 3 to 5 s on each song.
+2. Stuck on the first song in three passes of five with the end of file, in one of five with the read error, where it also stayed on a later
+   song at times. The choice does not decide it: the same one gave both outcomes.
 
 What it says for DSM Audio:
 
