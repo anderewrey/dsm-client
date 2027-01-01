@@ -140,10 +140,10 @@ object SharedNas {
         if (dsm == null || dsm === refused || network != this.network) return@execute
         try {
             runBlocking { dsm.checkSession() }
-            AppLog.add("network: NAS found by ${dsm.route()}")
+            AppLog.add("network: the NAS answers by ${dsm.route()}")
         } catch (e: Exception) {
             if (isRefusal(e)) refused = dsm
-            AppLog.add("network: NAS not found, ${e.javaClass.simpleName}")
+            AppLog.add("network: the NAS does not answer, ${e.javaClass.simpleName}")
         }
     }
 

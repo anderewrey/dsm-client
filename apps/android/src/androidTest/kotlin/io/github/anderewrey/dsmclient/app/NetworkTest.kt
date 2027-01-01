@@ -66,7 +66,8 @@ class NetworkTest {
             // By itself: nothing else asks the NAS for anything.
             until("the address is $wanted", 15, { route }) { route == wanted }
             val before = Phone.log().size
-            Phone.shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name}")
+            // Opened anew: a screen that was only hidden tells nothing again.
+            Phone.shell("am start -W --activity-clear-task -n ${app.packageName}/${MainActivity::class.java.name}")
             until("the screen tells the address", 20, { Phone.log().drop(before) }) { Phone.log().drop(before).any { "connected by" in it } }
             val told = Phone.log().drop(before).last { "connected by" in it }.substringAfter("connected by ")
             AppLog.add("RESULT address, Wi-Fi $wifi: told $told, then $route")
