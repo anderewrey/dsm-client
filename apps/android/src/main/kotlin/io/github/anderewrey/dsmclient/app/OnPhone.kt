@@ -36,7 +36,7 @@ data class OnPhone(
     val part get() = if (full) 1f else if (empty) 0f else (bytes.toFloat() / (bytes + missing).coerceAtLeast(1)).coerceIn(0.05f, 0.95f)
 
     companion object {
-        fun of(songs: Collection<NasItem>, cache: SongCache, list: PreloadList?, running: String? = null): OnPhone {
+        fun of(songs: Collection<NasItem>, cache: SongCache, list: PreloadList?, running: Set<String> = emptySet()): OnPhone {
             var whole = 0
             var waiting = 0
             var bytes = 0L
@@ -53,18 +53,25 @@ data class OnPhone(
                 missing += lacks
                 if (list != null && song.key in list) waiting++ else toAsk += lacks
             }
-            return OnPhone(songs.size, whole, waiting, bytes, missing, running != null && songs.any { it.key == running }, toAsk)
+            return OnPhone(songs.size, whole, waiting, bytes, missing, songs.any { it.key in running }, toAsk)
         }
     }
 }
 
 /**
- * Shows an [OnPhone], the same for a song and for a group: an arrow when nothing is here, in a ring filled in proportion when a part
- * is, a disc with a check when all is. Dots around the arrow while it waits, a square in the ring while it comes. Told by the shape
- * first, not by the color. Never an empty ring: it looks like a box to check.
+ * Shows an [OnPhone], the same for a song and for a group: a cloud when nothing is here, a ring filled in proportion when a part is, an
+ * arrow in a disc when all is. A ring of dots while it waits, a square in the ring while it comes. Told by the shape first, not by the
+ * color. Never a check: it looks like a selection.
  */
 @SuppressLint("ViewConstructor")
-class RingView(context: Context, private val color: Int, private val faint: Int, private val onDisc: Int) : View(context) {
+class RingView(
+    context: Context,
+    private val color: Int,
+    private val faint: Int,
+    private val ground: Int,
+    /** Small, on a ground of its own, to be read over any cover. */
+    private val onCover: Boolean = false,
+) : View(context) {
     /** Null when it is not known. */
     var state: OnPhone? = null
         set(value) {
@@ -76,72 +83,79 @@ class RingView(context: Context, private val color: Int, private val faint: Int,
     private val unit = resources.displayMetrics.density
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
-    private val dots = DashPathEffect(floatArrayOf(0.1f, (2 * Math.PI * RADIUS / 14).toFloat() * unit), 0f)
+    private val dots = DashPathEffect(floatArrayOf(0.1f, (2 * Math.PI * RADIUS / if (onCover) 8 else 14).toFloat()), 0f)
+    private val thick = if (onCover) 1.3f else 1f
 
-    override fun onMeasure(width: Int, height: Int) = setMeasuredDimension((SIZE * unit).toInt(), (SIZE * unit).toInt())
+    override fun onMeasure(width: Int, height: Int) = (if (onCover) SMALL else SIZE).let { setMeasuredDimension((it * unit).toInt(), (it * unit).toInt()) }
 
+    /** In units of the large mark, from its middle. */
     override fun onDraw(canvas: Canvas) {
         val state = state ?: return
-        val x = width / 2f
-        val y = height / 2f
-        val radius = RADIUS * unit
-        if (state.full) {
-            fill.color = color
-            canvas.drawCircle(x, y, radius + line.strokeWidth / 2, fill)
-            stroke(onDisc, 2f)
-            shape(canvas, x - 5 * unit, y, x - 1.5f * unit, y + 3.5f * unit, x + 5 * unit, y - 3.5f * unit)
-            return
+        canvas.translate(width / 2f, height / 2f)
+        if (onCover) {
+            fill.color = ground
+            canvas.drawCircle(0f, 0f, width / 2f, fill)
         }
-        if (state.empty && !state.running) {
-            stroke(if (state.waiting > 0) color else faint, 2f)
-            if (state.waiting > 0) {
-                line.pathEffect = dots
-                canvas.drawCircle(x, y, radius, line)
-                line.pathEffect = null
-                arrow(canvas, x, y)
-            } else {
-                canvas.drawLine(x, y - 9 * unit, x, y + 4 * unit, line)
-                shape(canvas, x - 5.5f * unit, y - 1.5f * unit, x, y + 4 * unit, x + 5.5f * unit, y - 1.5f * unit)
-                canvas.drawLine(x - 7 * unit, y + 9 * unit, x + 7 * unit, y + 9 * unit, line)
+        val scale = if (onCover) unit * (SMALL - 6) / 26 else unit
+        canvas.scale(scale, scale)
+        when {
+            state.full -> {
+                fill.color = color
+                canvas.drawCircle(0f, 0f, RADIUS + 1, fill)
+                stroke(ground, 2.4f)
+                canvas.drawPath(ARROW, line)
             }
-            return
+            state.empty && !state.running && state.waiting == 0 -> {
+                stroke(faint, 2f)
+                canvas.drawPath(CLOUD, line)
+            }
+            state.empty && !state.running -> {
+                stroke(color, 2f)
+                line.pathEffect = dots
+                canvas.drawCircle(0f, 0f, RADIUS, line)
+                line.pathEffect = null
+            }
+            else -> {
+                stroke(faint, 2f)
+                line.alpha = 90
+                canvas.drawCircle(0f, 0f, RADIUS, line)
+                stroke(color, 3.5f)
+                canvas.drawArc(-RADIUS, -RADIUS, RADIUS, RADIUS, -90f, 360 * state.part, false, line)
+                if (state.running) {
+                    fill.color = color
+                    canvas.drawRect(-3.5f, -3.5f, 3.5f, 3.5f, fill)
+                }
+            }
         }
-        stroke(faint, 2f)
-        line.alpha = 90
-        canvas.drawCircle(x, y, radius, line)
-        stroke(color, 3.5f)
-        canvas.drawArc(x - radius, y - radius, x + radius, y + radius, -90f, 360 * state.part, false, line)
-        if (state.running) {
-            fill.color = color
-            canvas.drawRect(x - 3.5f * unit, y - 3.5f * unit, x + 3.5f * unit, y + 3.5f * unit, fill)
-        } else {
-            stroke(color, 2f)
-            arrow(canvas, x, y)
-        }
-    }
-
-    private fun arrow(canvas: Canvas, x: Float, y: Float) {
-        canvas.drawLine(x, y - 5 * unit, x, y + 5 * unit, line)
-        shape(canvas, x - 4 * unit, y + 1 * unit, x, y + 5 * unit, x + 4 * unit, y + 1 * unit)
     }
 
     private fun stroke(color: Int, width: Float) {
         line.color = color
-        line.strokeWidth = width * unit
-    }
-
-    private fun shape(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
-        path.rewind()
-        path.moveTo(x1, y1)
-        path.lineTo(x2, y2)
-        path.lineTo(x3, y3)
-        canvas.drawPath(path, line)
+        line.strokeWidth = width * thick
     }
 
     private companion object {
-        /** What a finger needs. */
+        /** With the room around it that a row needs. */
         const val SIZE = 48
-        const val RADIUS = 11
+        const val SMALL = 24
+        const val RADIUS = 11f
+        val ARROW = Path().apply {
+            moveTo(0f, -6f)
+            lineTo(0f, 6f)
+            moveTo(-5.2f, 0.9f)
+            lineTo(0f, 6.1f)
+            lineTo(5.2f, 0.9f)
+        }
+        val CLOUD = Path().apply {
+            moveTo(-5.5f, 8f)
+            lineTo(6.5f, 8f)
+            cubicTo(9.1f, 8f, 11.2f, 6f, 11.4f, 3.5f)
+            cubicTo(11.6f, 0.9f, 9.9f, -1.4f, 7.4f, -1.9f)
+            cubicTo(6.6f, -5.1f, 3.9f, -7.5f, 0.6f, -7.7f)
+            cubicTo(-2.6f, -8f, -5.7f, -6.1f, -7f, -3.1f)
+            cubicTo(-9.6f, -2.2f, -11.2f, 0.4f, -10.8f, 3.1f)
+            cubicTo(-10.5f, 5.8f, -8.2f, 7.9f, -5.5f, 8f)
+            close()
+        }
     }
 }

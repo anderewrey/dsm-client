@@ -4,6 +4,7 @@
 package io.github.anderewrey.dsmclient.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -14,7 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 import java.io.IOException
 
-/** The tools to look for a problem: for now the log, to read here or to save and share. */
+/** The tools to look for a problem: the log, to read here or to save and share, and [SpeedActivity]. */
 class DebugActivity : Activity() {
     private val adapter = object : BaseAdapter() {
         override fun getCount() = AppLog.lines.size
@@ -37,6 +38,7 @@ class DebugActivity : Activity() {
             SharedNas.blocks.clear()
             AppLog.add("memory: forgotten, the next scan downloads everything")
         }
+        findViewById<View>(R.id.speed).setOnClickListener { startActivity(Intent(this, SpeedActivity::class.java)) }
     }
 
     override fun onStart() {

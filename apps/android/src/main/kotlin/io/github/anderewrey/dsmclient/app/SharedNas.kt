@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import java.io.IOException
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -49,6 +50,12 @@ object SharedNas {
 
     /** How many reads of players are under way. */
     val reading = AtomicInteger()
+
+    /** Since when one of them is. */
+    @Volatile var readingSince = 0L
+
+    /** A player waits right now: [waitedAt] is only told once it has what it asked for. */
+    val playerWaits get() = reading.get() > 0 && SystemClock.elapsedRealtime() - readingSince > WAIT_MS
 
     /** A read this long came from the NAS, not from the phone. */
     const val WAIT_MS = 20L
@@ -94,10 +101,8 @@ object SharedNas {
         runBlocking { open(context).checkSession() }
         true
     } catch (e: Exception) {
-        when (e) {
-            is DsmException.InvalidCredentials, is DsmException.OtpRequired, is DsmException.OtpRejected, is DsmException.LoginRequired -> throw e
-            else -> false
-        }
+        if (isRefusal(e)) throw e
+        false
     }
 
     @Synchronized
@@ -119,6 +124,32 @@ object SharedNas {
 
     private const val GAP_MS = 10_000L
 
+    /** The last network seen, to drop a search begun for one before it. */
+    @Volatile private var network: Network? = null
+    private val finder = Executors.newSingleThreadExecutor { Thread(it, "find-nas").apply { isDaemon = true } }
+
+    /** The client whose login was refused: not to be tried again at each change of network, DSM blocks after a few. */
+    private var refused: DsmClient? = null
+
+    /**
+     * The address at home says nothing elsewhere, and the one for elsewhere still answers at home: looks for the right one now, not when
+     * a song waits for it. Nothing to do when no client is open, as opening one looks for it.
+     */
+    private fun findAgain(network: Network) = finder.execute {
+        val dsm = client
+        if (dsm == null || dsm === refused || network != this.network) return@execute
+        try {
+            runBlocking { dsm.checkSession() }
+            AppLog.add("network: the NAS answers by ${dsm.route()}")
+        } catch (e: Exception) {
+            if (isRefusal(e)) refused = dsm
+            AppLog.add("network: the NAS does not answer, ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun isRefusal(e: Exception) =
+        e is DsmException.InvalidCredentials || e is DsmException.OtpRequired || e is DsmException.OtpRejected || e is DsmException.LoginRequired
+
     private fun watchNetwork(app: Context) {
         if (watching) return
         watching = true
@@ -130,7 +161,11 @@ object SharedNas {
             override fun onAvailable(network: Network) {
                 AppLog.add("network: ${describe(manager.getNetworkCapabilities(network))}")
                 // The first call only tells the current network. The client may be closed by now.
-                if (known) runCatching { client?.networkChanged() }
+                SharedNas.network = network
+                if (known) {
+                    runCatching { client?.networkChanged() }
+                    findAgain(network)
+                }
                 NasLibrary.sync?.nudge()
                 PreloadJob.running?.nudge()
                 known = true

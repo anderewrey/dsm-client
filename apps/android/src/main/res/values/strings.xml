@@ -30,6 +30,23 @@
 
     <string name="save_log">Save the log in Downloads</string>
     <string name="forget_songs">Forget songs in memory</string>
+    <string name="speed">Measure the download speed</string>
+    <string name="speed_help">Downloads other songs at each step and keeps nothing on this phone. Stop your player first, and stay on this screen.</string>
+    <string name="speed_at_once">Songs at once</string>
+    <string name="speed_request">Size of each request</string>
+    <string name="speed_whole">Whole</string>
+    <string name="speed_kb">%1$d KB</string>
+    <string name="speed_mb">%1$d MB</string>
+    <string name="speed_length">Length of each step</string>
+    <string name="speed_seconds">%1$d s</string>
+    <string name="speed_cost">%1$d steps, about %2$d s, %3$s at most. On mobile data, it counts.</string>
+    <string name="speed_choose">Choose at least one value in each row.</string>
+    <string name="speed_start">Measure</string>
+    <string name="speed_stop">Stop</string>
+    <string name="speed_legend">n: songs at once. First byte: how long the NAS takes to begin its answer. First 128K: until the part that a player gets at once is there. Both in ms, for half of the requests (med) and the longest (max). Req: requests. Err: errors, not tried again. The last line repeats the first one: if they differ much, the network changed meanwhile.</string>
+    <string name="speed_changed">The network is not the same as before. Check the choices above, then measure.</string>
+    <string name="speed_busy">The preparation or a preload is downloading. Stop it or wait for its end, then measure.</string>
+    <string name="speed_player">A player was reading meanwhile: measure again without it.</string>
     <string name="log_help">The log, newest first. The file holds the last 7 days. Addresses are masked.</string>
     <string name="saved">Saved in Downloads: %1$s</string>
     <string name="not_saved">Not saved: %1$s</string>
@@ -81,7 +98,7 @@
     <string name="sync_wifi">Prepare and preload on Wi-Fi only</string>
 
     <string name="report_title">Audio Station</string>
-    <string name="report_help">Asked of the NAS right now. Nothing is changed there, or played.\n\nThe mark at the end of a row tells what is on this phone: tap it to preload or clear. Hold a row to select several.</string>
+    <string name="report_help">Asked of the NAS right now. Nothing is changed there, or played.\n\nThe mark on a cover tells what is on this phone: a cloud for nothing, a ring for a part, an arrow for all. Tap the three dots to preload or clear. Hold a row to select several.</string>
     <string name="report_folders">Folders</string>
     <string name="report_albums">Albums</string>
     <string name="report_artists">Artists</string>
@@ -143,7 +160,7 @@
     <string name="here_size">%1$s of %2$s</string>
     <string name="here_count">%1$d of %2$d on phone</string>
     <string name="here_wait">%1$s, %2$d to preload</string>
-    <string name="ring">%1$s: %2$s. Preload or clear.</string>
+    <string name="more">%1$s: preload or clear</string>
     <string name="chosen">%1$d selected</string>
     <string name="no_network">no network</string>
     <string name="from_phone">No answer from the NAS. This list is the one kept on this phone.</string>

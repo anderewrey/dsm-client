@@ -15,7 +15,7 @@ It does not play music, and installs nothing on the NAS.
 
 The app has three screens. **Home**: the login, and the preparation of the songs for a faster scan. **Explore**: what Audio Station
 answers right now, beside what the app offers to the players and what they last asked for, to tell where a problem comes from.
-**Settings**: what a player is told when a song cannot be read, the size of the one cache and a button to clear it, the network allowed, **Debug** (the log for now), the logout. The app is in English only. It plays nothing.
+**Settings**: what a player is told when a song cannot be read, the size of the one cache and a button to clear it, the network allowed, **Debug** (the log, and a measure of the download speed), the logout. The app is in English only. It plays nothing.
 
 | Player | State |
 |---|---|
@@ -71,7 +71,8 @@ it, that code is not compiled. The log masks the addresses of the NAS and the se
   and during a song. The NAS is `FakeNas`, in the test itself, and the clock of the phone jumps. Android's own reading ahead, and real
   players, are not in it.
 - `emulator/test.sh`: the whole app in an emulator, as the players see it. A test player (`testplayer`, another app) lists, scans, shows covers
-  and plays songs of `mock-nas`, through Android, with airplane mode and a NAS that fails. Needs an emulator without Google Play; how
+  and plays songs of `mock-nas`, through Android, with airplane mode, a NAS that fails, and the change from Wi-Fi
+  to mobile data and back, where the address at home says nothing. Needs an emulator without Google Play; how
   to build for it is at the top of the script. The CI runs it at each push.
 
 The test player uses Android's `MediaPlayer` and opens the next song a few seconds early, as Musicolet does by the logs of the app. It
@@ -119,6 +120,7 @@ over the app.
 | `ShareService` | Keeps the app alive while a player reads |
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |
 | `FolderCovers` | The cover of a folder, asked of the NAS when a player looks for `folder.jpg` |
+| `SpeedActivity`, `SpeedTest` | Measure how fast songs come, one or several at once, by requests of several sizes |
 | `MainActivity`, `DebugActivity`, `AppLog` | The screens and the log |
 | `English` | Sizes and dates in English, whatever the language of the phone |
 | `ExploreView`, `NasReport`, `PlayerCalls` | The Explore screen, what it asks of the NAS, and what the players asked of the app |

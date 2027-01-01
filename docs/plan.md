@@ -229,15 +229,33 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
 
 - **4k, preload and clear in Explore: written, to try on the phone** (asked by the author, 2026-12-31: no list of things kept apart, but each song tells
   whether it is in the cache, and can be preloaded or cleared; then the same for groups, in a good design). Sketched before it was finished.
-  - One mark at the end of each row, the same for a song and a group: an arrow (nothing here), a ring with an arrow (a part), a disc with a check (all); dots
-    while it waits, a square while it comes. A group is worked out from its songs each time, never stored. An empty ring was dropped: it looks
-    like a box to check. The author chose this mark out of three (2026-12-31).
-  - A tap on the mark opens the choices, with counts and sizes. Holding a row selects several. Clearing a group is confirmed.
-  - Preloading: on Wi-Fi unless chosen otherwise, one song after the other by parts of 1 MB, with the screen off too, after a restart too. A player that
+  - One mark on the bottom right corner of the cover, the same for a song and a group: a cloud (nothing here), a ring (a part), an arrow in a disc
+    (all); dots while it waits, a square while it comes. A group is worked out from its songs each time, never stored. A row without a cover gets a
+    drawing of what it is, to carry the mark. Chosen by the author out of twelve sketches (2027-01-01), after the first mark was used on the phone: its
+    check in a disc, at the end of the row, looked like a selection.
+  - The mark is too small for a finger: three dots at the end of the row open the choices, with counts and sizes. Holding a row selects several, with a
+    box in the place of the dots. Clearing a group is confirmed.
+  - Preloading: on Wi-Fi unless chosen otherwise, four songs at once by parts of 4 MB, one at a time while a player plays, with the screen off too, after a restart too. A player that
     waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
   - Clearing takes the sound and keeps the start and the end, so tags and covers still show.
   - Without the NAS, Explore shows the list kept on the phone, except playlists.
   - Checked with `mock-nas` and made-up songs, not on a phone.
+
+- **4l, faster downloads: done, seen on the phone** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a
+  player gets as many. Preload took one song at a time by parts of 1 MB, the rest of a song being played one block of 128 KB at a time. Debug measures the speed
+  (`SpeedActivity`). On the author's phone by the LAN, 5 GHz Wi-Fi, MB/s for 1, 2, 4, 6 and 8 songs at once:
+  - 128 KB: 2.0, 3.9, 4.8, 4.8, 4.7. 1 MB: 10.4, 15.2, 21.1, 21.7, 23.3. 4 MB: 17.1, 22.5, 26.8, 28.5, 28.1. Whole songs: 20.0, 20.8, 25.8, 22.3, 23.0.
+  - The first byte comes after 54 to 62 ms with one at a time, whatever the size but for whole songs (80), and after 100 to 120 ms with four. So what counts first is the size of the requests.
+  - Nothing is written to disk in this test, and the fast steps lasted 2 to 3 s: real downloads will be slower.
+  - On mobile data, by a direct address, for 1, 2 and 4 songs at once: 128 KB: 1.1, 1.8, 3.2. 512 KB: 2.6, 4.0, 4.5. 1 MB: 2.9, 4.4, 6.5. 4 MB: 3.3, 7.5, 7.6, from 2 to 4
+    requests only. The first 128 KB are there after 112, 142, 164 and 425 ms, one song at a time.
+  - After a change of network only a call finds the NAS again: until then a URL of a song has the old address. The test makes that call first. The app makes it by itself since (`SharedNas`).
+  - Chosen by the author (2027-01-01): Preload takes four songs at once by parts of 4 MB. Each 128 KB is written as it comes, so that a cut loses nothing of what
+    came; room is kept for the whole of each song under way; a player that waits cuts the downloads within one block. Seen on the phone on Wi-Fi the same
+    day: 33 songs, 199 MB, in 6 s; 24 to 33 MB/s in three preloads, writing included, none failed.
+  - The rest of a song being played stays in blocks of 128 KB (author's choice, 2027-01-01). Even on mobile data they come many times faster than the song plays;
+    1 MB would only complete the song a few seconds sooner, for more code. To open again only if a measure in weak coverage shows 128 KB near the speed of
+    playing, and then with 512 KB first.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
@@ -330,6 +348,11 @@ players as a reference for interoperability. How to run them: `apps/android/READ
     3 songs in about 16 runs of the scenario, always in the first one after the phone started: after a place that a scan reads (read at 249856,
     asked again from 282624, 44 KB kept), and after the tag of a song with a big cover (from 405504, kept up to 409600). The song then
     waits for the NAS once; what follows the start is kept the next time. The scenario allows it for 2 songs.
+  - Change of network (`NetworkTest`): from Wi-Fi to mobile data and back, with a NAS at two addresses. In the first run a song that plays went
+    on both ways, and a preload stopped and went on as the setting says. Third finding, as the author saw it on the phone: the app does not look
+    for the NAS by itself when the network changes. So "connected by LAN" is still told on mobile data, the first song opened there waits 5.1 s,
+    and back home the songs still come by the Internet address, until something else is asked of the NAS. Corrected the same day:
+    `SharedNas.watchNetwork` calls `checkSession` at each new network, unless the login was refused.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** in progress, apart.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.

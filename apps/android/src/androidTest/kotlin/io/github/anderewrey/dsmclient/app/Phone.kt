@@ -16,7 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import java.util.zip.CRC32
 
-private val app get() = TestRunner.current.targetContext
+val app get() = TestRunner.current.targetContext
 
 /** Waits for [test], and fails with [state] when it does not come. */
 fun until(what: String, seconds: Int = 20, state: () -> Any? = { "" }, test: () -> Boolean) {
@@ -31,6 +31,9 @@ object Nas {
     data class Asked(val song: String, val first: Long, val last: Long)
 
     val url: String get() = TestRunner.arguments.getString("nas")!!
+    /** The same NAS at its two addresses, as the phone reaches the computer: the first one answers on Wi-Fi only (emulator/test.sh). */
+    val home get() = url.replace("localhost", "10.0.2.2")
+    val away get() = TestRunner.arguments.getString("away")!!.replace("localhost", "10.0.2.2")
     private val files = HashMap<Int, ByteArray>()
 
     private fun order(order: String) = SharedNas.http.newCall(Request.Builder().url("$url/control/$order").build()).execute().use { it.body!!.bytes() }
@@ -54,13 +57,18 @@ object Phone {
     /** What the user gives to the player with Android's file picker. */
     val tree: Uri = DocumentsContract.buildTreeDocumentUri("${app.packageName}.nas", "/Songs")
 
-    /** A new login, with nothing kept and the settings of a new installation. */
-    fun logsIn() {
+    /**
+     * A new login, with nothing kept and the settings of a new installation. With [twoAddresses], the NAS has a QuickConnect ID, and
+     * its addresses are known from before: nobody is asked for them.
+     */
+    fun logsIn(twoAddresses: Boolean = false) {
         NasLibrary.forget(app)
         app.getSharedPreferences("sync", 0).edit().clear().commit()
-        val dsm = SharedNas.connect(app, Nas.url)
+        val nas = if (twoAddresses) "nas-of-the-tests" else Nas.url
+        if (twoAddresses) KeystoreSecretStore(app, SharedNas.keyOf(nas)).set("quickconnect/addresses", "lan ${Nas.home}\ndirect ${Nas.away}")
+        val dsm = SharedNas.connect(app, nas)
         runBlocking { dsm.login("user1", "p&ss=w+rd %é", "test-phone", "123456", true) }
-        Login(app).keep(Nas.url, "user1")
+        Login(app).keep(nas, "user1")
         // On disk now: the instrumentation may end before Android writes them, and another player be tried after it.
         for (kept in listOf("login", "dsm_client_secrets")) app.getSharedPreferences(kept, 0).edit().putLong("written", System.nanoTime()).commit()
         runBlocking { NasLibrary.update(app) }
@@ -89,6 +97,20 @@ object Phone {
 
     fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(TestRunner.current.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
+
+    /** From Wi-Fi to mobile data, or back, until the app is told. */
+    fun wifi(on: Boolean) {
+        val (before, wanted) = log().size to if (on) "network: Wi-Fi" else "network: mobile data"
+        shell("svc wifi ${if (on) "enable" else "disable"}")
+        until(wanted, 60, { log().drop(before) }) { log().drop(before).any { it.endsWith(wanted) } }
+    }
+
+    val onWifi get() = app.getSystemService(android.net.ConnectivityManager::class.java).run {
+        getNetworkCapabilities(activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+
+    /** What the app wrote in its log since the tests began. */
+    fun log(): List<String> = app.filesDir.resolve("logs").listFiles().orEmpty().sorted().flatMap { it.readLines() }
 
     /** Airplane mode, long enough for the app to believe it. Turned off, the network is back. */
     fun airplaneMode(on: Boolean) {

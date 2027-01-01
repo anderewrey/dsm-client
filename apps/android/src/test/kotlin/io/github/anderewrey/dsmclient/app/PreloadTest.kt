@@ -10,6 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import kotlin.random.Random
@@ -20,6 +23,7 @@ class PreloadTest {
 
     private val songs = (1..6).associate { "music_$it" to Random(it).nextBytes(400_500) }
     private val asked = mutableListOf<String>()
+    private val requests = CopyOnWriteArrayList<String>()
     private var time = 1_000_000_000_000L
     private var limit = 1_000_000_000L
     private var before: (String, Long) -> Unit = { _, _ -> }
@@ -35,14 +39,18 @@ class PreloadTest {
     private fun here(n: Int) = cache.here(item(n))
     private fun add(vararg n: Int) = list.add(n.map { "music_$it" })
 
-    private fun preload(answers: () -> Boolean = { true }) = Preload(
-        list, cache, { key -> key.takeIf(songs::containsKey)?.let { item(it.substringAfter('_').toInt()) } },
-        blockSize = BLOCK, pauseMs = 1, patienceMs = 20, answers = answers,
-    ) { song, from, to ->
-        before(song, from)
-        asked += "$song ${from / BLOCK}"
+    private fun preload(threads: Int = 1, gentle: () -> Boolean = { false }, busy: () -> Boolean = { false }, answers: () -> Boolean = { true }) = Preload(
+        list, cache, { key -> key.takeIf(songs::containsKey)?.let { item(it.substringAfter('_').toInt()) } }, busy, gentle,
+        threads = threads, blockSize = BLOCK, pauseMs = 1, patienceMs = 20, answers = answers,
+    ) { song, from, to, each ->
+        requests += "$song ${from / BLOCK}-${to / BLOCK}"
         val bytes = songs.getValue(song)
-        Block(bytes.copyOfRange(from.toInt(), minOf(to + 1, bytes.size.toLong()).toInt()), bytes.size.toLong())
+        for (at in from until minOf(to + 1, bytes.size.toLong()) step BLOCK.toLong()) {
+            before(song, at)
+            synchronized(asked) { asked += "$song ${at / BLOCK}" }
+            val part = bytes.copyOfRange(at.toInt(), minOf(at + BLOCK, to + 1, bytes.size.toLong()).toInt())
+            if (!each(at, Block(part, bytes.size.toLong()))) break
+        }
     }
 
     private fun bytes(n: Int): ByteArray {
@@ -69,8 +77,7 @@ class PreloadTest {
         assertEquals(SongCache.Here.PART, here(1))
         add(1)
         preload().run()
-        assertEquals("music_1 1", asked[0])
-        assertEquals("music_1 6", asked[1])
+        assertEquals(listOf("music_1 1-4", "music_1 6-37", "music_1 38-40"), requests)
         assertArrayEquals(songs.getValue("music_1"), bytes(1))
         asked.clear()
         add(1)
@@ -158,6 +165,77 @@ class PreloadTest {
         list.add(listOf("music_99", "music_1"))
         assertEquals(Preload.End.DONE, preload().run())
         assertEquals(SongCache.Here.WHOLE, here(1))
+    }
+
+    @Test fun `several songs at once, each whole`() {
+        add(1, 2, 3, 4, 5, 6)
+        // Each waits for three others to begin.
+        val together = CountDownLatch(4)
+        val alone = CopyOnWriteArrayList<String>()
+        before = { song, from ->
+            if (from == 0L) {
+                together.countDown()
+                if (!together.await(10, TimeUnit.SECONDS)) alone += song
+            }
+        }
+        assertEquals(Preload.End.DONE, preload(threads = 4).run())
+        assertEquals(emptyList<String>(), alone)
+        for (n in 1..6) assertArrayEquals(songs.getValue("music_$n"), bytes(n))
+        assertEquals("nothing twice", 6 * 41, asked.toSet().size)
+        assertEquals(6 * 41, asked.size)
+    }
+
+    @Test fun `several songs at once stay within the room`() {
+        limit = 1_000_000
+        add(1, 2, 3, 4, 5, 6)
+        assertEquals(Preload.End.FULL, preload(threads = 4).run())
+        assertEquals(2, (1..6).count { here(it) == SongCache.Here.WHOLE })
+        assertTrue("${cache.used}", cache.used <= limit)
+        assertEquals(4, list.left)
+    }
+
+    @Test fun `a cut keeps what came`() {
+        add(1)
+        var cuts = 1
+        before = { _, from -> if (from == 7L * BLOCK && cuts-- > 0) throw IOException() }
+        assertEquals(Preload.End.DONE, preload().run())
+        assertEquals(41, asked.size)
+        assertEquals("music_1 7-38", requests[1])
+        assertArrayEquals(songs.getValue("music_1"), bytes(1))
+    }
+
+    @Test fun `a player that waits cuts the download`() {
+        add(1)
+        var waits = 0
+        before = { _, from -> if (from == 3L * BLOCK && waits == 0) waits = 5 }
+        assertEquals(Preload.End.DONE, preload(busy = { waits > 0 && waits-- > 1 }).run())
+        assertEquals("the block under way is kept", "music_1 4-35", requests[1])
+        assertEquals(41, asked.size)
+    }
+
+    @Test fun `one song at a time while a player plays, those begun included`() {
+        add(1, 2, 3, 4)
+        var playing = false
+        val begun = CountDownLatch(4)
+        val after = CopyOnWriteArrayList<String>()
+        before = { song, from ->
+            if (from == 0L && begun.count > 0) {
+                begun.countDown()
+                begun.await(10, TimeUnit.SECONDS)
+                playing = true
+            } else if (from > BLOCK) after += song
+        }
+        assertEquals(Preload.End.DONE, preload(threads = 4, gentle = { playing }).run())
+        for (n in 1..4) assertArrayEquals(songs.getValue("music_$n"), bytes(n))
+        // One song, then the next.
+        assertEquals(4, after.zipWithNext().count { (a, b) -> a != b } + 1)
+    }
+
+    @Test fun `a login refused ends all of them`() {
+        add(1, 2, 3, 4, 5, 6)
+        before = { _, _ -> throw IOException() }
+        assertEquals(Preload.End.LOGIN, preload(threads = 4) { throw IllegalStateException() }.run())
+        assertEquals(6, list.left)
     }
 
     private companion object {
