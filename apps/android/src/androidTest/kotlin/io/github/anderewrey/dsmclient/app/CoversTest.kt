@@ -94,7 +94,7 @@ class CoversTest {
             TestPlayer.stops()
         }
         assertEquals(NasLibrary.chosen(app)!!.of("/Songs")!!.length().toInt(), TestPlayer.cover("/Songs"))
-        assertEquals(emptyList<Any>(), NasLibrary.bare(app)!!.all)
+        assertEquals("it waits for a yes", listOf("/Songs"), NasLibrary.bare(app)!!.all.map { it.folder })
     }
 
     @Test fun an_image_shared_by_another_app_reaches_the_player() {

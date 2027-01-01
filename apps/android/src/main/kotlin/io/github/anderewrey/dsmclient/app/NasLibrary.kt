@@ -81,8 +81,9 @@ object NasLibrary {
         if (looking?.isActive == true) return
         looking = scope.launch {
             try {
+                kept.chosen.correct262 { File(app.filesDir, "logs").listFiles().orEmpty().sorted().asSequence().flatMap { it.readLines() } }
                 val start = SystemClock.elapsedRealtime()
-                val folders = catalog.holders.filter { kept.chosen.of(it) == null }.associateWith { Sought.of(it.substringAfterLast('/'), catalog.songsIn(it)) }
+                val folders = catalog.holders.filterNot(kept.chosen::isApproved).associateWith { Sought.of(it.substringAfterLast('/'), catalog.songsIn(it)) }
                 kept.bare.look(folders, { NasCovers.isBare(app, catalog, it) }, { NasCovers.web(app).propose(it) })
                 AppLog.add("covers: ${kept.bare.all.size} folders without one, ${kept.bare.progress}, in ${(SystemClock.elapsedRealtime() - start) / 1000} s")
             } catch (e: IOException) {
@@ -93,32 +94,51 @@ object NasLibrary {
 
     /**
      * For the [folder] of a song that plays: what [lookForBare] would do for it. Returns at once, and lets the player be served first.
-     * What is found is used at once, as the music plays now: the user may change it, or remove it for good.
+     * What is found is used at once, as the music plays now, and stays in the list until the user approves it or chooses another one.
      */
     fun seekCover(context: Context, folder: String) {
         val app = context.applicationContext
         scope.launch {
             val kept = kept(app) ?: return@launch
             val catalog = kept.catalog ?: return@launch
-            if (folder.isEmpty() || !kept.chosen.wants(folder)) return@launch
+            if (folder.isEmpty() || !kept.chosen.wants(folder) && !kept.chosen.isSmall(folder)) return@launch
             while (SharedNas.playerWaits) delay(500)
             if (SharedNas.cutOff(app)) return@launch
             val sought = Sought.of(folder.substringAfterLast('/'), catalog.songsIn(folder))
             val state = kept.bare.seek(folder, sought, { NasCovers.isBare(app, catalog, it) }, { NasCovers.web(app).propose(it, first = true) }) ?: return@launch
             AppLog.add("covers: folder #${ScanStore.hash(folder)} plays without one: $state")
-            val found = kept.bare.all.firstOrNull { it.folder == folder }?.found ?: return@launch
+            val found = kept.bare.one(folder)?.found ?: return@launch
             try {
                 val image = try {
                     NasCovers.web(app).large(found)
                 } catch (e: IOException) {
-                    kept.bare.image(folder) ?: return@launch // The small one is here.
+                    useFound(app, folder)
+                    return@launch
                 }
-                if (!kept.chosen.keepFound(folder, Pictures.jpeg(image))) return@launch
-                kept.bare.remove(listOf(folder))
+                if (!kept.chosen.keepFound(folder, Pictures.jpeg(image), found)) return@launch
                 AppLog.add("covers: folder #${ScanStore.hash(folder)}: the one found is used")
             } catch (e: IOException) {
                 AppLog.add("covers: not kept, ${e::class.simpleName}")
             }
+        }
+    }
+
+    /**
+     * A player asks for the cover of [folder], and there is none but the one found on the web: used from now on, in the small size that
+     * is here. Musicolet does not ask again for the song that it shows, so nothing later would be seen. True if there is one now.
+     */
+    fun useFound(context: Context, folder: String): Boolean {
+        val kept = kept(context) ?: return false
+        if (!kept.chosen.wants(folder)) return false
+        val found = kept.bare.one(folder)?.found ?: return false
+        val image = kept.bare.image(folder) ?: return false
+        return try {
+            kept.chosen.keepFound(folder, Pictures.jpeg(image), found, small = true).also {
+                if (it) AppLog.add("covers: folder #${ScanStore.hash(folder)}: the one found is used, small")
+            }
+        } catch (e: IOException) {
+            AppLog.add("covers: not kept, ${e::class.simpleName}")
+            false
         }
     }
 

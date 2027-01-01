@@ -44,7 +44,7 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
     private val cells = HashMap<Found, View>()
     private var chosen: Found? = null
     private var job: Job? = null
-    private val before = NasLibrary.chosen(context)?.version
+    private val before = NasLibrary.chosen(context)?.approvedAt(folder)
 
     init {
         orientation = VERTICAL
@@ -177,7 +177,7 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
     /** Over once the folder has a new cover, from here or from [PictureActivity]. */
     override fun tick() {
         val covers = NasLibrary.chosen(context) ?: return
-        if (covers.version != before && covers.of(folder) != null) done()
+        if (covers.approvedAt(folder).let { it != null && it != before }) done()
     }
 
     override fun leave() {

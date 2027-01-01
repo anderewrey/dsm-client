@@ -196,27 +196,74 @@ class ChosenCoversTest {
         assertTrue("nothing asked of the NAS either", nas.coversAsked.isEmpty())
     }
 
-    @Test fun `what was found before is told, waits in the list, and is used once the music plays`() {
+    @Test fun `what was found before is told, waits in the list, and is used as soon as a player asks`() {
         NasCovers.web = web.covers
         NasLibrary.bare(phone.app)!!.let { runBlocking { it.seek("/Rock/Bare", Sought("Album", "Artist"), { true }) { web.covers.propose(it) } } }
         until("it is found") { NasLibrary.bare(phone.app)!!.all.singleOrNull()?.state == BareFolders.State.FOUND }
-        assertNull(offered("Bare"))
         open()
         shows(phone.app.resources.getQuantityString(R.plurals.bare_found, 1, 1))
         taps(text(R.string.bare))
         until("both") { texts(root()).count { it == "Album, Artist, 1999" } == 2 }
         assertEquals(2, web.queries.size)
 
-        // It waited for the user since an earlier version, or since the list was seen: used once it plays. Not in place of another one.
+        // Musicolet asks before the song plays, and not again for that song. Not in place of another one.
         val mine = Pictures.jpeg(FakeWeb.image(Color.GREEN, 300))
         NasLibrary.chosen(phone.app)!!.keep("/Rock/Other", mine)
-        web.statuses += listOf(500)
+        val asked = web.asked.size
+        fun given() = phone.documents.openDocument("/Rock/Bare/folder.jpg", "r", null).use { BitmapFactory.decodeFileDescriptor(it.fileDescriptor) }
+        val small = given().width
+        assertTrue("the small one, at once", isNear(Color.BLUE, offered("Bare")))
+        assertEquals("nothing asked of the web", asked, web.asked.size)
+        assertEquals("not approved", 2, NasLibrary.bare(phone.app)!!.all.size)
+        assertFalse(NasLibrary.chosen(phone.app)!!.approve("/Rock/Bare", right))
         for (folder in listOf("/Rock/Bare", "/Rock/Other")) NasLibrary.seekCover(phone.app, folder)
-        until("it is used") { offered("Bare") != null }
-        assertTrue("the small one, as the large one did not come", isNear(Color.BLUE, offered("Bare")))
+        until("the large one, once it plays") { given().width > small }
+        NasLibrary.seekCover(phone.app, "/Rock/Bare")
+        Thread.sleep(200)
+        assertEquals("once", asked + 1, web.asked.size)
+        NasLibrary.chosen(phone.app)!!.remove("/Rock/Bare")
+        assertNull("removed for good", offered("Bare"))
         assertTrue(isNear(Color.GREEN, offered("Other")))
-        assertFalse(NasLibrary.chosen(phone.app)!!.keepFound("/Rock/Other", ByteArray(5)))
+        assertFalse(NasLibrary.chosen(phone.app)!!.keepFound("/Rock/Other", ByteArray(5), right))
         assertEquals(2, web.queries.size)
+    }
+
+    @Test fun `one used while the music played stays in the list until the user says yes`() {
+        NasCovers.web = web.covers
+        for (folder in listOf("/Rock/Bare", "/Rock/Other")) NasLibrary.seekCover(phone.app, folder)
+        until("they are used") { offered("Bare") != null && offered("Other") != null }
+        val asked = web.asked.size
+        open()
+        taps(text(R.string.bare))
+        val inUse = text(R.string.bare_in_use, "Album, Artist, 1999")
+        until("both are there") { texts(root()).count { it == inUse } == 2 && texts(root()).any { it.startsWith("2 folders. ") } }
+        find(text(R.string.bare_take, "Other"))!!.performClick()
+        taps("Use 1 cover")
+        until("one left") { find("Bare") == null && find("Other") != null }
+        assertEquals("nothing more to download", asked, web.asked.size)
+        assertNotNull(offered("Bare"))
+        assertNotNull("used all the same", offered("Other"))
+
+        // A new day, a restart: still there.
+        NasLibrary.bare(phone.app)!!.remove(listOf("/Rock/Other"))
+        phone.restart()
+        NasLibrary.lookForBare(phone.app)
+        until("looked for again") { NasLibrary.bare(phone.app)!!.all.map { it.folder } == listOf("/Rock/Other") }
+        NasLibrary.chosen(phone.app)!!.remove("/Rock/Other")
+        assertNull(offered("Other"))
+        assertFalse(NasLibrary.chosen(phone.app)!!.wants("/Rock/Other"))
+    }
+
+    @Test fun `those that build 262 used by itself go back to the list, not those that the user chose`() {
+        val covers = NasLibrary.chosen(phone.app)!!
+        for (folder in listOf("/a", "/b", "/c")) covers.keep(folder, ByteArray(5))
+        fun told(folder: String, what: String) = "19:24:14.428  covers: folder #${ScanStore.hash(folder)}: $what"
+        val log = sequenceOf(told("/a", "the one found is used"), told("/b", "the one found is used"), told("/b", "chosen on the web"), told("/c", "image chosen by the user"), "other")
+        repeat(2) { covers.correct262 { log } }
+        assertEquals(listOf(false, true, true), listOf("/a", "/b", "/c").map(covers::isApproved))
+        covers.keep("/a", ByteArray(5))
+        covers.correct262 { log }
+        assertTrue("once only", covers.isApproved("/a"))
     }
 
     @Test fun `no proposal is ticked without the same names, and a silent web is told`() {

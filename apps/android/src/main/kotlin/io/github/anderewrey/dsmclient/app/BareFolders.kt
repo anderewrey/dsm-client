@@ -58,6 +58,9 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
 
     val all: List<One> @Synchronized get() = bare.values.toList()
 
+    @Synchronized
+    fun one(folder: String): One? = bare[folder]
+
     fun image(folder: String): ByteArray? = file(folder).takeIf { it.exists() }?.readBytes()
 
     private fun file(folder: String) = File(dir, "${ScanStore.hash(folder)}.image")

@@ -59,9 +59,11 @@ see `players/README.md`.
 - A folder that holds songs, and for which Audio Station has no cover, can get one in Explore: from its three dots, or from the list "Folders without a cover".
   The app then asks [MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org), which receive the names of the album
   and of the artist; that list sends them for every folder it shows. A song that plays
-  does it for its own folder, once, on mobile data too, and the likeliest cover is used at once: it may be one of another album. It can be changed in Explore, or removed,
-  and then none comes by itself for this folder. It never replaces one that the user chose. Nothing is sent otherwise.
-  Or an image of the phone, or one shared from the browser, where a search goes to DuckDuckGo.
+  does it for its own folder, once, on mobile data too. Nothing is sent otherwise.
+- The likeliest cover found, by that list or by a song that plays, goes to the players without a word of the user: it may be one of another album. Its folder stays in
+  "Folders without a cover" until the user approves it there. It can be changed in Explore, or removed, and then none comes by itself for this folder.
+  It never replaces one that the user chose. Musicolet keeps its own image for the song that was playing when a first search found one, until it is closed for good.
+- Instead of one found, an image of the phone, or one shared from the browser, where a search goes to DuckDuckGo.
 - The covers chosen are only on the phone, and go to the players as `folder.jpg`: the NAS and the songs do not change. They stay when the cache is
   cleared and after a logout, until they are removed in Explore or the app is uninstalled. A folder that gets another path on the NAS loses its own.
 - MusicBrainz takes one search per second from a phone, and refuses some when everybody asks at once: the app asks again a second later. 100 folders take

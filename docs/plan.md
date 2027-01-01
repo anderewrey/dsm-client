@@ -319,6 +319,10 @@ Musicolet scan):
     folder; the player is served first, and what is found is added to the list, to accept.
   - Corrected by the author the same day: what is found for a song that plays is used at once, sure or not, with nothing to accept. One removed by the user does not come back,
     one chosen by the user stays. It also goes before the other searches.
+  - Again by the author (2027-01-01): one used that way is not approved, so its folder stays in the list until the user says yes there.
+  - The author still saw none in Musicolet with 0.1.262. In the log the cover came 12 s after the song began, and Musicolet does not ask again for the song that it shows,
+    though the web had given it 24 minutes before. So what is found goes to a player as soon as it asks, in the small size that is here, then in the large one once a song plays.
+    The log tells now each time a player opens a cover.
   - Found slow by the author, faster since (2027-01-01): one request for each album instead of up to three, its answers sorted here (same first album as before for 20 known
     albums out of 20, asked of the real MusicBrainz), four folders at once so that the images come while the next are searched, and one second of waiting after a
     refusal, as its `Retry-After` says, instead of 2, 4 then 8. Against a web made up in a test (0.45 s for a search, 1.5 s for an image), 15 folders: 35 s before, 17 s after; with half

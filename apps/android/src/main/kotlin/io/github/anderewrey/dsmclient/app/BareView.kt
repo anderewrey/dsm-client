@@ -27,12 +27,15 @@ import kotlinx.coroutines.withContext
 class BareView(activity: Activity, private val scope: CoroutineScope, private val open: (folder: String, sought: Sought) -> Unit) : ExplorePage(activity) {
     private val folders = NasLibrary.bare(context)
     private var bare = emptyList<BareFolders.One>()
+    /** Those whose cover is in use already, and waits for a yes. */
+    private var used = emptySet<String>()
     private val images = HashMap<Found, Bitmap?>()
     private val status = context.text("", 14f)
     private val use = context.choice("", first = true) { use() }
     private val rows = Rows()
     private var saving = false
     private var seen = -1
+    private var seenChosen = -1
     private var startedAt = 0L
 
     init {
@@ -59,7 +62,9 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
         scope.launch {
             for (one in wanted) {
                 try {
-                    withContext(Dispatchers.IO) { chosen.keep(one.folder, Pictures.jpeg(NasCovers.web(context).large(one.found!!))) }
+                    withContext(Dispatchers.IO) {
+                        if (!chosen.approve(one.folder, one.found!!)) chosen.keep(one.folder, Pictures.jpeg(NasCovers.web(context).large(one.found)))
+                    }
                     AppLog.add("covers: folder #${ScanStore.hash(one.folder)}: chosen on the web")
                     folders.remove(listOf(one.folder))
                 } catch (e: CancellationException) {
@@ -78,7 +83,10 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
     private fun refresh() {
         val folders = folders ?: return
         seen = folders.version
+        val chosen = NasLibrary.chosen(context)
+        seenChosen = chosen?.version ?: -1
         bare = folders.all
+        used = bare.filter { chosen?.of(it.folder) != null }.mapTo(HashSet()) { it.folder }
         val progress = folders.progress
         val left = bare.count { it.state == BareFolders.State.WAITS }
         status.text = when {
@@ -102,13 +110,13 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
         val chosen = NasLibrary.chosen(context) ?: return
         if (NasLibrary.catalog(context) == null) return status.setText(R.string.report_no_list)
         // One may have got its cover on its own page.
-        if (!saving) bare.filter { chosen.of(it.folder) != null }.let { if (it.isNotEmpty()) folders.remove(it.map { one -> one.folder }) }
+        if (!saving) bare.filter { chosen.isApproved(it.folder) }.let { if (it.isNotEmpty()) folders.remove(it.map { one -> one.folder }) }
         val now = SystemClock.elapsedRealtime()
         if (startedAt == 0L || folders.progress.stopped != null && now - startedAt > AGAIN_MS) {
             startedAt = now
             NasLibrary.lookForBare(context)
         }
-        if (folders.version != seen) refresh()
+        if (folders.version != seen || chosen.version != seenChosen) refresh()
     }
 
     private fun image(one: BareFolders.One): Bitmap? = one.found?.let { found ->
@@ -143,6 +151,7 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
                 BareFolders.State.NOTHING -> resources.getString(R.string.bare_nothing)
                 BareFolders.State.FAILED -> resources.getString(R.string.bare_no_answer)
                 BareFolders.State.FOUND -> one.found!!.run { listOf(title, artist, year).filter { it.isNotEmpty() }.joinToString(", ") }
+                    .let { if (one.folder in used) resources.getString(R.string.bare_in_use, it) else it }
             }
             (row.getChildAt(2) as CheckBox).apply {
                 setOnCheckedChangeListener(null)

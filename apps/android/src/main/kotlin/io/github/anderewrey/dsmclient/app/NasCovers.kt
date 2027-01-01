@@ -45,8 +45,9 @@ object NasCovers {
         return covers.of(folder) { folderId(folder) }
     }
 
-    /** Neither the folder nor its first song has a cover: a player has nothing to show. */
+    /** Neither the folder nor its first song has a cover: a player has nothing to show. Or only one that waits for the user. */
     fun isBare(context: Context, catalog: Catalog, folder: String): Boolean {
+        NasLibrary.chosen(context)?.run { if (of(folder) != null) return !isApproved(folder) }
         if (of(context, folder) != null) return false
         val song = catalog.songsIn(folder).firstOrNull() ?: return false
         return nas { SharedNas.cover(it, CoverOf.Song(song.key)) }.mime == null

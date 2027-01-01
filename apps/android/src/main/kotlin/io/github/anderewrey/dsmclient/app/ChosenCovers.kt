@@ -8,8 +8,8 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The covers that the user chose for folders, or that were found while their music played, one file each in [dir]. Not a cache: they cannot be found again by themselves, so they stay
- * when the cache is cleared, and when the user logs out. They are only on this phone.
+ * The covers that the user chose for folders, or that were found and given to a player, one file each in [dir]. Not a cache: they
+ * stay when the cache is cleared, and when the user logs out. They are only on this phone.
  */
 class ChosenCovers(private val dir: File) {
     private val changes = AtomicInteger()
@@ -22,32 +22,83 @@ class ChosenCovers(private val dir: File) {
     /** [folder] is its path for the players: `/Artist/Album`. */
     fun of(folder: String): File? = file(folder).takeIf { it.length() > 0 }
 
+    /** The user said yes to it: one found by itself is used too, but waits for that in the list of [BareFolders]. */
+    fun isApproved(folder: String) = of(folder) != null && !waiting(folder).exists()
+
+    /** When the one approved came, to see another one come. */
+    fun approvedAt(folder: String): Long? = if (isApproved(folder)) file(folder).lastModified() else null
+
     /** [jpeg] as [Pictures.jpeg] gives it. */
     @Synchronized
     fun keep(folder: String, jpeg: ByteArray) {
-        dir.mkdirs()
-        val new = File(dir, "new")
-        new.writeBytes(jpeg)
-        if (!new.renameTo(file(folder))) throw IOException("not saved")
+        write(folder, jpeg)
+        waiting(folder).delete()
         refusal(folder).delete()
         changes.incrementAndGet()
     }
 
-    /** One that nobody has looked at: it replaces none, and does not come back once removed. False if it was not wanted. */
+    private fun write(folder: String, jpeg: ByteArray) {
+        dir.mkdirs()
+        val new = File(dir, "new")
+        new.writeBytes(jpeg)
+        if (!new.renameTo(file(folder))) throw IOException("not saved")
+    }
+
+    /**
+     * [found] was found by itself: it replaces none but a [small] one, and does not come back once removed. False if it was not wanted.
+     */
     @Synchronized
-    fun keepFound(folder: String, jpeg: ByteArray): Boolean {
-        if (!wants(folder)) return false
-        keep(folder, jpeg)
+    fun keepFound(folder: String, jpeg: ByteArray, found: Found, small: Boolean = false): Boolean {
+        if (!wants(folder) && (small || !isSmall(folder))) return false
+        dir.mkdirs()
+        waiting(folder).writeText(if (small) found.id + SMALL else found.id)
+        write(folder, jpeg)
+        changes.incrementAndGet()
         return true
     }
 
+    /** True if it is the one in use already, in its full size: nothing to download. */
+    @Synchronized
+    fun approve(folder: String, found: Found): Boolean {
+        if (of(folder) == null || !waiting(folder).exists() || waiting(folder).readText() != found.id) return false
+        waiting(folder).delete()
+        changes.incrementAndGet()
+        return true
+    }
+
+    /** Once: build 262 used what it found without a word that the user had not approved it. [log] tells which, by their hash. */
+    @Synchronized
+    fun correct262(log: () -> Sequence<String>) {
+        val done = File(dir, "corrected-262")
+        if (done.exists() || !dir.isDirectory) return
+        val found = HashSet<String>()
+        for (line in log()) {
+            val (hash, what) = TOLD.find(line)?.destructured ?: continue
+            if (what == "the one found is used") found += hash else if ("chosen" in what) found -= hash
+        }
+        for (hash in found) if (File(dir, "$hash.jpg").exists()) File(dir, "$hash.$WAITING").createNewFile()
+        done.createNewFile()
+    }
+
     fun wants(folder: String) = of(folder) == null && !refusal(folder).exists()
+
+    /** Found by itself, and only its small image was here when a player asked for it. */
+    fun isSmall(folder: String) = of(folder) != null && waiting(folder).let { it.exists() && it.readText().endsWith(SMALL) }
+
+    private fun waiting(folder: String) = File(dir, "${ScanStore.hash(folder)}.$WAITING")
 
     private fun refusal(folder: String) = File(dir, "${ScanStore.hash(folder)}.removed")
 
     @Synchronized
     fun remove(folder: String) {
+        waiting(folder).delete()
         if (file(folder).delete()) refusal(folder).createNewFile()
         changes.incrementAndGet()
+    }
+
+    private companion object {
+        const val WAITING = "waiting"
+        const val SMALL = " small"
+        val TOLD = Regex("covers: folder #([0-9a-f]{16}): (.*)")
     }
 }

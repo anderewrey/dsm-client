@@ -136,6 +136,10 @@ class NasDocuments : DocumentsProvider() {
         if (mode != "r") throw FileNotFoundException("read only")
         val item = find(documentId)
         if (item.folder) throw FileNotFoundException("not a song")
+        if (item.key.isEmpty() || item.mime.startsWith("image/")) {
+            val what = if (item.key.isEmpty()) "there is none" else "${File(item.key).length() / 1000} KB"
+            AppLog.add("covers: $callingPackage opens the one of #${ScanStore.hash(documentId.substringBeforeLast('/'))}: $what")
+        }
         if (item.key.isEmpty()) throw FileNotFoundException("no cover yet")
         if (item.mime.startsWith("image/")) return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
         val song = item.key
@@ -345,13 +349,14 @@ class NasDocuments : DocumentsProvider() {
         } catch (e: IOException) {
             return null
         }
-        return try {
-            val cover = NasCovers.of(context!!, folder) ?: return NO_COVER.copy(id = id)
-            NasItem(cover.file.path, FolderCovers.NAME, cover.mime, size = cover.file.length(), id = id)
+        fun known() = try {
+            NasCovers.of(context!!, folder)
         } catch (e: IOException) {
             AppLog.add("covers: ${e::class.simpleName}")
-            NO_COVER.copy(id = id)
+            null
         }
+        val cover = known() ?: (if (NasLibrary.useFound(context!!, folder)) known() else null) ?: return NO_COVER.copy(id = id)
+        return NasItem(cover.file.path, FolderCovers.NAME, cover.mime, size = cover.file.length(), id = id)
     }
 
     private fun MatrixCursor.add(item: NasItem) {

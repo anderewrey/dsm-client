@@ -111,8 +111,9 @@ class NasDocumentsTest {
         } catch (e: FileNotFoundException) {
             null
         }
-        await("the cover is used, without a word of the user") { cover() != null }
-        await("it left the list") { NasLibrary.bare(phone.app)!!.all.isEmpty() }
+        await("the cover is used, without a word of the user") { cover() != null && !NasLibrary.chosen(phone.app)!!.isSmall("/Jazz") }
+        assertEquals("it waits for a yes", listOf("/Jazz"), NasLibrary.bare(phone.app)!!.all.map { it.folder })
+        assertFalse(NasLibrary.chosen(phone.app)!!.isApproved("/Jazz"))
         assertEquals("a search, a small image, a large one", 3, web.asked.size)
         playWhole(other)
         NasLibrary.chosen(phone.app)!!.remove("/Jazz")

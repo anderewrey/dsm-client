@@ -191,7 +191,7 @@
 
     <string name="cover_find">Find a cover</string>
     <string name="cover_change">Change the cover</string>
-    <string name="cover_remove">Remove the cover you chose</string>
+    <string name="cover_remove">Remove this cover</string>
     <string name="cover_for">Cover for %1$s</string>
     <string name="cover_album">Album</string>
     <string name="cover_artist">Artist</string>
@@ -220,6 +220,7 @@
     <string name="bare_nothing">Nothing found. Tap to choose an image.</string>
     <string name="bare_no_answer">No answer from the web. Tap to try again.</string>
     <string name="bare_take">Use the cover found for %1$s</string>
+    <string name="bare_in_use">In use, not approved yet: %1$s</string>
     <string name="bare_waits">To be searched</string>
     <string name="bare_web_failed">No answer from MusicBrainz or the Cover Art Archive. Goes on by itself.</string>
     <plurals name="bare_found">
