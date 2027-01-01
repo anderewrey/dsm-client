@@ -5,10 +5,12 @@
 python3 play.py <package> <url of mock-nas>: run.sh does the rest. Nothing is a pass or a failure here: players differ, and the
 lines RESULT say how.
 """
+import hashlib
 import json
 import os
 import re
 import ssl
+import subprocess
 import sys
 import time
 import urllib.request
@@ -19,6 +21,7 @@ APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
 # Everything in turn, or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
 # one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song),
+# "cover" (one comes for a folder while its song plays),
 # "returns" and "slow" (and comes back, or only slows), 0 to 3 (one of the choices).
 PART = os.environ.get("PART", "everything")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
@@ -420,8 +423,57 @@ def offline(choice):
     result(f"network back, song 7, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "7" in now[2])[0]))
 
 
+def chosen():
+    """A cover for the folder Songs, where DSM Audio keeps those that the user accepts."""
+    home = f"/data/data/{APP}/no_backup/chosen-covers"
+    # Made by the app only when a first one is kept: by the address of the NAS, as its cache.
+    nas_dir = p.sh(f"ls /data/data/{APP}/shared_prefs; cat /data/data/{APP}/shared_prefs/login.xml")
+    url = re.search(r">(https://[^<]+)<", nas_dir)[1].rstrip("/")
+    short = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=600x600", "-frames:v", "1", "red.jpg"], check=True)
+    owner = p.sh(f"stat -c %U /data/data/{APP}").strip()
+    target = f"{home}/{short(url)}"
+    p.sh(f"mkdir -p {target}")
+    p.adb("push", "red.jpg", "/data/local/tmp/red.jpg")
+    p.sh(f"cp /data/local/tmp/red.jpg {target}/{short('/Songs')}.jpg; chown -R {owner}:{owner} /data/data/{APP}/no_backup; restorecon -R /data/data/{APP}/no_backup")
+    print("  chosen for", url, p.sh(f"ls -lR {home}"))
+
+
+def cover():
+    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One comes while song 1 plays: who shows it, when?"""
+    def look(what, mark):
+        asked = [l for l in app_log(mark)[0] if "folder.jpg" in l]
+        result(f"asks for folder.jpg, {what}", len(asked))
+        print("\n".join("APP " + l[:220] for l in asked[-6:]))
+        p.describe(what, nodes=False)
+        return app_log(0)[1]
+
+    mark = app_log(0)[1]
+    to_list()
+    song(1)
+    time.sleep(6)
+    mark = look("song 1 plays without a cover", mark)
+    chosen()
+    time.sleep(10)
+    mark = look("10 s after a cover came", mark)
+    to_list()
+    song(5)
+    time.sleep(6)
+    mark = look("song 5 of the same folder", mark)
+    to_list()
+    song(1)
+    time.sleep(6)
+    mark = look("song 1 again", mark)
+    p.sh(f"am force-stop {PKG}")
+    start_player()
+    mark = look("the list after a new start", mark)
+    song(8)
+    time.sleep(6)
+    look("song 8 after a new start", mark)
+
+
 def main():
-    nas("set?failure=none")
+    nas("set?failure=none" + ("&covers=none" if PART == "cover" else ""))
     for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         p.sh(f"settings put global {scale} 0")
     launch(APP)
@@ -441,6 +493,8 @@ def main():
     if not there:
         return
 
+    if PART == "cover":
+        return cover()
     since = p.listen(60)
     # Songs 3 then 4 have a cover inside them.
     song(3)

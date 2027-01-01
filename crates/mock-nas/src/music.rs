@@ -48,6 +48,8 @@ struct State {
     speed: u64,
     /// As while the NAS indexes its songs again.
     empty: bool,
+    /// As if no folder had an image.
+    bare: bool,
     /// The parts of songs asked for: id, first byte, last byte.
     streams: Vec<(String, u64, u64)>,
 }
@@ -84,6 +86,7 @@ impl Music {
                 delay: Duration::ZERO,
                 speed: 0,
                 empty: false,
+                bare: false,
                 streams: Vec::new(),
             }),
         }
@@ -109,7 +112,8 @@ impl Music {
                 Some(image(song.map_or(&[], |s| &s.cover)))
             }
             ("cover.cgi", "getfoldercover") => {
-                let known = self.folders.iter().any(|f| f.id == id && f.cover);
+                let bare = self.state.lock().unwrap().bare;
+                let known = !bare && self.folders.iter().any(|f| f.id == id && f.cover);
                 Some(image(if known { &self.songs[1].cover } else { &[] }))
             }
             _ => None,
@@ -132,7 +136,7 @@ impl Music {
         }
     }
 
-    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&kb_s=…&songs=all|none`,
+    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&kb_s=…&songs=all|none&covers=all|none`,
     /// `/control/streams` (what was asked since the last time), `/control/file?id=…`.
     pub(crate) fn control(&self, request: &Request) -> Option<Reply> {
         let mut state = self.state.lock().unwrap();
@@ -153,6 +157,11 @@ impl Music {
                 match request.param("songs") {
                     "all" => state.empty = false,
                     "none" => state.empty = true,
+                    _ => {}
+                }
+                match request.param("covers") {
+                    "all" => state.bare = false,
+                    "none" => state.bare = true,
                     _ => {}
                 }
                 Value::Null
