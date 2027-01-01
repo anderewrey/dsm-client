@@ -11,8 +11,10 @@ import android.os.SystemClock
 import io.github.anderewrey.dsmclient.CoverOf
 import io.github.anderewrey.dsmclient.DsmAndroid
 import io.github.anderewrey.dsmclient.DsmClient
+import io.github.anderewrey.dsmclient.DsmException
 import io.github.anderewrey.dsmclient.LogLevel
 import io.github.anderewrey.dsmclient.Logger
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
@@ -87,6 +89,17 @@ object SharedNas {
         throw IOException(context.getString(R.string.log_in_first))
     }
 
+    /** Finds the NAS again when it was lost. Throws on a login that was refused, never to insist: DSM blocks after a few. */
+    fun answers(context: Context): Boolean = try {
+        runBlocking { open(context).checkSession() }
+        true
+    } catch (e: Exception) {
+        when (e) {
+            is DsmException.InvalidCredentials, is DsmException.OtpRequired, is DsmException.OtpRejected, is DsmException.LoginRequired -> throw e
+            else -> false
+        }
+    }
+
     @Synchronized
     fun forget(dsm: DsmClient) {
         if (client !== dsm) return
@@ -119,6 +132,7 @@ object SharedNas {
                 // The first call only tells the current network. The client may be closed by now.
                 if (known) runCatching { client?.networkChanged() }
                 NasLibrary.sync?.nudge()
+                PreloadJob.running?.nudge()
                 known = true
             }
 
@@ -132,7 +146,9 @@ object SharedNas {
                 if (blocked == this.blocked) return
                 this.blocked = blocked
                 AppLog.add(if (blocked) "network: blocked by Android, ${Power.describe(app)}" else "network: allowed again")
-                if (!blocked) NasLibrary.sync?.nudge()
+                if (blocked) return
+                NasLibrary.sync?.nudge()
+                PreloadJob.running?.nudge()
             }
         })
     }

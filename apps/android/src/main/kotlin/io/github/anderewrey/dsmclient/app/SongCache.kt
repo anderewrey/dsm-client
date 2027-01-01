@@ -40,6 +40,22 @@ class SongCache(
         return free(bytes, limit, song, Long.MAX_VALUE) || scan.leave(bytes, limit - media.used)
     }
 
+    /** The same for a song that is not played yet. Nothing used [since] leaves for it, nor any tag or cover. */
+    @Synchronized
+    fun roomToPreload(song: NasItem, bytes: Long, since: Long): Boolean {
+        val limit = limit
+        return bytes <= limit - media.busy && free(bytes, limit, song, since)
+    }
+
+    /** What the user can hear of a song without the NAS. */
+    enum class Here { WHOLE, PART, NOT }
+
+    fun here(song: NasItem) = if (media.hasWhole(song)) Here.WHOLE else if (media.bytesOf(song) > 0) Here.PART else Here.NOT
+
+    /** The sound of a song leaves. Its tags and its cover stay. */
+    @Synchronized
+    fun clear(song: NasItem) = media.remove(song)
+
     /** The same for parts of [song], to prepare it. */
     @Synchronized
     fun roomToScan(song: NasItem, bytes: Long): Boolean {

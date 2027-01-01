@@ -65,6 +65,35 @@ object NasReport {
         Told.Kind.TOP, Told.Kind.SONG -> Answer(emptyList(), 0)
     }
 
+    /** The same from the list on the phone, when the NAS does not answer. Null for what that list does not tell. */
+    fun local(catalog: Catalog, of: Told): Answer? {
+        fun albums(songs: List<Song>) = songs.map { it.album to it.albumArtist }.distinct().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
+            .map { (name, artist) -> Told(Told.Kind.ALBUM, name, albumArtist = artist) }
+        val items = when (of.kind) {
+            Told.Kind.FOLDER -> {
+                val folders = LinkedHashMap<String, Told>()
+                val songs = ArrayList<Told>()
+                if (of.path.isEmpty()) catalog.tops.forEach { (path, name) -> folders[path] = Told(Told.Kind.FOLDER, name, path = path) }
+                for (song in catalog.songs) {
+                    if (of.path.isEmpty()) {
+                        if (catalog.folderOf(song.path) == "") songs += Told(song)
+                    } else if (song.path.startsWith("${of.path}/")) {
+                        val rest = song.path.substring(of.path.length + 1)
+                        if ('/' !in rest) songs += Told(song)
+                        else rest.substringBefore('/').let { folders.getOrPut(it) { Told(Told.Kind.FOLDER, it, path = "${of.path}/$it") } }
+                    }
+                }
+                folders.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Told::title)) + songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Told::name))
+            }
+            Told.Kind.ALBUMS -> albums(catalog.songs)
+            Told.Kind.ARTISTS -> catalog.songs.map { it.albumArtist }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER).map { Told(Told.Kind.ARTIST, it) }
+            Told.Kind.ARTIST -> albums(catalog.songs.filter { it.albumArtist == of.title || it.artist == of.title })
+            Told.Kind.ALBUM -> catalog.songs.filter { it.album == of.title && it.albumArtist == of.albumArtist }.sortedBy { it.path }.map { Told(it) }
+            else -> return null
+        }
+        return Answer(items, items.size)
+    }
+
     /** Every page, until one is empty or the total is reached. */
     suspend fun all(page: suspend (from: UInt) -> Pair<List<Told>, UInt>): Answer {
         val items = ArrayList<Told>()

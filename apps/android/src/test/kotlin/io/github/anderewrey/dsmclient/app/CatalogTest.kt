@@ -36,6 +36,13 @@ class CatalogTest {
         assertEquals(1, catalog.astray)
     }
 
+    @Test fun `gives the songs of a folder, with those within it`() {
+        assertEquals(listOf("x.flac", "1.mp3", "2.mp3"), catalog.within("/B").map { it.name })
+        assertEquals(catalog.files, catalog.within(""))
+        assertEquals(emptyList<NasItem>(), catalog.within("/empty"))
+        assertEquals("1.mp3", catalog.song("music_3")?.name)
+    }
+
     @Test fun `gives the songs in the order of the folders`() =
         assertEquals(listOf("y.ogg", "x.flac", "1.mp3", "2.mp3", "top.mp3"), catalog.files.map { it.name })
 

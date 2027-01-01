@@ -227,6 +227,18 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - The next song is never guessed (author, 2026-12-31): the order may be random. Musicolet itself opens it only some 5 s before the end of the
     one that plays.
 
+- **4k, preload and clear in Explore: written, to try on the phone** (asked by the author, 2026-12-31: no list of things kept apart, but each song tells
+  whether it is in the cache, and can be preloaded or cleared; then the same for groups, in a good design). Sketched before it was finished.
+  - One mark at the end of each row, the same for a song and a group: an arrow (nothing here), a ring with an arrow (a part), a disc with a check (all); dots
+    while it waits, a square while it comes. A group is worked out from its songs each time, never stored. An empty ring was dropped: it looks
+    like a box to check. The author chose this mark out of three (2026-12-31).
+  - A tap on the mark opens the choices, with counts and sizes. Holding a row selects several. Clearing a group is confirmed.
+  - Preloading: on Wi-Fi unless chosen otherwise, one song after the other by parts of 1 MB, with the screen off too, after a restart too. A player that
+    waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
+  - Clearing takes the sound and keeps the start and the end, so tags and covers still show.
+  - Without the NAS, Explore shows the list kept on the phone, except playlists.
+  - Checked with `mock-nas` and made-up songs, not on a phone.
+
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
 
@@ -280,7 +292,7 @@ Musicolet scan):
 - More of Audio Station: search, album covers, playlists, ratings, random, transcode. Each is tried in the test app of
   the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
   `SynoClient.kt` is not a goal.
-- Listening offline: folders marked to be kept, on top of the songs played (4j). Postponed by the author (2026-12-31).
+- Listening offline: folders that are kept and followed. Turned down by the author for now (2026-12-31), in favour of 4k.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
@@ -314,6 +326,10 @@ players as a reference for interoperability. How to run them: `apps/android/READ
   - First finding, not corrected: of a prepared song with no cover inside, or a small one, 128 KB of the start are kept. Android's own reader
     of tags (`MediaMetadataRetriever`) asks for 240 KB, so a player that uses it waits for the NAS, and fails without it. Musicolet asks for 48 KB
     only, and is not concerned. To correct it: `ScanSync.startOf`, about 0.14 MB more for each such song.
+  - Second finding, rare: while the phone is busy, the kernel can read further ahead than the parts kept of a song that is prepared. Seen on
+    3 songs in about 16 runs of the scenario, always in the first one after the phone started: after a place that a scan reads (read at 249856,
+    asked again from 282624, 44 KB kept), and after the tag of a song with a big cover (from 405504, kept up to 409600). The song then
+    waits for the NAS once; what follows the start is kept the next time. The scenario allows it for 2 songs.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** in progress, apart.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.

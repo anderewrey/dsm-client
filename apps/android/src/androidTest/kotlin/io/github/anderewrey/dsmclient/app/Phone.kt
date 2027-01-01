@@ -61,6 +61,8 @@ object Phone {
         val dsm = SharedNas.connect(app, Nas.url)
         runBlocking { dsm.login("user1", "p&ss=w+rd %é", "test-phone", "123456", true) }
         Login(app).keep(Nas.url, "user1")
+        // On disk now: the instrumentation may end before Android writes them, and another player be tried after it.
+        for (kept in listOf("login", "dsm_client_secrets")) app.getSharedPreferences(kept, 0).edit().putLong("written", System.nanoTime()).commit()
         runBlocking { NasLibrary.update(app) }
         app.grantUriPermission(PLAYER, tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
     }

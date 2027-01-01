@@ -116,7 +116,7 @@ impl Music {
                 let delay = reply.delay + state.delay;
                 reply.after(delay)
             }
-            Failure::Down => reply.cut(),
+            Failure::Down => Reply { cut: true, ..reply },
             Failure::Silent => reply.after(Duration::from_secs(3600)),
         }
     }
@@ -421,7 +421,7 @@ mod tests {
         assert_eq!(body(&order("streams", &[]).unwrap())[0][0], "music_1");
         assert_eq!(body(&order("streams", &[]).unwrap()), json!([]));
         order("set", &[("failure", "down")]);
-        assert!(music.failing(Reply::status(200)).is_cut());
+        assert!(music.failing(Reply::status(200)).cut);
         order("set", &[("failure", "none"), ("delay_ms", "70")]);
         assert_eq!(
             music.failing(Reply::status(200)).delay,

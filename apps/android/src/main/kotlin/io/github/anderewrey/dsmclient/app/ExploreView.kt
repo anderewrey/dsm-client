@@ -5,22 +5,31 @@ package io.github.anderewrey.dsmclient.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import io.github.anderewrey.dsmclient.CoverOf
@@ -33,19 +42,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * The Explore screen: shows what Audio Station answers right now, and for a folder or a song puts beside it what this app offers to the
- * players and what they last asked for: to tell where a problem is. Changes nothing and plays nothing.
+ * players and what they last asked for: to tell where a problem is. Tells which songs are on the phone, downloads those that the user
+ * chooses, or removes them. Changes nothing on the NAS and plays nothing.
  */
 @SuppressLint("ViewConstructor")
-class ExploreView(activity: Activity, private val scope: CoroutineScope) : LinearLayout(activity) {
+class ExploreView(activity: Activity, private val scope: CoroutineScope, private val chooseLimit: () -> Unit) : LinearLayout(activity) {
     private class Page(val of: Told, val compares: Boolean) {
         /** What it showed, and where the list was: to find both again on the way back. */
         var answer: Timed? = null
         var rows: List<Row>? = null
         var place = 0
         var top = 0
+
+        /** Held by the user, to preload or to clear. */
+        val chosen = LinkedHashSet<Told>()
+
+        /** The songs of each row, and of the page. */
+        val songs = HashMap<Told, List<NasItem>>()
+        var songsOf: Catalog? = null
+
+        /** From the list on the phone: the NAS did not answer. */
+        var local = false
     }
 
     private sealed interface Row {
@@ -56,29 +77,79 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
 
     private var job: Job? = null
     private val pages = ArrayDeque<Page>()
-    private val covers = HashMap<CoverOf, Pair<Bitmap?, String>>()
+    private val covers = HashMap<CoverOf, Bitmap?>()
     private val asking = HashSet<CoverOf>()
     private val turns = Semaphore(4)
     private val rows = Rows()
 
-    private val heading by lazy { TextView(context).apply { textSize = 20f; typeface = Typeface.DEFAULT_BOLD; pad(12) } }
+    private val heading by lazy { TextView(context).apply { textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(themed(android.R.attr.textColorPrimary)) } }
     private val list by lazy { ListView(context) }
+    private val held by lazy { TextView(context) }
+    private val cancel by lazy { Button(context, null, android.R.attr.borderlessButtonStyle).apply { setText(R.string.cancel); setTextColor(themed(android.R.attr.colorAccent)); setOnClickListener { unchoose() } } }
+    private val ring by lazy { ring().apply { setOnClickListener { act() } } }
+    private val head by lazy {
+        LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(8), dp(4), dp(8))
+            addView(LinearLayout(context).apply { orientation = VERTICAL; addView(heading); addView(held) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(cancel)
+            addView(ring)
+        }
+    }
+    private val progress by lazy { TextView(context).apply { textSize = 15f; setTextColor(themed(android.R.attr.textColorPrimary)) } }
+    private val stop by lazy { Button(context, null, android.R.attr.borderlessButtonStyle).apply { setText(R.string.sync_stop); setTextColor(themed(android.R.attr.colorAccent)); setOnClickListener { PreloadJob.cancel(context); scope.launch { tick() } } } }
+    private val remains by lazy { TextView(context) }
+    private val bar by lazy { ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal) }
+    private val working by lazy {
+        LinearLayout(context).apply {
+            orientation = VERTICAL
+            setBackgroundColor(tint(0x1A))
+            addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, dp(6)))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(4), dp(4), dp(4))
+                addView(LinearLayout(context).apply { orientation = VERTICAL; addView(progress); addView(remains) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                addView(stop)
+            })
+        }
+    }
+
+    /** What to do with the rows chosen. */
+    private val actions by lazy { LinearLayout(context).apply { setPadding(dp(12), dp(6), dp(12), dp(6)) } }
+    private val note by lazy { TextView(context).apply { setText(R.string.from_phone); setPadding(dp(16), dp(8), dp(16), dp(8)); setBackgroundColor(themed(android.R.attr.textColorSecondary) and 0xFFFFFF or 0x1F000000) } }
+
+    /** What is on the phone of each row of the page shown. */
+    private var here = emptyMap<Told, OnPhone>()
+    private val finding = HashSet<Told>()
+    private var offered: Pair<Set<Told>, OnPhone?>? = null
     private val report by lazy { LinearLayout(context).apply { orientation = VERTICAL; pad(16) } }
     private val reportScroll by lazy { ScrollView(context).apply { addView(report) } }
 
     init {
         orientation = VERTICAL
-        addView(heading)
+        addView(note)
+        addView(head)
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(reportScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(actions)
+        addView(working)
+        list.divider = null
+        working.visibility = View.GONE
         list.adapter = rows
         list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> rows.placed() }
         list.setOnItemClickListener { _, _, position, _ ->
-            when (val row = rows.items[position]) {
+            val row = rows.items[position]
+            if (pages.last().chosen.isNotEmpty()) {
+                if (row is Row.Item) choose(row.told)
+            } else when (row) {
                 is Row.Item -> open(Page(row.told, compares = row.told.kind == Told.Kind.SONG))
                 is Row.Compare -> open(Page(row.of, compares = true))
                 is Row.Text -> Unit
             }
+        }
+        list.setOnItemLongClickListener { _, _, position, _ ->
+            val row = rows.items[position]
+            (row is Row.Item && pages.last().of.kind != Told.Kind.TOP).also { if (it) choose((row as Row.Item).told) }
         }
         pages += Page(Told(Told.Kind.TOP, getString(R.string.report_title)), compares = false)
         show()
@@ -86,6 +157,10 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
 
     /** False when there is nothing to go back to. */
     fun back(): Boolean {
+        if (pages.last().chosen.isNotEmpty()) {
+            unchoose()
+            return true
+        }
         if (pages.size <= 1) return false
         pages.removeLast()
         show()
@@ -107,7 +182,8 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
     private fun show() {
         val page = pages.last()
         job?.cancel()
-        heading.text = page.of.title.ifEmpty { getString(R.string.report_untitled) }
+        here = emptyMap()
+        showHead()
         list.visibility = if (page.compares) View.GONE else View.VISIBLE
         reportScroll.visibility = if (page.compares) View.VISIBLE else View.GONE
         if (page.of.kind == Told.Kind.TOP) return place(page, page.rows ?: top())
@@ -115,10 +191,15 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         if (page.compares) report.show(getString(R.string.report_asking)) else if (kept != null) place(page, kept) else rows.show(listOf(Row.Text(getString(R.string.report_asking))))
         job = scope.launch {
             try {
-                if (page.compares) compare(page.of) else {
-                    val answer = page.answer ?: ask(page.of)
-                    val content = kept ?: content(page.of, answer).also { place(page, it) }
+                if (page.compares) {
+                    tick()
+                    compare(page.of)
+                } else {
+                    val answer = page.answer ?: ask(page)
+                    val content = kept ?: content(page, answer).also { place(page, it) }
                     page.answer = answer
+                    showHead()
+                    tick()
                     content.filterIsInstance<Row.Compare>().forEach {
                         it.brief = brief(page.of, answer)
                         rows.refresh()
@@ -159,10 +240,33 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         return Timed(nas { NasReport.inside(it, of) }, SystemClock.elapsedRealtime() - start)
     }
 
-    private fun content(of: Told, answer: Timed): List<Row> = buildList {
+    /** Of the NAS, or of the list on the phone without it. */
+    private suspend fun ask(page: Page): Timed {
+        // A folder from that list has no id.
+        val known = page.of.kind != Told.Kind.FOLDER || page.of.path.isEmpty() || page.of.id.isNotEmpty()
+        val cause = if (!known || SharedNas.cutOff(context)) null else try {
+            return ask(page.of).also { page.local = false }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        val answer = NasLibrary.catalog(context)?.let { withContext(Dispatchers.Default) { NasReport.local(it, page.of) } }
+            ?.takeIf { cause == null || it.items.isNotEmpty() } ?: throw cause ?: IOException(getString(R.string.no_network))
+        page.local = true
+        return Timed(answer, 0)
+    }
+
+    private fun content(page: Page, answer: Timed): List<Row> = buildList {
+        answer.items.mapTo(this) { Row.Item(it) }
+        if (!page.local) addAll(about(page.of, answer))
+        else if (isEmpty()) add(Row.Text(getString(R.string.report_nothing)))
+    }
+
+    /** To tell where a problem is: after the list. */
+    private fun about(of: Told, answer: Timed): List<Row> = buildList {
         add(Row.Text(summary(answer)))
         if (of.kind == Told.Kind.FOLDER) add(Row.Compare(of, getString(R.string.report_asking)))
-        answer.items.mapTo(this) { Row.Item(it) }
     }
 
     /** The three sides in three lines. */
@@ -319,6 +423,262 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
 
     private suspend fun cover(of: CoverOf): CoverReply = nas { SharedNas.cover(it, of) }
 
+    // -- What is on the phone, and what the user wants there.
+
+    /** Shows again what may have changed on the phone. Every second or so. */
+    suspend fun tick() {
+        val page = pages.last()
+        val status = PreloadJob.status(context)
+        working.visibility = if (status == null) View.GONE else View.VISIBLE
+        stop.visibility = if ((NasLibrary.preloads(context)?.left ?: 0) > 0) View.VISIBLE else View.GONE
+        if (progress.text.toString() != status.orEmpty()) progress.text = status.orEmpty()
+        val catalog = NasLibrary.catalog(context) ?: return
+        val cache = NasLibrary.cache(context) ?: return
+        if (page.songsOf !== catalog) {
+            page.songsOf = catalog
+            page.songs.clear()
+        }
+        val known = HashMap(page.songs)
+        val shown = listOf(page.of) + page.rows.orEmpty().filterIsInstance<Row.Item>().map { it.told }
+        var toGo = 0L
+        val now = withContext(Dispatchers.Default) {
+            for (told in shown) if (told !in known) songs(catalog, told)?.let { known[told] = it }
+            // An album or a playlist that is open is what the list shows.
+            if (page.of.kind == Told.Kind.ALBUM || page.of.kind == Told.Kind.PLAYLIST) known[page.of] = (shown - page.of).flatMap { known[it].orEmpty() }
+            val list = NasLibrary.preloads(context)
+            toGo = list?.let { OnPhone.of(it.songs().mapNotNull(catalog::song), cache, null).missing } ?: 0
+            known.filterValues { it.isNotEmpty() }.mapValues { OnPhone.of(it.value, cache, list, PreloadJob.running?.current) }
+        }
+        NasLibrary.preloads(context)?.let {
+            bar.max = it.asked
+            bar.progress = it.asked - it.left
+            bar.visibility = if (it.left > 0) View.VISIBLE else View.GONE
+            remains.visibility = bar.visibility
+            remains.text = getString(R.string.preload_left, size(toGo))
+        }
+        if (pages.last() !== page || page.songsOf !== catalog) return
+        for ((told, songs) in known) if (told !in page.songs || told == page.of) page.songs[told] = songs
+        if (now == here) return
+        here = now
+        showHead()
+        rows.refresh()
+    }
+
+    /** The songs of a row, from the list on the phone: no call for each row. Null when only the NAS can tell. */
+    private fun songs(catalog: Catalog, of: Told): List<NasItem>? = when (of.kind) {
+        Told.Kind.SONG -> listOfNotNull(catalog.song(of.id))
+        Told.Kind.FOLDER -> if (of.path.isEmpty()) catalog.files else catalog.folderOf("${of.path}/x")?.let(catalog::within).orEmpty()
+        Told.Kind.ALBUM -> catalog.album(of.title, of.albumArtist).ifEmpty { null }
+        Told.Kind.ARTIST -> catalog.artist(of.title).ifEmpty { null }
+        Told.Kind.PLAYLIST -> null
+        Told.Kind.TOP, Told.Kind.ALBUMS, Told.Kind.ARTISTS, Told.Kind.PLAYLISTS -> emptyList()
+    }
+
+    private suspend fun ask(catalog: Catalog, of: Told): List<NasItem> = songs(catalog, of)
+        ?: nas { NasReport.inside(it, of) }.items.flatMap { ask(catalog, it) }.distinctBy(NasItem::key)
+
+    /** For a row on the screen whose songs are not known from here. Once. */
+    private fun findSongs(of: Told) {
+        val page = pages.last()
+        val catalog = page.songsOf ?: return
+        if (of in page.songs || !finding.add(of)) return
+        scope.launch {
+            try {
+                val songs = turns.withPermit { ask(catalog, of) }
+                if (page.songsOf === catalog) page.songs[of] = songs
+                tick()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Its ring stays away.
+            }
+        }
+    }
+
+    private fun choose(told: Told) {
+        val chosen = pages.last().chosen
+        if (!chosen.remove(told)) chosen += told
+        showHead()
+        rows.refresh()
+    }
+
+    private fun unchoose() {
+        pages.last().chosen.clear()
+        showHead()
+        rows.refresh()
+    }
+
+    /** The songs of the rows chosen, or of the whole page. */
+    private fun meant(page: Page) = page.chosen.ifEmpty { listOf(page.of) }.flatMap { page.songs[it].orEmpty() }.distinctBy(NasItem::key)
+
+    /** About the page, or about the rows chosen in it. */
+    private fun showHead() {
+        val page = pages.last()
+        val cache = NasLibrary.cache(context)
+        val state = when {
+            page.chosen.isEmpty() -> here[page.of]
+            cache == null -> null
+            else -> meant(page).takeIf { it.isNotEmpty() }?.let { OnPhone.of(it, cache, NasLibrary.preloads(context)) }
+        }
+        heading.text = if (page.chosen.isNotEmpty()) getString(R.string.chosen, page.chosen.size) else page.of.title.ifEmpty { getString(R.string.report_untitled) }
+        cancel.visibility = if (page.chosen.isNotEmpty()) View.VISIBLE else View.GONE
+        held.text = state?.let(::describe).orEmpty()
+        held.visibility = if (state == null) View.GONE else View.VISIBLE
+        held.append(if (state == null || state.songs == 1) "" else ", " + if (state.empty || state.full) size(state.bytes + state.missing) else getString(R.string.here_size, size(state.bytes), size(state.bytes + state.missing)))
+        ring.show(state, heading.text)
+        if (page.chosen.isNotEmpty()) ring.visibility = View.GONE
+        note.visibility = if (page.local) View.VISIBLE else View.GONE
+        val shown = if (page.chosen.isEmpty()) null else page.chosen.toSet() to state
+        if (shown == offered) return
+        offered = shown
+        actions.removeAllViews()
+        if (shown != null) for (choice in choices(heading.text, meant(page))) {
+            actions.addView(button(choice) {}, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        }
+    }
+
+    private fun describe(state: OnPhone): String {
+        val what = when {
+            state.songs > 1 && state.whole == 0 -> getString(R.string.here_none, state.songs)
+            state.songs > 1 -> getString(R.string.here_count, state.whole, state.songs)
+            state.full -> getString(R.string.here_whole)
+            state.empty -> getString(R.string.here_not)
+            else -> getString(R.string.here_part, (state.part * 100).toInt())
+        }
+        return if (state.waiting == 0) what else if (state.songs == 1) if (state.empty && !state.running) getString(R.string.here_waits) else what else getString(R.string.here_wait, what, state.waiting)
+    }
+
+    private fun ring() = RingView(context, themed(android.R.attr.colorAccent), themed(android.R.attr.textColorSecondary), themed(android.R.attr.colorBackground)).apply {
+        // Or the row could not be tapped any more.
+        isFocusable = false
+    }
+
+    private fun themed(attribute: Int): Int = context.obtainStyledAttributes(intArrayOf(attribute)).run { getColor(0, 0).also { recycle() } }
+
+    private fun tint(alpha: Int) = themed(android.R.attr.colorAccent) and 0xFFFFFF or (alpha shl 24)
+
+    private fun RingView.show(state: OnPhone?, name: CharSequence) {
+        this.state = state
+        visibility = if (state == null) View.INVISIBLE else View.VISIBLE
+        contentDescription = state?.let { getString(R.string.ring, name, describe(it)) }
+    }
+
+    // -- What can be done with them.
+
+    private fun act() {
+        val page = pages.last()
+        offer(heading.text, meant(page))
+    }
+
+    private class Choice(val text: String, val first: Boolean, val work: () -> Unit)
+
+    /** What would change something for these [songs], with how much. */
+    private fun choices(name: CharSequence, songs: List<NasItem>): List<Choice> = buildList {
+        val cache = NasLibrary.cache(context) ?: return@buildList
+        val list = NasLibrary.preloads(context) ?: return@buildList
+        val state = OnPhone.of(songs, cache, list)
+        val one = songs.size == 1
+        val missing = state.songs - state.whole - state.waiting
+        if (missing > 0) {
+            val room = room(cache)
+            val text = when {
+                state.bytes + state.missing > room -> getString(R.string.preload_fits, size(room))
+                missing == 1 -> getString(R.string.preload_one, size(state.toAsk))
+                else -> getString(R.string.preload_some, missing, size(state.toAsk))
+            }
+            add(Choice(text, first = true) { change { PreloadJob.add(context, songs) } })
+        }
+        if (state.waiting > 0) {
+            add(Choice(if (state.waiting == 1) getString(R.string.unwait_one) else getString(R.string.unwait_some, state.waiting), first = false) { change { list.remove(songs.map(NasItem::key)) } })
+        }
+        if (!state.empty) {
+            val present = state.whole.takeIf { it > 0 } ?: songs.count { cache.here(it) != SongCache.Here.NOT }
+            val text = if (present == 1) getString(R.string.clear_one, size(state.bytes)) else getString(R.string.clear_some, present, size(state.bytes))
+            add(Choice(text, first = false) { if (one) clear(songs) else ask("$name: $text", getString(R.string.clear_ask)) { clear(songs) } })
+        }
+    }
+
+    /** What songs could take: tags and covers do not leave for them. */
+    private fun room(cache: SongCache) = (cache.limit - cache.scan.used).coerceAtLeast(0)
+
+    private fun button(choice: Choice, before: () -> Unit) = Button(context).apply {
+        text = choice.text
+        isAllCaps = false
+        textSize = 16f
+        if (choice.first) {
+            backgroundTintList = ColorStateList.valueOf(themed(android.R.attr.colorAccent))
+            setTextColor(themed(android.R.attr.colorBackground))
+        }
+        setOnClickListener { before(); choice.work() }
+    }
+
+    /** The choices for [songs], from the bottom of the screen. */
+    private fun offer(name: CharSequence, songs: List<NasItem>) {
+        val cache = NasLibrary.cache(context) ?: return
+        if (songs.isEmpty()) return
+        val state = OnPhone.of(songs, cache, NasLibrary.preloads(context), PreloadJob.running?.current)
+        val sheet = Dialog(context)
+        val content = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(16), dp(20), dp(16), dp(24))
+            background = GradientDrawable().apply { setColor(themed(android.R.attr.colorBackground)); dp(16).toFloat().let { cornerRadii = floatArrayOf(it, it, it, it, 0f, 0f, 0f, 0f) } }
+        }
+        fun text(text: String, size: Float, strong: Boolean = false) = TextView(context).apply {
+            this.text = text
+            textSize = size
+            if (strong) { typeface = Typeface.DEFAULT_BOLD; setTextColor(themed(android.R.attr.textColorPrimary)) }
+        }
+        content.addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(text(name.toString(), 19f, strong = true))
+                addView(text(describe(state) + if (state.empty) "" else ", ${size(state.bytes)}", 14f))
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(ring().apply { this.state = state; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
+        })
+        val room = room(cache)
+        val over = state.bytes + state.missing > room
+        if (over) content.addView(text(getString(R.string.preload_over, size(state.bytes + state.missing), size(room)), 15f, strong = true).apply { setPadding(0, dp(12), 0, 0) })
+        if (state.missing > 0 && cache.media.used + state.missing > room) content.addView(text(getString(R.string.preload_leave), 15f).apply { setPadding(0, dp(8), 0, 0) })
+        val choices = choices(name, songs) + listOfNotNull(
+            if (over) Choice(getString(R.string.preload_limit, NasLibrary.Sync(context).limitGb), first = false, chooseLimit) else null,
+        )
+        for (choice in choices) content.addView(button(choice, sheet::dismiss), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        sheet.setContentView(ScrollView(context).apply { addView(content) })
+        sheet.window?.run {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        sheet.show()
+    }
+
+    private fun size(bytes: Long) = English.size(context, bytes)
+
+    /** The sound leaves, and does not come back by itself. */
+    private fun clear(songs: List<NasItem>) = change {
+        val cache = NasLibrary.cache(context) ?: return@change
+        NasLibrary.preloads(context)?.remove(songs.map(NasItem::key))
+        val before = cache.media.used
+        songs.forEach(cache::clear)
+        PreloadJob.seen()
+        AppLog.add("cache: ${songs.size} songs cleared in Explore, ${(before - cache.media.used) / 1_000_000} MB")
+    }
+
+    private fun change(work: () -> Unit) {
+        unchoose()
+        scope.launch {
+            withContext(Dispatchers.IO) { work() }
+            tick()
+        }
+    }
+
+    private fun ask(title: String, text: String, go: () -> Unit) {
+        AlertDialog.Builder(context).setTitle(title).setMessage(text).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.clear) { _, _ -> go() }.show()
+    }
+
     // -- Views
 
     private fun section(name: Int) = report.addView(TextView(context).apply {
@@ -386,30 +746,67 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
         override fun getView(position: Int, old: View?, parent: ViewGroup): View {
             val row = old as? LinearLayout ?: LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                pad(12)
-                minimumHeight = dp(56)
-                addView(ImageView(context), LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) })
-                addView(TextView(context).apply { textSize = 16f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                setPadding(dp(16), dp(8), dp(4), dp(8))
+                minimumHeight = dp(66)
+                addView(CheckBox(context).apply { isClickable = false; isFocusable = false }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
+                addView(ImageView(context).apply { setBackgroundColor(tint(0x14)) }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
+                addView(LinearLayout(context).apply {
+                    orientation = VERTICAL
+                    addView(TextView(context).apply { textSize = 16f })
+                    addView(TextView(context).apply { textSize = 14f })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(ring())
             }
-            val picture = row.getChildAt(0) as ImageView
-            val text = row.getChildAt(1) as TextView
-            val of = (items[position] as? Row.Item)?.told
+            val page = pages.last()
+            val item = items[position]
+            val of = (item as? Row.Item)?.told
+            val state = of?.let { here[it] }
+            val choosing = page.chosen.isNotEmpty()
+            (row.getChildAt(0) as CheckBox).apply {
+                visibility = if (of != null && choosing) View.VISIBLE else View.GONE
+                isChecked = of != null && of in page.chosen
+                jumpDrawablesToCurrentState() // The row may have been of another song.
+            }
+            val picture = row.getChildAt(1) as ImageView
             val cover = of?.cover
-            val known = cover?.let { covers[it] }
-            picture.visibility = if (cover == null) View.GONE else View.VISIBLE
-            picture.setImageBitmap(known?.first)
-            text.text = when (val item = items[position]) {
+            picture.visibility = if (cover == null || choosing) View.GONE else View.VISIBLE
+            picture.setImageBitmap(cover?.let { covers[it] })
+            val texts = row.getChildAt(2) as LinearLayout
+            val first = texts.getChildAt(0) as TextView
+            val second = texts.getChildAt(1) as TextView
+            first.text = when (item) {
                 is Row.Text -> item.text
-                is Row.Compare -> item.brief + "\n" + getString(R.string.report_compare)
-                is Row.Item -> listOfNotNull(item.told.title.ifEmpty { getString(R.string.report_untitled) }, about(item.told), known?.second).joinToString("\n")
+                is Row.Compare -> item.brief
+                is Row.Item -> title(page, item.told)
             }
-            if (cover != null && known == null) fetch(cover)
+            first.textSize = if (of == null) 14f else 16f
+            second.text = when (item) {
+                is Row.Text -> ""
+                is Row.Compare -> getString(R.string.report_compare)
+                is Row.Item -> listOfNotNull(about(item.told), state?.takeIf { it.songs > 1 || it.waiting > 0 || !it.full && !it.empty }?.let(::describe)).joinToString(" · ")
+            }
+            second.visibility = if (second.text.isEmpty()) View.GONE else View.VISIBLE
+            // Cannot be heard for now.
+            val absent = page.local && state != null && state.empty
+            first.setTextColor(themed(if (of == null || absent) android.R.attr.textColorSecondary else android.R.attr.textColorPrimary))
+            picture.alpha = if (absent) 0.4f else 1f
+            (row.getChildAt(3) as RingView).apply {
+                show(state, first.text)
+                if (of == null) visibility = View.GONE
+                setOnClickListener { if (of != null) if (choosing) choose(of) else offer(first.text, page.songs[of].orEmpty()) }
+            }
+            row.setBackgroundColor(if (of != null && of in page.chosen) tint(0x1F) else 0)
+            if (of != null && state == null) findSongs(of)
+            if (cover != null && cover !in covers && !page.local) fetch(cover)
             return row
         }
 
+        /** In a folder, the name of the file, as the players see it: the tags may say anything. */
+        private fun title(page: Page, told: Told) =
+            (if (told.kind == Told.Kind.SONG && page.of.kind == Told.Kind.FOLDER) told.name else told.title).ifEmpty { getString(R.string.report_untitled) }
+
         private fun about(told: Told): String? = when (told.kind) {
-            Told.Kind.SONG -> told.name
-            Told.Kind.ALBUM -> told.albumArtist.ifEmpty { null }
+            Told.Kind.ALBUM -> told.albumArtist.takeIf { it.isNotEmpty() && pages.last().of.kind != Told.Kind.ARTIST }
             else -> null
         }
 
@@ -419,12 +816,11 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope) : Linea
                 val result = try {
                     val reply = turns.withPermit { cover(cover) }
                     val bitmap = if (reply.mime == null) null else withContext(Dispatchers.Default) { decode(reply.bytes) }
-                    bitmap?.let { Bitmap.createScaledBitmap(it, dp(48), dp(48), true) } to
-                        if (reply.mime == null) getString(R.string.report_no_cover, reply.status) else getString(R.string.report_has_cover, reply.bytes.size / 1000)
+                    bitmap?.let { Bitmap.createScaledBitmap(it, dp(48), dp(48), true) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    null to getString(R.string.report_failed, e::class.simpleName)
+                    null
                 }
                 covers[cover] = result
                 refresh()

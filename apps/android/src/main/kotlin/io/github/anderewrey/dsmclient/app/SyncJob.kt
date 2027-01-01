@@ -20,7 +20,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import io.github.anderewrey.dsmclient.DsmException
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
 
@@ -64,7 +63,7 @@ class SyncJob : JobService() {
             store, room = { song, bytes -> NasLibrary.cache(app)?.roomToScan(song, bytes) == true }, log = AppLog::add,
             busy = { SystemClock.elapsedRealtime() - SharedNas.waitedAt < QUIET_MS },
             gentle = { SystemClock.elapsedRealtime() - SharedNas.readAt < LISTENING_MS },
-            answers = { answers(app) },
+            answers = { SharedNas.answers(app) },
         ) { song, from, to -> fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to) }
         this.sync = sync
         NasLibrary.sync = sync
@@ -77,17 +76,6 @@ class SyncJob : JobService() {
         val done = before - songs.count(store::wants)
         AppLog.add("sync: $end, $done songs in ${(SystemClock.elapsedRealtime() - start) / 1000} s, ${(store.used - used) / 1_000_000} MB more on the phone")
         return end
-    }
-
-    /** Finds the NAS again when it was lost. Never insists on a login that was refused: DSM blocks after a few. */
-    private fun answers(app: Context): Boolean = try {
-        runBlocking { SharedNas.open(app).checkSession() }
-        true
-    } catch (e: Exception) {
-        when (e) {
-            is DsmException.InvalidCredentials, is DsmException.OtpRequired, is DsmException.OtpRejected, is DsmException.LoginRequired -> throw e
-            else -> false
-        }
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
@@ -149,19 +137,24 @@ class SyncJob : JobService() {
                 return
             }
             NasLibrary.lastEnd = null
+            schedule(context, JOB, SyncJob::class.java, shown, ScanSync.estimate((left ?: 1000).coerceAtLeast(1)), "sync")
+        }
+
+        /** Has Android start [service] once the network is one that the user allows. [bytes] is about what it downloads. */
+        fun schedule(context: Context, id: Int, service: Class<out JobService>, shown: Boolean, bytes: Long, name: String) {
+            val scheduler = context.getSystemService(JobScheduler::class.java)
             val wifiOnly = NasLibrary.Sync(context).wifiOnly
             // One minute more after each failure, instead of twice as long, up to hours.
-            fun job() = JobInfo.Builder(JOB, ComponentName(context, SyncJob::class.java)).setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_LINEAR)
+            fun job() = JobInfo.Builder(id, ComponentName(context, service)).setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_LINEAR)
             if (shown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .apply { if (wifiOnly) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
                     .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-                val bytes = ScanSync.estimate((left ?: 1000).coerceAtLeast(1))
                 val asked = runCatching {
                     scheduler.schedule(job().setUserInitiated(true).setRequiredNetwork(network).setEstimatedNetworkBytes(bytes, 0).build())
                 }
                 if (asked.getOrNull() == JobScheduler.RESULT_SUCCESS) return
-                AppLog.add("sync: Android refuses the long form, ${asked.exceptionOrNull()?.let { it::class.simpleName }.orEmpty()}")
+                AppLog.add("$name: Android refuses the long form, ${asked.exceptionOrNull()?.let { it::class.simpleName }.orEmpty()}")
             }
             scheduler.schedule(job().setRequiredNetworkType(if (wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY).build())
         }
