@@ -17,8 +17,9 @@ import phone as p
 
 APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
-# Only: does it show the songs, and play one?
-MINIMAL = os.environ.get("MINIMAL") == "1"
+# Without it, everything in turn. "minimal": does it show the songs, and play one? "basics": and the next. "cuts", or 0 to 3 for one choice: only that, so that
+# several phones can share the work.
+PART = os.environ.get("PART", "")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
 
@@ -123,21 +124,13 @@ def musicolet():
 
 
 def musicolet_list():
-    """Its tab of folders shows a tree that stays empty here, although its library has the songs."""
-    if os.environ.get("COPY") == "B":
-        p.tap("^folders$", 20)
-        p.tap("#iv_tabSettings2")
-        p.tap("folder tab's structure")
-        p.describe("musicolet structures")
-        p.tap("linear|^(all|flat|simple|list)")
-        p.back()
-        p.describe("musicolet folders, linear")
-        p.tap("^Songs$")
-    else:
-        p.tap("^albums$", 20)
-        p.describe("musicolet albums")
-        p.tap("^Test album")
-    p.describe("musicolet songs")
+    """Its tab of folders shows a tree that stays empty here, although its library has the songs: a flat list shows them."""
+    p.tap("^folders$", 20)
+    p.tap("#iv_tabSettings2")
+    p.tap("folder tab's structure")
+    p.tap("^linear")
+    p.back()
+    p.tap("^Songs$")
 
 
 def files():
@@ -177,7 +170,8 @@ def song(n):
 def to_list():
     """Back to where the songs are."""
     for _ in range(4):
-        if p.find("^Song 0[1-4]") and not p.find("^(just once|pause)$"):
+        nodes = p.screen()
+        if p.find("^Song 0[1-4]", nodes) and not p.find("^(just once|pause)$", nodes) and not p.find("#sb_seekBar", nodes):
             return
         if p.find("^Songs$"):
             p.tap("^Songs$", 1)
@@ -266,6 +260,64 @@ def cut_early():
         network(True)
 
 
+def offline(choice):
+    """Airplane mode while a song plays, then a song that is not on the phone, then the network again."""
+    p.sh(f"am force-stop {PKG}")
+    settings(choice)
+    if choice == CHOICES[1] and PLAYERS[PKG] in (auxio, symphony, musicolet):
+        # Only for a song that the player has scanned: a new installation scans again. The others never scan.
+        p.sh(f"pm clear {PKG}; for right in POST_NOTIFICATIONS READ_MEDIA_AUDIO; do pm grant {PKG} android.permission.$right; done")
+        PLAYERS[PKG]()
+        time.sleep(10)
+        p.sh(f"am force-stop {PKG}")
+    asked()
+    if BY_FILES:
+        files()
+    else:
+        launch(PKG)
+        if PKG == "is.xyz.mpv":
+            mpv()
+    to_list()
+    _, mark = app_log(0)
+    song(1)
+    if PLAYERS[PKG] in (symphony, files):
+        # They read far ahead, then pause: DSM Audio keeps the song whole only when they read again. Then from its beginning.
+        end = time.time() + 28
+        while time.time() < end and not any("music_1 is whole" in l for l in app_log(mark)[0]):
+            time.sleep(1)
+        command("pause")
+        to_list()
+        song(1)
+    watch(10, lambda now: now[0] == "PLAYING" and now[1] > 1500)
+    time.sleep(3)
+    before = p.playing(PKG)
+    kept = asked()
+    network(False)
+    told, last = watch(75)
+    result(f"offline, {choice}", f"was {before}, had {kept}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
+    p.describe(f"offline {CHOICES.index(choice)}", nodes=False)
+    # Songs chosen by hand, one of them surely absent.
+    command("pause")
+    to_list()
+    if song(8):
+        result(f"offline, song 8 chosen, {choice}", "; ".join(watch(15)[0]) + f"; then {p.playing(PKG)}")
+        p.describe(f"offline {CHOICES.index(choice)} song 8")
+    lines, _ = app_log(mark)
+    result(f"offline, DSM Audio, {choice}", told_by_app(lines))
+    print("\n".join("APP " + l[:200] for l in lines if "documents:" in l)[-5000:])
+    command("pause")
+    network(True)
+    # Some stop working after a refusal: from here on, only whether the network is used again.
+    if p.find("went horribly wrong"):
+        result(f"crash, {choice}", "the player shows its own error screen")
+        p.sh(f"am force-stop {PKG}")
+        launch(PKG)
+    to_list()
+    # Not song 8: some open the last one again at the next start, and it must be absent then.
+    song(7)
+    result(f"network back, song 7, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "7" in now[2])[0]))
+
+
 def main():
     nas("set?failure=none")
     for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
@@ -297,8 +349,12 @@ def main():
         p.describe("no media session")
         print(p.sh("logcat -d | grep -E 'AndroidRuntime|FATAL|SecurityException' | tail -30"))
         return
-    if MINIMAL:
+    if PART == "minimal":
         return
+    if PART == "cuts":
+        return cut_early()
+    if PART in ("0", "1", "2", "3"):
+        return offline(CHOICES[int(PART)])
     command("next")
     result("next", "; ".join(watch(8)[0]))
     here = p.playing(PKG)
@@ -308,63 +364,11 @@ def main():
     print("AFTER", p.playing(PKG))
     result("whole songs", asked())
 
-    if PLAYERS[PKG] is musicolet:
-        cut_early()
+    if PART == "basics":
+        return
+    cut_early()
     for choice in CHOICES:
-        p.sh(f"am force-stop {PKG}")
-        settings(choice)
-        if choice == CHOICES[1] and PLAYERS[PKG] in (auxio, symphony, musicolet):
-            # Only for a song that the player has scanned: a new installation scans again. The others never scan.
-            p.sh(f"pm clear {PKG}; for right in POST_NOTIFICATIONS READ_MEDIA_AUDIO; do pm grant {PKG} android.permission.$right; done")
-            PLAYERS[PKG]()
-            time.sleep(10)
-            p.sh(f"am force-stop {PKG}")
-        asked()
-        if BY_FILES:
-            files()
-        else:
-            launch(PKG)
-            if PKG == "is.xyz.mpv":
-                mpv()
-        to_list()
-        _, mark = app_log(0)
-        song(1)
-        if PLAYERS[PKG] in (symphony, files):
-            # They read far ahead, then pause: DSM Audio keeps the song whole only when they read again. Then from its beginning.
-            end = time.time() + 28
-            while time.time() < end and not any("music_1 is whole" in l for l in app_log(mark)[0]):
-                time.sleep(1)
-            command("pause")
-            to_list()
-            song(1)
-        watch(10, lambda now: now[0] == "PLAYING" and now[1] > 1500)
-        time.sleep(3)
-        before = p.playing(PKG)
-        kept = asked()
-        network(False)
-        told, last = watch(75)
-        result(f"offline, {choice}", f"was {before}, had {kept}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
-        p.describe(f"offline {CHOICES.index(choice)}", nodes=False)
-        # Songs chosen by hand, one of them surely absent.
-        command("pause")
-        to_list()
-        if song(8):
-            result(f"offline, song 8 chosen, {choice}", "; ".join(watch(15)[0]) + f"; then {p.playing(PKG)}")
-            p.describe(f"offline {CHOICES.index(choice)} song 8")
-        lines, _ = app_log(mark)
-        result(f"offline, DSM Audio, {choice}", told_by_app(lines))
-        print("\n".join("APP " + l[:200] for l in lines if "documents:" in l)[-5000:])
-        command("pause")
-        network(True)
-        # Some stop working after a refusal: from here on, only whether the network is used again.
-        if p.find("went horribly wrong"):
-            result(f"crash, {choice}", "the player shows its own error screen")
-            p.sh(f"am force-stop {PKG}")
-            launch(PKG)
-        to_list()
-        # Not song 8: some open the last one again at the next start, and it must be absent then.
-        song(7)
-        result(f"network back, song 7, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "7" in now[2])[0]))
+        offline(choice)
 
 
 try:
