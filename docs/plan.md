@@ -239,6 +239,11 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Without the NAS, Explore shows the list kept on the phone, except playlists.
   - Checked with `mock-nas` and made-up songs, not on a phone.
 
+- **4l, faster downloads: to measure first** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a player gets as many. Preload takes
+  one song at a time by parts of 1 MB, the rest of a song being played one block at a time. In 128 KB blocks at home, one at a time gives about 1.4 MB/s and
+  four 3.6 MB/s; with parts of 1 MB it is not known. Debug measures it: 1, 2, 4 and 6 songs at once, whole songs in one request, then 1 again to see whether
+  the network changed meanwhile. Then the author chooses how many songs Preload takes at once.
+
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
 
