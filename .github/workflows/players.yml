@@ -14,10 +14,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - id: built
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/debug/mock-nas
+            apps/android/build/outputs/apk
+            apps/android/testplayer/build/outputs/apk
+          key: players-${{ hashFiles('crates/**', 'bindings/**', 'Cargo.lock', 'apps/android/src/**', 'apps/android/testplayer/**', 'apps/android/*.kts', 'apps/android/gradle.properties') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+          cargo build -p mock-nas
+          apps/android/build-library.sh x86_64
+          cd apps/android
+          # The log then tells what each player asks. The names are those of mock-nas.
+          ./gradlew --console=plain -PtracePlayers=true :assembleDebug :assembleDebugAndroidTest :testplayer:assembleDebug
+      - run: tar cf built.tar target/debug/mock-nas apps/android/build/outputs/apk apps/android/testplayer/build/outputs/apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built
+          path: built.tar
+          retention-days: 1
+
   player:
     name: ${{ matrix.package }}
+    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -30,31 +71,46 @@ jobs:
             code: 13070208
           - package: is.xyz.mpv
             code: 48
+          - package: me.aap.fermata
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-      - name: Get the emulator, the player and three songs
-        timeout-minutes: 5
+      - uses: actions/download-artifact@v4
+        with:
+          name: built
+      - name: Get the emulator and the player
+        timeout-minutes: 6
         run: |
+          tar xf built.tar
           sudo chmod 666 /dev/kvm
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sudo apt-get install -y -qq ffmpeg > apt.log 2>&1
-          mkdir songs
-          for n in One Two Three; do ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=40" -metadata title="Title $n" -metadata artist="Artist $n" -metadata album=Tests "songs/$n.mp3"; done
-          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
+          if [ -n "${{ matrix.code }}" ]; then
+            url="https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
+          else
+            gh api repos/AndreyPavlenko/Fermata/releases/latest -q '.tag_name, .assets[].name'
+            url="$(gh api repos/AndreyPavlenko/Fermata/releases/latest -q '[.assets[].browser_download_url|select(test("x86_64|universal"))][0]')"
+          fi
+          echo "$url"
+          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "$url"
           sha256sum player.apk
           image="system-images;android-34;google_apis;x86_64"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image" > sdk.log 2>&1 || tail sdk.log
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n probe -k "$image" -d pixel_5
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n players -k "$image" -d pixel_5
+          # The app leaves 2 GB of the phone free.
+          echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/players.avd/config.ini"
       - name: Start it
         run: |
-          "$ANDROID_HOME/emulator/emulator" -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
-          adb wait-for-device
+          "$ANDROID_HOME/emulator/emulator" -avd players -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
-          adb root; adb wait-for-device
-          timeout 60 bash -c 'until adb shell mkdir -p /sdcard/Music/Tests && adb push songs/. /sdcard/Music/Tests/; do sleep 3; done'
-          adb install -g player.apk
+          timeout 60 bash -c 'until adb install -g player.apk; do sleep 3; done'
       - name: Look
-        run: timeout 420 python3 apps/android/players/recon.py ${{ matrix.package }}
+        if: matrix.package == 'org.videolan.vlc' || matrix.package == 'me.aap.fermata'
+        run: timeout 150 python3 apps/android/players/recon.py ${{ matrix.package }} || true
+      - name: Play
+        if: matrix.package != 'me.aap.fermata'
+        run: timeout 1200 apps/android/players/run.sh ${{ matrix.package }}
