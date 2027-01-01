@@ -231,7 +231,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   whether it is in the cache, and can be preloaded or cleared; then the same for groups, in a good design). Sketched before it was finished.
   - One mark at the end of each row, the same for a song and a group: an arrow (nothing here), a ring with an arrow (a part), a disc with a check (all); dots
     while it waits, a square while it comes. A group is worked out from its songs each time, never stored. An empty ring was dropped: it looks
-    like a box to check. The author has not chosen the mark yet.
+    like a box to check. The author chose this mark out of three (2026-12-31).
   - A tap on the mark opens the choices, with counts and sizes. Holding a row selects several. Clearing a group is confirmed.
   - Preloading: on Wi-Fi unless chosen otherwise, one song after the other by parts of 1 MB, with the screen off too, after a restart too. A player that
     waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
