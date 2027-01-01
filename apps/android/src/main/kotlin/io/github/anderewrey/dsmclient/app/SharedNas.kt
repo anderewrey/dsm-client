@@ -50,6 +50,12 @@ object SharedNas {
     /** How many reads of players are under way. */
     val reading = AtomicInteger()
 
+    /** Since when one of them is. */
+    @Volatile var readingSince = 0L
+
+    /** A player waits right now: [waitedAt] is only told once it has what it asked for. */
+    val playerWaits get() = reading.get() > 0 && SystemClock.elapsedRealtime() - readingSince > WAIT_MS
+
     /** A read this long came from the NAS, not from the phone. */
     const val WAIT_MS = 20L
 

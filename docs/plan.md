@@ -233,20 +233,23 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     while it waits, a square while it comes. A group is worked out from its songs each time, never stored. An empty ring was dropped: it looks
     like a box to check. The author chose this mark out of three (2026-12-31).
   - A tap on the mark opens the choices, with counts and sizes. Holding a row selects several. Clearing a group is confirmed.
-  - Preloading: on Wi-Fi unless chosen otherwise, one song after the other by parts of 1 MB, with the screen off too, after a restart too. A player that
+  - Preloading: on Wi-Fi unless chosen otherwise, four songs at once by parts of 4 MB, one at a time while a player plays, with the screen off too, after a restart too. A player that
     waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
   - Clearing takes the sound and keeps the start and the end, so tags and covers still show.
   - Without the NAS, Explore shows the list kept on the phone, except playlists.
   - Checked with `mock-nas` and made-up songs, not on a phone.
 
-- **4l, faster downloads: measured at home, the change awaits the author's choice** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a
-  player gets as many. Preload takes one song at a time by parts of 1 MB, the rest of a song being played one block of 128 KB at a time. Debug measures the speed
+- **4l, faster downloads: Preload written, to try on the phone** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a
+  player gets as many. Preload took one song at a time by parts of 1 MB, the rest of a song being played one block of 128 KB at a time. Debug measures the speed
   (`SpeedActivity`). On the author's phone by the LAN, 5 GHz Wi-Fi, MB/s for 1, 2, 4, 6 and 8 songs at once:
   - 128 KB: 2.0, 3.9, 4.8, 4.8, 4.7. 1 MB: 10.4, 15.2, 21.1, 21.7, 23.3. 4 MB: 17.1, 22.5, 26.8, 28.5, 28.1. Whole songs: 20.0, 20.8, 25.8, 22.3, 23.0.
   - The first byte comes after 54 to 62 ms with one at a time, whatever the size but for whole songs (80), and after 100 to 120 ms with four. So what counts first is the size of the requests.
   - Nothing is written to disk in this test, and the fast steps lasted 2 to 3 s: real downloads will be slower.
   - On mobile data the first version failed: after a change of network only a call finds the NAS again, and a URL of a song asked for before that still
     has the old address. The test now makes that call first. To measure there: one song at a time, 128 KB to 4 MB.
+  - Chosen by the author (2027-01-01): Preload takes four songs at once by parts of 4 MB. Each 128 KB is written as it comes, so that a cut loses nothing of what
+    came; room is kept for the whole of each song under way; a player that waits cuts the downloads within one block. Its log line tells the real speed.
+  - The size for the rest of the song being played waits for the figures on mobile data.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):

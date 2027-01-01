@@ -211,6 +211,7 @@ class NasDocuments : DocumentsProvider() {
 
             private fun <T> attempt(work: () -> T): T {
                 val start = SystemClock.elapsedRealtime()
+                if (SharedNas.reading.get() == 0) SharedNas.readingSince = SystemClock.elapsedRealtime()
                 SharedNas.reading.incrementAndGet()
                 try {
                     return work()
