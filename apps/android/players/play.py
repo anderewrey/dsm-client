@@ -448,7 +448,7 @@ def cover():
         p.describe(what, nodes=False)
         return app_log(0)[1]
 
-    mark = app_log(0)[1]
+    mark = look("in the first scan", 0)
     to_list()
     song(1)
     time.sleep(6)
@@ -469,7 +469,27 @@ def cover():
     mark = look("the list after a new start", mark)
     song(8)
     time.sleep(6)
-    look("song 8 after a new start", mark)
+    mark = look("song 8 after a new start", mark)
+    if PLAYERS[PKG] is not musicolet:
+        return
+    for kind in ("quick|normal|new", "full|deep|complete"):
+        command("pause")
+        for wanted in ("#iv_more|more options|^more$|^menu$", "scan", kind, "^(ok|yes|start|scan|rescan)"):
+            nodes = p.screen()
+            node = p.find(wanted.lstrip("#"), nodes) or (wanted[0] == "#" and p.find("#iv_more", nodes))
+            print(f"  {wanted}: {node}")
+            if node:
+                p.touch(node, 1)
+            elif wanted[0] == "#":
+                p.sh("input tap 1012 2196")
+                time.sleep(1)
+            p.describe(f"{kind} {wanted}")
+        time.sleep(15)
+        mark = look(f"after a scan, {kind}", mark)
+        start_player()
+        song(1)
+        time.sleep(6)
+        mark = look(f"song 1 after a scan, {kind}", mark)
 
 
 def main():
