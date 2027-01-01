@@ -121,4 +121,7 @@ jobs:
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
           timeout 60 bash -c 'until adb install -g player.apk; do sleep 3; done'
       - name: Play
+        env:
+          COPY: ${{ matrix.copy }}
+          MINIMAL: 1
         run: timeout 1800 apps/android/players/run.sh ${{ matrix.package }}

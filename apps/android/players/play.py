@@ -6,6 +6,7 @@ python3 play.py <package> <url of mock-nas>: run.sh does the rest. Nothing is a 
 lines RESULT say how.
 """
 import json
+import os
 import re
 import ssl
 import sys
@@ -16,6 +17,8 @@ import phone as p
 
 APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
+# Only: does it show the songs, and play one?
+MINIMAL = os.environ.get("MINIMAL") == "1"
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
 
@@ -115,29 +118,26 @@ def musicolet():
         p.sh(f"pm clear {PKG}")
     p.tap("#b_next")
     p.tap("#b_next")
-    p.tap("^no thanks$")
-    time.sleep(10)
-    # Its first list stays empty although it has read the songs: again after a new start, then after a new scan.
-    for step in range(4):
-        p.tap("^folders$")
-        p.describe(f"musicolet folders {step}")
-        if p.find("^Songs"):
-            p.tap("^Songs")
-        if p.wait("^Song 01", 3):
-            return
-        if step == 0:
-            p.sh(f"am force-stop {PKG}")
-            launch(PKG)
-            continue
-        p.tap("#iv_tabSettings2" if step == 2 else "#mi_main_menu")
-        p.describe(f"musicolet menu {step}")
-        p.tap("scan|refresh|update")
-        p.describe(f"musicolet scan {step}")
-        p.tap("^(ok|scan|start|done|full.*|quick.*)$", 2)
-        time.sleep(8)
-        p.describe(f"musicolet after the scan {step}")
-        launch(PKG)
-    print(p.sh(f"logcat -d --pid=$(pidof {PKG}) | tail -60"))
+    p.tap("^no thanks$", 20)
+    musicolet_list()
+
+
+def musicolet_list():
+    """Its tab of folders shows a tree that stays empty here, although its library has the songs."""
+    if os.environ.get("COPY") == "B":
+        p.tap("^folders$", 20)
+        p.tap("#iv_tabSettings2")
+        p.tap("folder tab's structure")
+        p.describe("musicolet structures")
+        p.tap("linear|^(all|flat|simple|list)")
+        p.back()
+        p.describe("musicolet folders, linear")
+        p.tap("^Songs$")
+    else:
+        p.tap("^albums$", 20)
+        p.describe("musicolet albums")
+        p.tap("^Test album")
+    p.describe("musicolet songs")
 
 
 def files():
@@ -296,6 +296,8 @@ def main():
     if last[0] == "no session":
         p.describe("no media session")
         print(p.sh("logcat -d | grep -E 'AndroidRuntime|FATAL|SecurityException' | tail -30"))
+        return
+    if MINIMAL:
         return
     command("next")
     result("next", "; ".join(watch(8)[0]))
