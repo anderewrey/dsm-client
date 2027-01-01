@@ -42,37 +42,37 @@ class SpeedTestTest {
                     .setBody(Buffer().write(ByteArray((last - first + 1).toInt())))
             }
         }
-        return SpeedTest(OkHttpClient(), List(5) { "song$it" }, { logs += it }, stepMs, stepBytes, partBytes = 1000) { nas.url("/$it").toString() }
+        return SpeedTest(OkHttpClient(), List(5) { "song$it" }, { logs += it }, stepMs, stepBytes) { nas.url("/$it").toString() }
     }
 
     @Test fun `downloads as many songs at once as the step tells`() {
         for (count in listOf(1, 4)) {
             most.set(0)
-            val result = test().run(listOf(SpeedTest.Step(count))).single()
+            val result = test().run(listOf(SpeedTest.Step(count, 1000))).single()
             assertEquals(count, most.get())
             assertEquals(0, result.failed)
-            assertTrue("$result", result.bytes > 0 && result.firstMs >= 20)
+            assertTrue("$result", result.bytes > 0 && result.first!! >= 20 && result.firstMax!! >= result.first!! && result.body != null)
         }
     }
 
     @Test fun `asks for parts, or for the whole song`() {
-        test().run(listOf(SpeedTest.Step(1)))
+        test().run(listOf(SpeedTest.Step(1, 1000)))
         assertEquals(listOf("0-0", "0-999", "1000-1999", "2000-2999", "0-999"), ranges.take(5))
         ranges.clear()
-        test().run(listOf(SpeedTest.Step(1, whole = true)))
+        test().run(listOf(SpeedTest.Step(1, 0)))
         assertEquals(listOf("0-0", "0-", "0-"), ranges.take(3))
     }
 
     @Test fun `a step ends once it has enough`() {
         val start = System.nanoTime()
-        val result = test(stepMs = 20_000, stepBytes = 5000).run(listOf(SpeedTest.Step(2))).single()
+        val result = test(stepMs = 20_000, stepBytes = 5000).run(listOf(SpeedTest.Step(2, 1000))).single()
         assertTrue("$result", result.bytes in 5000..10_000)
         assertTrue((System.nanoTime() - start) / 1_000_000 < 10_000)
     }
 
     @Test fun `an ended session is a failure, and the step ends`() {
         alive = false
-        val result = test(stepMs = 20_000).run(listOf(SpeedTest.Step(1))).single()
+        val result = test(stepMs = 20_000).run(listOf(SpeedTest.Step(1, 1000))).single()
         assertEquals(0L to 5, result.bytes to result.failed)
         assertTrue(result.ms < 10_000)
         assertTrue(logs.none { "http://" in it })
@@ -85,8 +85,17 @@ class SpeedTestTest {
             Thread.sleep(200)
             test.stop()
         }
-        assertTrue(test.run().isEmpty())
+        assertTrue(test.run(SpeedTest.steps(listOf(1, 2), listOf(1000))).isEmpty())
         assertTrue((System.nanoTime() - start) / 1_000_000 < 10_000)
+    }
+
+    @Test fun `the table stays in line, and the first step comes back last`() {
+        val steps = SpeedTest.steps(listOf(1, 8), listOf(131072, 0))
+        assertEquals(listOf(1 to 131072L, 8 to 131072L, 1 to 0L, 8 to 0L, 1 to 131072L), steps.map { it.atOnce to it.part })
+        assertEquals(emptyList<SpeedTest.Step>(), SpeedTest.steps(emptyList(), listOf(0)))
+        val row = SpeedTest.Result(steps[1], 24_600_000, 6000, 62, 1480, 35, 190, 0, "h2").row
+        assertEquals(" 8 128 KB    4.1    62  1480    35  190   0", row)
+        assertEquals(SpeedTest.HEADER.substringAfter('\n').length, row.length)
     }
 
     private companion object {

@@ -29,6 +29,12 @@
             android:exported="false"
             android:label="@string/debug"
             android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".SpeedActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/speed"
+            android:parentActivityName=".DebugActivity" />
 
         <!-- MANAGE_DOCUMENTS: only Android's file picker, and the apps to which the user gives a folder with it. -->
         <provider

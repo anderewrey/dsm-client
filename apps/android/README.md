@@ -106,7 +106,7 @@ over the app.
 | `ShareService` | Keeps the app alive while a player reads |
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |
 | `FolderCovers` | The cover of a folder, asked of the NAS when a player looks for `folder.jpg` |
-| `SpeedTest` | Measures how fast songs come with one or several at once, for the Debug screen |
+| `SpeedActivity`, `SpeedTest` | Measure how fast songs come, one or several at once, by requests of several sizes |
 | `MainActivity`, `DebugActivity`, `AppLog` | The screens and the log |
 | `English` | Sizes and dates in English, whatever the language of the phone |
 | `ExploreView`, `NasReport`, `PlayerCalls` | The Explore screen, what it asks of the NAS, and what the players asked of the app |

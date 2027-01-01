@@ -9,6 +9,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -17,7 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Measures how fast [songs] come from the NAS, with one or several downloaded at once. What comes is thrown away. Each step
- * lasts [stepMs], or less once it has [stepBytes], and goes on with other songs: the NAS may remember those it has just read.
+ * lasts [stepMs], or less once it has [stepBytes]. A request that fails is counted, not made again. Each step goes on with other songs: the NAS may remember those it has just read.
  *
  * [url] gives the URL of a song, from any thread.
  */
@@ -25,21 +26,29 @@ class SpeedTest(
     http: OkHttpClient,
     private val songs: List<String>,
     private val log: (String) -> Unit = {},
-    private val stepMs: Long = 6000,
-    private val stepBytes: Long = 50_000_000,
-    private val partBytes: Long = 1024 * 1024,
+    private val stepMs: Long,
+    private val stepBytes: Long,
     private val url: (song: String) -> String,
 ) {
-    /** So many songs [atOnce], each asked for in parts as [Preload] does, or [whole] with one request. */
-    data class Step(val atOnce: Int, val whole: Boolean = false)
+    /** So many songs [atOnce], each asked for in requests of [part] bytes, or 0 for the whole song in one. */
+    data class Step(val atOnce: Int, val part: Long)
 
-    /** [firstMs] is the average time between a request and the first byte of its answer. */
-    data class Result(val step: Step, val bytes: Long, val ms: Long, val firstMs: Long, val failed: Int, val protocol: String) {
+    /** Times in ms. [first] is from a request to the first byte of its answer, [body] from there to the last, null when none got there. */
+    data class Result(
+        val step: Step, val bytes: Long, val ms: Long, val first: Long?, val firstMax: Long?, val body: Long?,
+        val requests: Int, val failed: Int, val protocol: String,
+    ) {
         val speed get() = if (ms > 0) bytes / 1000.0 / ms else 0.0
 
-        override fun toString() = String.format(
-            Locale.ROOT, "%d at once%s: %.1f MB/s (%.0f MB in %.1f s, first byte after %d ms, %d failed, %s)",
-            step.atOnce, if (step.whole) ", whole songs" else "", speed, bytes / 1e6, ms / 1000.0, firstMs, failed, protocol,
+        /** Under [HEADER], narrow enough for a phone. */
+        val row get() = String.format(
+            Locale.ROOT, "%2d %6s %6.1f %5s %5s %5s %4d %3d", step.atOnce,
+            when {
+                step.part == 0L -> "whole"
+                step.part % MB == 0L -> "${step.part / MB} MB"
+                else -> "${step.part / 1024} KB"
+            },
+            speed, first ?: "-", firstMax ?: "-", body ?: "-", requests, failed,
         )
     }
 
@@ -56,14 +65,16 @@ class SpeedTest(
     }
 
     /** The results so far when it is stopped. */
-    fun run(steps: List<Step> = STEPS): List<Result> {
+    fun run(steps: List<Step>, each: (Result) -> Unit = {}): List<Result> {
         val results = mutableListOf<Result>()
         try {
             for (step in steps) {
                 val result = Run(step).also { running = it }.result()
                 if (stopped) break
-                log("speed: $result")
+                // The table tells the rest.
+                log("speed: %.1f MB in %.1f s, %s".format(Locale.ROOT, result.bytes / 1e6, result.ms / 1000.0, result.protocol))
                 results += result
+                each(result)
             }
         } finally {
             http.connectionPool.evictAll()
@@ -76,7 +87,8 @@ class SpeedTest(
         private val bytes = AtomicLong()
         private val failed = AtomicInteger()
         private val requests = AtomicInteger()
-        private val waited = AtomicLong()
+        private val firsts = ConcurrentLinkedQueue<Long>()
+        private val bodies = ConcurrentLinkedQueue<Long>()
         @Volatile private var over = false
         @Volatile private var protocol = "no answer"
 
@@ -99,8 +111,9 @@ class SpeedTest(
             }
             ready.await()
             bytes.set(0)
-            waited.set(0)
             requests.set(0)
+            firsts.clear()
+            bodies.clear()
             val start = System.nanoTime()
             go.countDown()
             if (!stopped) done.await(stepMs, TimeUnit.MILLISECONDS)
@@ -110,9 +123,10 @@ class SpeedTest(
             http.dispatcher.cancelAll()
             pool.shutdown()
             pool.awaitTermination(20, TimeUnit.SECONDS)
-            val first = waited.get() / maxOf(1, requests.get()) / 1_000_000
-            return Result(step, received, ms, first, failed.get(), protocol)
+            return Result(step, received, ms, median(firsts), firsts.maxOrNull(), median(bodies), requests.get(), failed.get(), protocol)
         }
+
+        private fun median(times: Collection<Long>) = times.sorted().let { it.getOrNull(it.size / 2) }
 
         private fun nextSong() = songs[next.getAndIncrement() % songs.size]
 
@@ -121,8 +135,8 @@ class SpeedTest(
                 var at = 0L
                 var total = Long.MAX_VALUE
                 while (at < total && !over) {
-                    get(song, at, if (step.whole) null else at + partBytes - 1) { total = it }
-                    at = if (step.whole) total else at + partBytes
+                    get(song, at, if (step.part == 0L) null else at + step.part - 1) { total = it }
+                    at = if (step.part == 0L) total else at + step.part
                 }
             } catch (e: Exception) {
                 // Cancelled at the end of the step: not a failure.
@@ -143,6 +157,7 @@ class SpeedTest(
         private fun get(song: String, first: Long, last: Long?, total: (Long) -> Unit) {
             val request = Request.Builder().url(url(song)).header("Range", "bytes=$first-${last ?: ""}").build()
             val asked = System.nanoTime()
+            requests.incrementAndGet()
             http.newCall(request).execute().use { response ->
                 // An ended session answers 200 with a JSON error.
                 if (response.code != 206) throw IOException("not a song")
@@ -150,15 +165,17 @@ class SpeedTest(
                 protocol = response.protocol.toString()
                 val body = response.body!!.byteStream()
                 val buffer = ByteArray(64 * 1024)
-                var begun = false
+                var begun = 0L
                 while (!over) {
                     val count = body.read(buffer)
-                    if (!begun) {
-                        begun = true
-                        waited.addAndGet(System.nanoTime() - asked)
-                        requests.incrementAndGet()
+                    if (begun == 0L) {
+                        begun = System.nanoTime()
+                        firsts += (begun - asked) / 1_000_000
                     }
-                    if (count < 0) return
+                    if (count < 0) {
+                        bodies += (System.nanoTime() - begun) / 1_000_000
+                        return
+                    }
                     if (bytes.addAndGet(count.toLong()) >= stepBytes) done.countDown()
                 }
             }
@@ -167,8 +184,16 @@ class SpeedTest(
 
     companion object {
         private const val MAX_FAILED = 5
+        private const val MB = 1024 * 1024L
 
-        /** One at a time again at the end: far from the first result, the network changed meanwhile and the others say little. */
-        val STEPS = listOf(Step(1), Step(2), Step(4), Step(6), Step(1, whole = true), Step(1))
+        /** Of [Result.row]. */
+        const val HEADER = "                   first ms  body\n n   size   MB/s   med   max   med  req err"
+
+        /**
+         * Each count with each size. Then the first one again: far from its first result, the network changed meanwhile and the
+         * others say little.
+         */
+        fun steps(atOnce: List<Int>, parts: List<Long>): List<Step> =
+            parts.flatMap { part -> atOnce.map { Step(it, part) } }.let { it + it.take(1) }
     }
 }
