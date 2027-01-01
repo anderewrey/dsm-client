@@ -63,7 +63,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - package: in.krosbits.musicolet
+          - package: org.oxycblt.auxio
+            code: 75
+          - package: io.github.zyrouge.symphony
+            code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
+          - package: me.aap.fermata.auto.dear.google.why
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
@@ -80,13 +88,6 @@ jobs:
           sudo apt-get install -y -qq ffmpeg > apt.log 2>&1
           if [ -n "${{ matrix.code }}" ]; then
             url="https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
-          elif [ "${{ matrix.package }}" = in.krosbits.musicolet ]; then
-            # Closed source and free: only from its author's own page, used here and kept nowhere.
-            page=https://krosbits.in/musicolet/download
-            curl -fsSL --retry 3 --connect-timeout 20 -o page.html "$page"
-            wc page.html; grep -n -i -B6 -A6 'download apk' page.html | cut -c1-500; grep -oE '<script[^>]*src=[^>]*>' page.html; grep -n -iE 'apk|download' page.html | cut -c1-400
-            grep -iE 'terms|licen[cs]e|redistribut' page.html | cut -c1-300 || true
-            url="$(python3 -c 'import re, sys, urllib.parse as u; print(u.urljoin(sys.argv[1], re.findall(r"href=\"([^\"]*\.apk[^\"]*)\"", open("page.html").read())[0]))' "$page")"
           else
             # Not the latest: since 3.0.0 it is another application, with other screens.
             url="https://github.com/AndreyPavlenko/Fermata/releases/download/v2.0.4/fermata-auto-2.0.4-arm64.apk"
@@ -94,9 +95,6 @@ jobs:
           echo "$url"
           curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "$url"
           sha256sum player.apk
-          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
-          "$tools/apksigner" verify --print-certs player.apk | grep -E 'DN|SHA-256' | head -4
-          "$tools/aapt2" dump badging player.apk | grep -E "^(package|sdkVersion|targetSdk|native-code|uses-library)" | cut -c1-200
           image="system-images;android-34;google_apis;x86_64"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image" > sdk.log 2>&1 || tail sdk.log
           mkdir -p "$ANDROID_AVD_HOME"
