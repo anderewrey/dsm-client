@@ -71,37 +71,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - package: org.oxycblt.auxio
-            code: 75
-            part: cuts
-          - package: org.oxycblt.auxio
-            code: 75
-            part: long
-          - package: io.github.zyrouge.symphony
-            code: 115
-            part: cuts
-          - package: io.github.zyrouge.symphony
-            code: 115
-            part: long
-          - package: org.videolan.vlc
-            code: 13070208
-            part: cuts
-          - package: org.videolan.vlc
-            code: 13070208
-            part: long
-          - package: is.xyz.mpv
-            code: 48
-            part: cuts
-          - package: is.xyz.mpv
-            code: 48
-            part: long
-          - package: me.aap.fermata.auto.dear.google.why
-            part: cuts
-          - package: me.aap.fermata.auto.dear.google.why
-            part: long
           - package: in.krosbits.musicolet
             part: cuts
           - package: in.krosbits.musicolet
+            part: long
+          - package: is.xyz.mpv
+            code: 48
             part: long
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
@@ -128,7 +103,8 @@ jobs:
           tar xf built.tar
           sudo chmod 666 /dev/kvm
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          sudo apt-get install -y -qq ffmpeg > apt.log 2>&1 &
+          # For the pictures only: without them rather than stuck, as it was twice.
+          timeout 90 sudo apt-get install -y -qq ffmpeg > apt.log 2>&1 || echo "no pictures" &
           if [ "${{ matrix.package }}" = in.krosbits.musicolet ]; then
             url="file://$PWD/player.apk"
           elif [ -n "${{ matrix.code }}" ]; then

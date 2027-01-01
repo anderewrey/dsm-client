@@ -275,7 +275,7 @@ def cut(n, after):
     before, at = p.playing(PKG), p.sh("date +%T.%N")[:12]
     network(False, pause=False)
     # Until DSM Audio tells how far the player went: it kept the song whole, or has nothing more to give.
-    verdict = re.compile(rf"music_{n} is whole|music_{n} read: block (\d+), attempt|music_{n}, no network at (\d+) of")
+    verdict = re.compile(rf"music_{n} is whole|music_{n}(?: read)?: block (\d+)(?:, attempt| not kept)|music_{n}, no network at (\d+) of")
     told = watch(50, lambda now: now[0] in ("STOPPED", "no session") or any(verdict.search(l) for l in app_log(mark)[0]))[0]
     p.describe(f"cut after {after} s, song {n}", nodes=False)
     # It closes the song: the app then tells how much was read.
@@ -284,8 +284,10 @@ def cut(n, after):
     lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! waited)|network:", l)]
     whole = any(f"music_{n} is whole" in l for l in lines)
     read = [int(m[1]) for l in lines for m in [re.search(rf"close music_{n}, (\d+) bytes read", l)] if m]
-    read += [int(m[1]) * 131072 if m[1] else int(m[2]) for l in lines for m in [verdict.search(l)] if m and (m[1] or m[2])]
-    got = "whole song kept" if whole else f"{max(read) / 40000:.0f} s of sound read" if read else "not known"
+    # Several parts are asked for at once: the first one that is missing counts.
+    missing = [int(m[1]) * 131072 if m[1] else int(m[2]) for l in lines for m in [verdict.search(l)] if m and (m[1] or m[2])]
+    got = ("whole song kept" if whole else f"{min(missing) / 40000:.0f} s of sound there" if missing
+           else f"{max(read) / 40000:.0f} s of sound read" if read else "not known")
     def when(what):
         """Seconds of the day of the last line that says it."""
         times = [l[:12].split(":") for l in lines if what in l]

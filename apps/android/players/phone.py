@@ -3,6 +3,7 @@
 """The phone as a person uses it: what is on the screen, where to tap, and what Android says is playing."""
 import base64
 import re
+import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -97,6 +98,8 @@ def describe(title, nodes=True):
     for n in screen() if nodes else []:
         if n.label or n.clickable:
             print("   ", n)
+    if not shutil.which("ffmpeg"):
+        return
     png = adb("exec-out", "screencap", "-p", text=False)
     jpg = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "-", "-vf", "scale=270:-1", "-q:v", "9", "-f", "mjpeg", "-"],
                          input=png, capture_output=True).stdout
