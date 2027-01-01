@@ -91,7 +91,7 @@ jobs:
             url="https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
           else
             gh api repos/AndreyPavlenko/Fermata/releases/latest -q '.tag_name, .assets[].name'
-            url="$(gh api repos/AndreyPavlenko/Fermata/releases/latest -q '[.assets[].browser_download_url|select(test("x86_64|universal"))][0]')"
+            url="$(gh api repos/AndreyPavlenko/Fermata/releases/latest -q '[.assets[].browser_download_url|select(endswith(".apk"))][0]')"
           fi
           echo "$url"
           curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "$url"
