@@ -98,6 +98,33 @@ def fermata():
     p.tap("^Songs")
 
 
+def musicolet():
+    """Its first screens, not known yet: what it shows at each step goes to the log."""
+    launch(PKG)
+    picked = False
+    for step in range(14):
+        p.describe(f"musicolet {step}")
+        nodes = p.screen()
+        if p.find("^Song 01", nodes):
+            return
+        if p.find("use this folder|show roots", nodes):
+            pick()
+            picked = True
+            continue
+        wanted = ["^(while using the app|allow|allow all)$", "^(i )?(agree|accept)", "^(next|continue|got it|start|get started|done|skip|ok|close)$",
+                  "(specific|select|choose|custom|add).*folder", "^(add|select|choose)$", "scan", "settings", "^more|more options|menu"]
+        if picked:
+            wanted = ["^(ok|done|save|scan|start|apply|continue|next|close)", "^folders?$", "^Songs$", "scan"]
+        for w in wanted:
+            node = p.find(w, nodes)
+            if node:
+                print(f"  step {step}: {w!r} {node}")
+                p.touch(node, 3)
+                break
+        else:
+            p.back()
+
+
 def files():
     """For a player that takes no folder: one song, from Android's own file manager."""
     p.sh(f"am start -W -a android.intent.action.VIEW -t vnd.android.document/root -d content://{APP}.nas/root/nas")
@@ -105,7 +132,7 @@ def files():
 
 
 PLAYERS = {"org.oxycblt.auxio": auxio, "io.github.zyrouge.symphony": symphony, "is.xyz.mpv": mpv,
-           "me.aap.fermata.auto.dear.google.why": fermata, "org.videolan.vlc": files}
+           "me.aap.fermata.auto.dear.google.why": fermata, "org.videolan.vlc": files, "in.krosbits.musicolet": musicolet}
 BY_FILES = PLAYERS[PKG] is files
 
 
