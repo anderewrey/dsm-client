@@ -86,7 +86,7 @@ def fermata():
     if p.wait("^Update$", 4):
         p.tap("^cancel$")
     p.tap("#floating_button")
-    p.describe("adding a folder")
+    p.tap("^content$")
     pick()
     p.wait("^Songs", 10)
     p.describe("the folder added")
@@ -106,6 +106,9 @@ BY_FILES = PLAYERS[PKG] is files
 
 def song(n):
     node = None
+    if n < 5:
+        p.sh("input swipe 540 900 540 1900 200")
+        time.sleep(1)
     for _ in range(3):
         node = p.find(f"^Song {n:02d}")
         if node:
@@ -203,7 +206,7 @@ def main():
     start = time.time()
     PLAYERS[PKG]()
     there = p.wait("^Song 01", 60)
-    result("folder", "opens" if there else "NO SONG SHOWN")
+    result("folder", "NO SONG SHOWN" if not there else "takes none: songs opened from Files" if BY_FILES else "opens")
     time.sleep(8)
     p.describe("the songs in the player")
     result("scan", f"{asked()}; first song shown {time.time() - start - 8:.0f} s after the start, taps included")
@@ -234,6 +237,12 @@ def main():
     for choice in CHOICES:
         p.sh(f"am force-stop {PKG}")
         settings(choice)
+        if choice == CHOICES[1] and PKG not in ("is.xyz.mpv", "org.videolan.vlc"):
+            # Only for a song that the player has scanned: a new installation scans again. Those two never scan.
+            p.sh(f"pm clear {PKG}; for right in POST_NOTIFICATIONS READ_MEDIA_AUDIO; do pm grant {PKG} android.permission.$right; done")
+            PLAYERS[PKG]()
+            time.sleep(10)
+            p.sh(f"am force-stop {PKG}")
         asked()
         if BY_FILES:
             files()
@@ -276,4 +285,5 @@ try:
     main()
 finally:
     network(True)
-    print("CRASHES", p.sh("logcat -d -b crash | tail -40"))
+    # Not those of uiautomator, which now and then stops on a screen that moves.
+    print("CRASHES", p.sh(f"logcat -d -b crash | grep -A15 -E 'Process: ({PKG}|{APP})|>>> ({PKG}|{APP})' | tail -60"))
