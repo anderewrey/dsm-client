@@ -66,7 +66,6 @@ jobs:
           - package: me.aap.fermata.auto.dear.google.why
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -82,8 +81,8 @@ jobs:
           if [ -n "${{ matrix.code }}" ]; then
             url="https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
           else
-            gh api repos/AndreyPavlenko/Fermata/releases/latest -q '.tag_name, .assets[].name'
-            url="$(gh api repos/AndreyPavlenko/Fermata/releases/latest -q '[.assets[].browser_download_url|select(endswith(".apk"))][0]')"
+            # Not the latest: since 3.0.0 it is another application, with other screens.
+            url="https://github.com/AndreyPavlenko/Fermata/releases/download/v2.0.4/fermata-auto-2.0.4-arm64.apk"
           fi
           echo "$url"
           curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "$url"
