@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: 2026 anderewrey
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# Real open source players on DSM Audio, in an emulator: see apps/android/players.
+name: Players
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/players.yml, apps/android/players/**]
+
+concurrency:
+  group: players-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - id: built
+        uses: actions/cache@v4
+        with:
+          path: |
+            target/debug/mock-nas
+            apps/android/build/outputs/apk
+            apps/android/testplayer/build/outputs/apk
+          key: players-${{ hashFiles('crates/**', 'bindings/**', 'Cargo.lock', 'apps/android/src/**', 'apps/android/testplayer/**', 'apps/android/*.kts', 'apps/android/gradle.properties') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+          cargo build -p mock-nas
+          apps/android/build-library.sh x86_64
+          cd apps/android
+          # The log then tells what each player asks. The names are those of mock-nas.
+          ./gradlew --console=plain -PtracePlayers=true :assembleDebug :assembleDebugAndroidTest :testplayer:assembleDebug
+      - run: tar cf built.tar target/debug/mock-nas apps/android/build/outputs/apk apps/android/testplayer/build/outputs/apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built
+          path: built.tar
+          retention-days: 1
+
+  player:
+    name: ${{ matrix.package }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: org.oxycblt.auxio
+            code: 75
+          - package: io.github.zyrouge.symphony
+            code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
+          - package: me.aap.fermata.auto.dear.google.why
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: built
+      - name: Get the emulator and the player
+        timeout-minutes: 6
+        run: |
+          tar xf built.tar
+          sudo chmod 666 /dev/kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq ffmpeg > apt.log 2>&1
+          if [ -n "${{ matrix.code }}" ]; then
+            url="https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
+          else
+            # Not the latest: since 3.0.0 it is another application, with other screens.
+            url="https://github.com/AndreyPavlenko/Fermata/releases/download/v2.0.4/fermata-auto-2.0.4-arm64.apk"
+          fi
+          echo "$url"
+          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "$url"
+          sha256sum player.apk
+          image="system-images;android-34;google_apis;x86_64"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image" > sdk.log 2>&1 || tail sdk.log
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n players -k "$image" -d pixel_5
+          # The app leaves 2 GB of the phone free.
+          echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/players.avd/config.ini"
+      - name: Start it
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd players -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          timeout 60 bash -c 'until adb install -g player.apk; do sleep 3; done'
+      - name: Play
+        run: timeout 1800 apps/android/players/run.sh ${{ matrix.package }}

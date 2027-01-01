@@ -22,7 +22,8 @@ answers right now, beside what the app offers to the players and what they last 
 | [Fermata](https://github.com/AndreyPavlenko/Fermata) | Tried on a phone and in a car. Opens a folder at once |
 | Musicolet | Tried on a phone. Reads each song once to know its tags: about 0.3 s per song at home |
 
-These trials were made with the test app this one comes from.
+These trials were made with the test app this one comes from. Auxio, Symphony, mpv and VLC were tried in an emulator only:
+see `players/README.md`.
 
 ## Known limits
 
@@ -78,6 +79,8 @@ it, that code is not compiled. The log masks the addresses of the NAS and the se
   and plays songs of `mock-nas`, through Android, with airplane mode, a NAS that fails, and the change from Wi-Fi
   to mobile data and back, where the address at home says nothing. Needs an emulator without Google Play; how
   to build for it is at the top of the script. The CI runs it at each push.
+- `players/run.sh`: real open source players (Auxio, Symphony, mpv, VLC, Fermata) on the app in an emulator, each through the same scenario.
+  What each one does is in `players/README.md`. Not run at each push.
 
 The test player uses Android's `MediaPlayer` and opens the next song a few seconds early, as Musicolet does by the logs of the app. It
 is not Musicolet: what Musicolet makes of an error, the battery settings of a phone and the speed of a real NAS still take a phone.
