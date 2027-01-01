@@ -173,6 +173,8 @@ def main():
     nas("set?failure=none")
     launch(APP)
     p.describe("DSM Audio")
+    if p.find("#password"):
+        sys.exit("DSM Audio is not logged in: see build/players/login.txt")
     asked()
     start = time.time()
     PLAYERS[PKG]()

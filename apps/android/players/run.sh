@@ -21,8 +21,7 @@ emulator/trust.sh "$(sed -n 2p "$out/nas.txt")"
 for apk in build/outputs/apk/debug testplayer/build/outputs/apk/debug build/outputs/apk/androidTest/debug; do
     adb install -r -t -g "$(ls "$apk"/*.apk)"
 done
-# The simplest test of the emulator leaves the app logged in.
-adb shell am instrument -w -e nas "$nas" -e test a_player_sees "$app.test/$app.app.TestRunner" | tee "$out/login.txt"
-grep -q '^OK (' "$out/login.txt"
+# Each test of the emulator begins with a login, and leaves it. play.py checks it: the rest of the test does not matter here.
+adb shell am instrument -w -e nas "$nas" -e test a_player_sees "$app.test/$app.app.TestRunner" > "$out/login.txt"
 adb logcat -c
 python3 players/play.py "$1" "$nas"
