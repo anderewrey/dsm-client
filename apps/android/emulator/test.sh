@@ -32,4 +32,6 @@ adb logcat -c
 adb shell am instrument -w -e nas "$nas" ${1:+-e test "'$1'"} "$app.test/$app.app.TestRunner" | tee "$out/report.txt"
 adb exec-out "cat /data/data/$app/files/logs/*.txt" > "$out/app.txt" || true
 adb logcat -d > "$out/logcat.txt"
+# What a player is told when a song cannot be read: to look at, not a test.
+grep RESULT "$out/app.txt" || true
 grep -q '^OK (' "$out/report.txt"

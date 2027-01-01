@@ -95,7 +95,8 @@ pub struct Reply {
     pub location: String,
     /// `Content-Range` header, for a part of a file.
     pub content_range: String,
-    cut: bool,
+    /// The connection is closed instead of an answer.
+    pub cut: bool,
 }
 
 impl Reply {
@@ -150,16 +151,6 @@ impl Reply {
     pub fn after(mut self, delay: Duration) -> Self {
         self.delay = delay;
         self
-    }
-
-    /// The connection is closed instead of an answer.
-    pub fn cut(mut self) -> Self {
-        self.cut = true;
-        self
-    }
-
-    pub fn is_cut(&self) -> bool {
-        self.cut
     }
 }
 
