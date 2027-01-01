@@ -61,7 +61,8 @@ see `players/README.md`.
   shared from the browser, where a search goes to DuckDuckGo.
 - The covers chosen are only on the phone, and go to the players as `folder.jpg`: the NAS and the songs do not change. They stay when the cache is
   cleared and after a logout, until they are removed in Explore or the app is uninstalled. A folder that gets another path on the NAS loses its own.
-- MusicBrainz takes one search per second: a long list takes minutes. An album it does not know, or writes otherwise, is not found.
+- MusicBrainz takes one search per second: a long list takes minutes. The search goes on while the app does
+  something else, and what was found stays: if Android stops the app, it goes on from there when the list is opened again. An album it does not know, or writes otherwise, is not found.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.
 
@@ -137,6 +138,7 @@ over the app.
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |
 | `FolderCovers` | The cover of a folder, asked of the NAS when a player looks for `folder.jpg` |
 | `NasCovers`, `ChosenCovers` | The cover of any folder, the one chosen by the user first. Chosen ones are not part of the cache |
+| `BareFolders` | The folders without a cover and what was found for them, kept on disk |
 | `WebCovers` | Searches MusicBrainz and the Cover Art Archive |
 | `CoverView`, `BareView`, `PictureActivity` | The screens to choose a cover: for a folder, for all those without one, from another app |
 | `MainActivity`, `DebugActivity`, `AppLog` | The screens and the log |

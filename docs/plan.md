@@ -313,6 +313,8 @@ Musicolet scan):
     [Disc 1]" finds nothing, its words without quotes find the album first. Album and artist are asked apart: put together, the album came out of the
     first five. MusicBrainz often answered 503 from a shared address, so a search is tried four times. No image was downloaded in that trial, `archive.org` being out of reach.
   - A folder is in the list only if neither it nor its first song has a cover. A proposal is ticked only if the album and the artist have the same names.
+  - First trial on the phone (0.1.244): the list started again from nothing each time it was left. Now what is found, and what is ticked, is kept, and the
+    search no longer depends on the screen.
   - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
 
 ## Horizon (one line each, will change)

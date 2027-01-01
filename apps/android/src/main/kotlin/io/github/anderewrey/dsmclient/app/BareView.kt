@@ -6,6 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -18,34 +19,21 @@ import android.widget.TextView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
-/** The folders without a cover, each with one from the web to accept. [open] shows more for one of them. */
+/** Shows [BareFolders], each with a cover from the web to accept. [open] shows more for one of them. */
 @SuppressLint("ViewConstructor")
 class BareView(activity: Activity, private val scope: CoroutineScope, private val open: (folder: String, sought: Sought) -> Unit) : ExplorePage(activity) {
-    private enum class State { WAITS, NOTHING, FAILED, FOUND }
-
-    private class Bare(val folder: String, val sought: Sought) {
-        var state = State.WAITS
-        var found: Found? = null
-        var image: Bitmap? = null
-        var ticked = false
-    }
-
-    private val bare = ArrayList<Bare>()
+    private val folders = NasLibrary.bare(context)
+    private var bare = emptyList<BareFolders.One>()
+    private val images = HashMap<Found, Bitmap?>()
     private val status = context.text("", 14f)
     private val use = context.choice("", first = true) { use() }
     private val rows = Rows()
-    private var job: Job? = null
     private var saving = false
-    private var seen = NasLibrary.chosen(context)?.version
+    private var seen = -1
+    private var startedAt = 0L
 
     init {
         orientation = VERTICAL
@@ -59,63 +47,12 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
         }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
         addView(context.text(resources.getString(R.string.cover_sources), 14f).apply { setPadding(side, context.dp(8), side, 0) })
         addView(use, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { setMargins(side - context.dp(4), 0, side - context.dp(4), context.dp(8)) })
-        refresh()
-        look()
-    }
-
-    private fun look() {
-        job = scope.launch {
-            val catalog = NasLibrary.catalog(context)
-            if (catalog == null) {
-                status.setText(R.string.report_no_list)
-                return@launch
-            }
-            val chosen = NasLibrary.chosen(context) ?: return@launch
-            val folders = withContext(Dispatchers.IO) { catalog.holders.filter { chosen.of(it) == null } }
-            val toSearch = Channel<Bare>(Channel.UNLIMITED)
-            launch { for (one in toSearch) propose(one) }
-            try {
-                var looked = 0
-                for (some in folders.chunked(AT_ONCE)) {
-                    status.text = resources.getString(R.string.bare_looking, looked, folders.size)
-                    val are = coroutineScope { some.map { async(Dispatchers.IO) { NasCovers.isBare(context, catalog, it) } }.awaitAll() }
-                    for ((folder, isBare) in some.zip(are)) if (isBare) {
-                        val one = Bare(folder, Sought.of(folder.substringAfterLast('/'), catalog.songsIn(folder)))
-                        bare += one
-                        toSearch.send(one)
-                    }
-                    looked += some.size
-                    refresh()
-                }
-                status.text = if (bare.isEmpty()) resources.getString(R.string.bare_none) else resources.getQuantityString(R.plurals.bare_count, bare.size, bare.size)
-            } catch (e: IOException) {
-                status.setText(R.string.bare_failed)
-            } finally {
-                toSearch.close()
-            }
-        }
-    }
-
-    private suspend fun propose(one: Bare) {
-        if (one !in bare) return
-        try {
-            val proposal = withContext(Dispatchers.IO) { NasCovers.web(context).propose(one.sought)?.let { it to Pictures.decode(it.image, 250) } }
-            one.found = proposal?.first?.of
-            one.image = proposal?.second
-            one.state = if (one.image == null) State.NOTHING else State.FOUND
-            // The others may be another album: the user looks first.
-            one.ticked = one.image != null && proposal!!.first.sure
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            one.state = State.FAILED
-            AppLog.add("covers: web, ${e::class.simpleName}")
-        }
-        refresh()
+        tick()
     }
 
     private fun use() {
         val chosen = NasLibrary.chosen(context) ?: return
+        val folders = folders ?: return
         val wanted = bare.filter { it.ticked }
         saving = true
         refresh()
@@ -124,12 +61,11 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
                 try {
                     withContext(Dispatchers.IO) { chosen.keep(one.folder, Pictures.jpeg(NasCovers.web(context).large(one.found!!))) }
                     AppLog.add("covers: folder #${ScanStore.hash(one.folder)}: chosen on the web")
-                    bare -= one
+                    folders.remove(listOf(one.folder))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    one.ticked = false
-                    one.state = State.FAILED
+                    folders.failed(one.folder)
                     AppLog.add("covers: web, ${e::class.simpleName}")
                 }
                 refresh()
@@ -140,6 +76,19 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
     }
 
     private fun refresh() {
+        val folders = folders ?: return
+        seen = folders.version
+        bare = folders.all
+        val progress = folders.progress
+        val left = bare.count { it.state == BareFolders.State.WAITS }
+        status.text = when {
+            progress.seen < progress.of && progress.running -> resources.getString(R.string.bare_looking, progress.seen, progress.of)
+            progress.stopped == BareFolders.Stop.NAS -> resources.getString(R.string.bare_failed)
+            progress.stopped == BareFolders.Stop.WEB -> resources.getString(R.string.bare_web_failed)
+            bare.isEmpty() -> if (progress.running || progress.of == 0) "" else resources.getString(R.string.bare_none)
+            left > 0 -> resources.getQuantityString(R.plurals.bare_left, bare.size, bare.size, left)
+            else -> resources.getQuantityString(R.plurals.bare_count, bare.size, bare.size)
+        }
         val ticked = bare.count { it.ticked }
         use.visibility = if (ticked > 0) View.VISIBLE else View.GONE
         use.isEnabled = !saving
@@ -147,16 +96,23 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
         rows.notifyDataSetChanged()
     }
 
-    /** One may have got its cover on its own page. */
+    /** What is new, and the look goes on by itself when something stopped it. */
     override fun tick() {
+        val folders = folders ?: return
         val chosen = NasLibrary.chosen(context) ?: return
-        if (saving || chosen.version == seen) return
-        seen = chosen.version
-        if (bare.removeAll { chosen.of(it.folder) != null }) refresh()
+        if (NasLibrary.catalog(context) == null) return status.setText(R.string.report_no_list)
+        // One may have got its cover on its own page.
+        if (!saving) bare.filter { chosen.of(it.folder) != null }.let { if (it.isNotEmpty()) folders.remove(it.map { one -> one.folder }) }
+        val now = SystemClock.elapsedRealtime()
+        if (startedAt == 0L || folders.progress.stopped != null && now - startedAt > AGAIN_MS) {
+            startedAt = now
+            NasLibrary.lookForBare(context)
+        }
+        if (folders.version != seen) refresh()
     }
 
-    override fun leave() {
-        job?.cancel()
+    private fun image(one: BareFolders.One): Bitmap? = one.found?.let { found ->
+        images.getOrPut(found) { folders?.image(one.folder)?.let { Pictures.decode(it, 250) } }
     }
 
     private inner class Rows : BaseAdapter() {
@@ -178,24 +134,24 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
                 addView(CheckBox(context).apply { isFocusable = false; gravity = Gravity.CENTER }, LayoutParams(context.dp(48), context.dp(48)))
             }
             val one = bare[position]
-            (row.getChildAt(0) as ImageView).setImageBitmap(one.image)
+            (row.getChildAt(0) as ImageView).setImageBitmap(image(one))
             val texts = row.getChildAt(1) as LinearLayout
             val name = one.folder.substringAfterLast('/')
             (texts.getChildAt(0) as TextView).text = name
             (texts.getChildAt(1) as TextView).text = when (one.state) {
-                State.WAITS -> resources.getString(R.string.cover_searching)
-                State.NOTHING -> resources.getString(R.string.bare_nothing)
-                State.FAILED -> resources.getString(R.string.bare_no_answer)
-                State.FOUND -> one.found!!.run { listOf(title, artist, year).filter { it.isNotEmpty() }.joinToString(", ") }
+                BareFolders.State.WAITS -> resources.getString(R.string.bare_waits)
+                BareFolders.State.NOTHING -> resources.getString(R.string.bare_nothing)
+                BareFolders.State.FAILED -> resources.getString(R.string.bare_no_answer)
+                BareFolders.State.FOUND -> one.found!!.run { listOf(title, artist, year).filter { it.isNotEmpty() }.joinToString(", ") }
             }
             (row.getChildAt(2) as CheckBox).apply {
                 setOnCheckedChangeListener(null)
-                visibility = if (one.state == State.FOUND) View.VISIBLE else View.INVISIBLE
+                visibility = if (one.state == BareFolders.State.FOUND) View.VISIBLE else View.INVISIBLE
                 isChecked = one.ticked
                 isEnabled = !saving
                 contentDescription = resources.getString(R.string.bare_take, name)
                 jumpDrawablesToCurrentState()
-                setOnCheckedChangeListener { _, on -> one.ticked = on; refresh() }
+                setOnCheckedChangeListener { _, on -> folders?.tick(one.folder, on); refresh() }
             }
             row.setBackgroundColor(if (one.ticked) context.tint(0x1F) else 0)
             return row
@@ -203,6 +159,6 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
     }
 
     private companion object {
-        const val AT_ONCE = 4
+        const val AGAIN_MS = 30_000L
     }
 }

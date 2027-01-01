@@ -214,12 +214,18 @@
     <string name="picture_failed">This image cannot be used.</string>
     <string name="picture_for_none">Which folder is it for? In Explore, choose “Find a cover” for a folder first, then share the image again.</string>
     <string name="bare">Folders without a cover</string>
-    <string name="bare_looking">Looking for folders without a cover: %1$d of %2$d seen</string>
+    <string name="bare_looking">Looking for folders without a cover: %1$d of %2$d seen. You can leave meanwhile.</string>
     <string name="bare_none">Every folder has a cover.</string>
-    <string name="bare_failed">No answer from the NAS. The list is not complete.</string>
+    <string name="bare_failed">No answer from the NAS. The list is not complete. Goes on by itself.</string>
     <string name="bare_nothing">Nothing found. Tap to choose an image.</string>
     <string name="bare_no_answer">No answer from the web. Tap to try again.</string>
     <string name="bare_take">Use the cover found for %1$s</string>
+    <string name="bare_waits">To be searched</string>
+    <string name="bare_web_failed">No answer from MusicBrainz or the Cover Art Archive. Goes on by itself.</string>
+    <plurals name="bare_left">
+        <item quantity="one">%1$d folder, %2$d still to search. You can leave meanwhile.</item>
+        <item quantity="other">%1$d folders, %2$d still to search. You can leave meanwhile.</item>
+    </plurals>
     <plurals name="bare_count">
         <item quantity="one">%1$d folder. Tap it for other covers.</item>
         <item quantity="other">%1$d folders. Tap one for other covers.</item>

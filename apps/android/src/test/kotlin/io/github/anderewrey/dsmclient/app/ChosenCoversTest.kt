@@ -172,6 +172,29 @@ class ChosenCoversTest {
         assertTrue(isNear(Color.RED, offered("Other")))
     }
 
+    @Test fun `what was found and ticked is there again at once, after the list is left and the app restarted`() {
+        var main = open()
+        taps(text(R.string.bare))
+        until("the whole count") { texts(root()).any { it.startsWith("2 folders. ") } }
+        find(text(R.string.bare_take, "Other"))!!.performClick()
+        val asked = web.asked.size
+        fun again() {
+            taps(text(R.string.bare))
+            shows("Bare")
+            until("all of it") { texts(root()).count { it == "Album, Artist, 1999" } == 2 && texts(root()).any { it.startsWith("2 folders. ") } }
+            assertEquals(listOf(true, false), listOf("Bare", "Other").map { (find(text(R.string.bare_take, it)) as CheckBox).isChecked })
+            assertEquals(asked, web.asked.size)
+        }
+        (main.findViewById<ViewGroup>(R.id.explore).getChildAt(0) as ExploreView).back()
+        again()
+        screen!!.pause().stop().destroy()
+        nas.coversAsked.clear()
+        phone.restart()
+        main = open()
+        again()
+        assertTrue("nothing asked of the NAS either", nas.coversAsked.isEmpty())
+    }
+
     @Test fun `no proposal is ticked without the same artist, and a silent web is told`() {
         NasCovers.web = null
         val unsure = FakeWeb(mapOf("wrong" to Color.RED)) { listOf(wrong) }

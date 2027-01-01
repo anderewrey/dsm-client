@@ -9,6 +9,7 @@ import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -28,7 +29,7 @@ object NasLibrary {
 
     val limits = listOf(2, 5, 10, 20, 50)
 
-    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList, val chosen: ChosenCovers) {
+    private class Kept(val dir: File, var catalog: Catalog?, val cache: SongCache, val preloads: PreloadList, val chosen: ChosenCovers, val bare: BareFolders) {
         /** A list of the NAS that lost many songs: the user decides. */
         var doubtful: Catalog? = null
     }
@@ -65,6 +66,29 @@ object NasLibrary {
     /** The covers that the user chose. */
     fun chosen(context: Context): ChosenCovers? = kept(context)?.chosen
 
+    /** The folders without a cover, with what the web has for them. */
+    fun bare(context: Context): BareFolders? = kept(context)?.bare
+
+    private var looking: Job? = null
+
+    /** Goes on with the look for these folders, unless it runs: it lives as long as the app, not as the screen. */
+    @Synchronized
+    fun lookForBare(context: Context) {
+        val app = context.applicationContext
+        val kept = kept(app) ?: return
+        val catalog = kept.catalog ?: return
+        if (looking?.isActive == true) return
+        looking = scope.launch {
+            try {
+                val folders = catalog.holders.filter { kept.chosen.of(it) == null }.associateWith { Sought.of(it.substringAfterLast('/'), catalog.songsIn(it)) }
+                kept.bare.look(folders, { NasCovers.isBare(app, catalog, it) }, { NasCovers.web(app).propose(it) })
+                AppLog.add("covers: ${kept.bare.all.size} folders without one, ${kept.bare.progress}")
+            } catch (e: IOException) {
+                AppLog.add("covers: list not kept, ${e::class.simpleName}")
+            }
+        }
+    }
+
     private fun chosenOf(context: Context, nas: String) = File(context.noBackupFilesDir, "chosen-covers/${ScanStore.hash(SharedNas.keyOf(nas))}")
 
     /** The folder that waits for an image from the phone or from the browser: Android may stop the app meanwhile. */
@@ -89,7 +113,7 @@ object NasLibrary {
         val catalog = Catalog.load(File(dir, "songs"))
         if (catalog != null) AppLog.add("list: ${catalog.songs.size} songs from the phone")
         val cache = SongCache(ScanStore(File(dir, "scan")), MediaStore(File(dir, "media"))) { limit(app, it) }
-        return Kept(dir, catalog, cache, PreloadList(File(dir, "preload")), ChosenCovers(chosenOf(app, nas))).also {
+        return Kept(dir, catalog, cache, PreloadList(File(dir, "preload")), ChosenCovers(chosenOf(app, nas)), BareFolders(File(dir, "bare"))).also {
             kept = it
             versions.incrementAndGet()
         }
@@ -103,6 +127,8 @@ object NasLibrary {
         SyncJob.cancel(context)
         if (kept != null) PreloadJob.cancel(context)
         kept?.cache?.media?.clear() // One may be growing.
+        looking?.cancel()
+        looking = null
         kept = null
         lastEnd = null
         triedAt = 0
