@@ -54,7 +54,8 @@ last two play the start of two songs, then nothing. Its tab of folders stays emp
 ## When the network goes early in a song
 
 Seconds of sound the player could get, from what the app gave it. Each song has only its start on the phone, as after a scan; "all" is the
-whole song. 30 s songs have 320 kb/s and no cover. In each cell: with the network as fast as the
+whole song. Songs have 320 kb/s. Those of 30 s have no cover;
+that of the 3 min ones counts for 4 s too many in their partial figures. In each cell: with the network as fast as the
 emulator has it / with that of the author's phone on mobile data, 0.12 s for each part of 128 KB, which `mock-nas` imitates. One pass each,
 two for Musicolet; `play.py` now only plays the second.
 
