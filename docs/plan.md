@@ -311,6 +311,9 @@ players as a reference for interoperability. How to run them: `apps/android/READ
 
 - **Emulator, in the CI:** DSM Audio as it is, the real library, `mock-nas` with songs that can be played (`mock-nas music`), and a test player
   in another app. It goes through Binder, the kernel's reading ahead and Android's `MediaPlayer`, where the faults seen on the phone were.
+  - First finding, not corrected: of a prepared song with no cover inside, or a small one, 128 KB of the start are kept. Android's own reader
+    of tags (`MediaMetadataRetriever`) asks for 240 KB, so a player that uses it waits for the NAS, and fails without it. Musicolet asks for 48 KB
+    only, and is not concerned. To correct it: `ScanSync.startOf`, about 0.14 MB more for each such song.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** in progress, apart.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
