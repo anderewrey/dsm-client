@@ -447,7 +447,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope, private
             if (page.of.kind == Told.Kind.ALBUM || page.of.kind == Told.Kind.PLAYLIST) known[page.of] = (shown - page.of).flatMap { known[it].orEmpty() }
             val list = NasLibrary.preloads(context)
             toGo = list?.let { OnPhone.of(it.songs().mapNotNull(catalog::song), cache, null).missing } ?: 0
-            known.filterValues { it.isNotEmpty() }.mapValues { OnPhone.of(it.value, cache, list, PreloadJob.running?.current) }
+            known.filterValues { it.isNotEmpty() }.mapValues { OnPhone.of(it.value, cache, list, PreloadJob.running?.current.orEmpty()) }
         }
         NasLibrary.preloads(context)?.let {
             bar.max = it.asked
@@ -616,7 +616,7 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope, private
     private fun offer(name: CharSequence, songs: List<NasItem>) {
         val cache = NasLibrary.cache(context) ?: return
         if (songs.isEmpty()) return
-        val state = OnPhone.of(songs, cache, NasLibrary.preloads(context), PreloadJob.running?.current)
+        val state = OnPhone.of(songs, cache, NasLibrary.preloads(context), PreloadJob.running?.current.orEmpty())
         val sheet = Dialog(context)
         val content = LinearLayout(context).apply {
             orientation = VERTICAL

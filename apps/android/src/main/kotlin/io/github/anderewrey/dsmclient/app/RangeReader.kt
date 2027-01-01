@@ -6,6 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
@@ -269,13 +270,34 @@ fun fetchBlock(http: OkHttpClient, url: String, index: Long, blockSize: Int) =
 fun fetchRange(http: OkHttpClient, url: String, first: Long, last: Long): Block {
     val request = Request.Builder().url(url).header("Range", "bytes=$first-$last").build()
     http.newCall(request).execute().use { response ->
-        // An ended session answers 200 with a JSON error.
-        if (response.code != 206) throw NotAudioException()
-        val total = response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: throw NotAudioException()
+        val total = totalOf(response)
         val bytes = response.body!!.bytes()
         if (bytes.size.toLong() != minOf(last + 1, total) - first) throw NotAudioException()
         return Block(bytes, total)
     }
+}
+
+/** The same, each block of [blockSize] given to [each] as it comes, with its place. The rest is cancelled when [each] tells false. */
+fun fetchBlocks(http: OkHttpClient, url: String, first: Long, last: Long, blockSize: Int, each: (at: Long, Block) -> Boolean) {
+    val call = http.newCall(Request.Builder().url(url).header("Range", "bytes=$first-$last").build())
+    call.execute().use { response ->
+        val total = totalOf(response)
+        val body = response.body!!.source()
+        val end = minOf(last + 1, total)
+        var at = first
+        while (at < end) {
+            val bytes = body.readByteArray(minOf(blockSize.toLong(), end - at))
+            if (!each(at, Block(bytes, total))) return call.cancel()
+            at += bytes.size
+        }
+    }
+}
+
+/** The size of the song, from the answer for a part of it. */
+private fun totalOf(response: Response): Long {
+    // An ended session answers 200 with a JSON error.
+    if (response.code != 206) throw NotAudioException()
+    return response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull() ?: throw NotAudioException()
 }
 
 /**

@@ -5,8 +5,7 @@ package io.github.anderewrey.dsmclient.app
 
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** The songs that the user asked to have on the phone, still to download: by their ids, in order. Kept in [file] over a restart. */
 class PreloadList(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
@@ -61,8 +60,9 @@ class PreloadList(private val file: File, private val now: () -> Long = System::
     @Synchronized
     fun songs(): List<String> = waiting.toList()
 
+    /** The first one that is not in [but]. */
     @Synchronized
-    fun first(): String? = waiting.firstOrNull()
+    fun next(but: Set<String>): String? = waiting.firstOrNull { it !in but }
 
     @Synchronized
     operator fun contains(song: String) = song in waiting
@@ -79,148 +79,238 @@ class PreloadList(private val file: File, private val now: () -> Long = System::
 }
 
 /**
- * Downloads the songs of [list] whole into the [cache], one after the other. What is there already is not asked again, so it
- * can be stopped at any time. Nothing that was used since the list was begun leaves to make room: it stops there instead.
+ * Downloads the songs of [list] whole into the [cache], up to [threads] at once, in the order of the list. What is there already
+ * is not asked again, so it can be stopped at any time. Nothing that was used since the list was begun leaves to make room: it
+ * stops there instead.
  *
- * [fetch] gives a part of a song. [busy] tells that a player waits for the NAS: it goes first. [answers] looks for the NAS
- * after a failure, and throws when only the user can help.
+ * [fetch] asks for a part of a song, and gives its blocks as they come until it is told to stop: what came is kept, whatever
+ * happens to the rest. [busy] tells that a player waits for the NAS: it goes first, and what is under way is cut. [gentle] tells
+ * that one is only listening: one song at a time then. [answers] looks for the NAS after a failure, and throws when only the
+ * user can help.
  */
 class Preload(
     private val list: PreloadList,
     private val cache: SongCache,
     private val find: (String) -> NasItem?,
     private val busy: () -> Boolean = { false },
+    private val gentle: () -> Boolean = { false },
     private val log: (String) -> Unit = {},
+    private val threads: Int = 4,
     private val blockSize: Int = 128 * 1024,
     private val pauseMs: Long = 1000,
     private val patienceMs: Long = 10 * 60_000L,
     private val answers: () -> Boolean = { true },
-    private val fetch: (song: String, from: Long, to: Long) -> Block,
+    private val fetch: (song: String, from: Long, to: Long, each: (at: Long, Block) -> Boolean) -> Unit,
 ) {
     enum class End { DONE, FULL, STOPPED, FAILED, LOGIN }
 
+    /** LATER: another thread goes on with the song. */
+    private enum class Got { WHOLE, LATER, NO_ROOM, STOPPED }
+
+    /** A song that a thread has taken, and its size once known: room is kept for all of it. */
+    private class Taken(val song: NasItem, var total: Long = 0)
+
     @Volatile private var stopped = false
-    private val wake = Semaphore(0)
+
+    /** What ends it for all. */
+    @Volatile private var over: End? = null
+
+    /** The next song does not fit. Those under way do. */
+    @Volatile private var full = false
+
+    private val lock = Object()
+    private val taken = LinkedHashMap<String, Taken>() // By key. Guarded by lock, as what follows.
+    private var nudges = 0
+    private val gate = Any()
 
     /** The network or the NAS is gone: looked for again from time to time. */
     @Volatile var offline = false
         private set
 
-    /** The song that is being downloaded. */
-    @Volatile var current: String? = null
-        private set
+    /** The songs that are being downloaded. */
+    val current: Set<String> get() = synchronized(lock) { taken.keys.toSet() }
 
     /** Songs given up: the NAS answers, but not for them. */
     @Volatile var failed = 0
         private set
 
+    private val ends get() = stopped || over != null
+
     fun stop() {
         stopped = true
-        wake.release()
+        nudge()
     }
 
     /** There is a network again. */
-    fun nudge() = wake.release()
+    fun nudge() = synchronized(lock) {
+        nudges++
+        lock.notifyAll()
+    }
+
+    /** Less if something happened [since]. */
+    private fun pause(ms: Long, since: Int = synchronized(lock) { nudges }) = synchronized(lock) {
+        if (nudges == since && !stopped) lock.wait(ms)
+    }
 
     fun run(): End {
-        var tries = 0
-        while (!stopped) {
-            val key = list.first() ?: return End.DONE
-            val song = find(key)
-            if (song == null) { // Not on the NAS any more.
-                list.remove(listOf(key))
+        val others = List(threads - 1) { thread(name = "nas-preload-${it + 2}") { guarded { work(first = false) } } }
+        guarded { work(first = true) }
+        others.forEach(Thread::join)
+        offline = false
+        return if (stopped) End.STOPPED else over ?: if (full) End.FULL else End.DONE
+    }
+
+    /** Whatever happens to one thread, the others end, and the job with them. */
+    private fun guarded(work: () -> Unit) = try {
+        work()
+    } catch (e: Exception) {
+        log("preload: ${e::class.simpleName}")
+        over = End.FAILED
+        nudge()
+    }
+
+    private fun work(first: Boolean) {
+        while (!ends) {
+            // What a player listens to is not worth four songs at once.
+            val take = if (first || !gentle()) take() else null
+            if (take == null) {
+                val rest = synchronized(lock) { if (full) taken.size else list.left }
+                if (rest == 0 || full && !first) return
+                pause(pauseMs)
                 continue
             }
-            current = key
             try {
-                if (!download(song)) return if (stopped) End.STOPPED else End.FULL
-                list.remove(listOf(key))
-                tries = 0
+                complete(take, first)
+            } finally {
+                synchronized(lock) { taken -= take.song.key }
+                nudge()
+            }
+        }
+    }
+
+    /** The next song that no other thread has. */
+    private fun take(): Taken? {
+        synchronized(lock) {
+            while (!full) {
+                val key = list.next(taken.keys) ?: return null
+                val song = find(key)
+                if (song != null) return Taken(song).also { taken[key] = it }
+                list.remove(listOf(key)) // Not on the NAS any more.
+            }
+            return null
+        }
+    }
+
+    private fun complete(take: Taken, first: Boolean) {
+        val song = take.song
+        var tries = 0
+        while (!ends) {
+            try {
+                when (download(take, first)) {
+                    Got.WHOLE -> list.remove(listOf(song.key))
+                    Got.NO_ROOM -> full = true
+                    Got.LATER, Got.STOPPED -> Unit
+                }
+                return
             } catch (e: Exception) {
                 // The kind only: a message can quote the URL, which carries the session.
-                log("preload: $key failed, ${e::class.simpleName}")
+                log("preload: ${song.key} failed, ${e::class.simpleName}")
                 if (e is ChangedException) cache.media.drop(song)
-                try {
-                    if (!reach()) return if (stopped) End.STOPPED else End.FAILED
-                } catch (e: Exception) {
-                    log("preload: cannot go on, ${e::class.simpleName}")
-                    return End.LOGIN
-                }
+                if (!reach()) return
                 if (++tries >= TRIES) {
-                    failed++
-                    tries = 0
-                    list.remove(listOf(key))
+                    synchronized(lock) { failed++ }
+                    list.remove(listOf(song.key))
+                    return
                 }
             }
         }
-        return End.STOPPED
     }
 
-    /** Waits for the NAS. False when there is no going on. */
-    private fun reach(): Boolean {
+    /** Waits for the NAS: one thread looks for it, the others wait for that one. False when there is no going on. */
+    private fun reach(): Boolean = synchronized(gate) {
         val start = System.nanoTime()
         var pause = pauseMs
-        try {
-            while (!stopped) {
-                wake.drainPermits()
-                if (answers()) return true
-                if (!offline) log("preload: no answer from the NAS, waits")
-                offline = true
-                if ((System.nanoTime() - start) / 1_000_000 >= patienceMs) return false
-                if (!stopped) wake.tryAcquire(pause, TimeUnit.MILLISECONDS)
-                pause = minOf(pause * 2, MAX_PAUSE)
+        while (!ends) {
+            val since = synchronized(lock) { nudges }
+            val found = try {
+                answers()
+            } catch (e: Exception) {
+                log("preload: cannot go on, ${e::class.simpleName}")
+                over = End.LOGIN
+                nudge()
+                return false
             }
-            return false
-        } finally {
-            offline = false
-        }
-    }
-
-    /** False without room for it, or when stopped. True also when the user does not want it any more. */
-    private fun download(song: NasItem): Boolean {
-        val store = cache.media
-        if (store.hasWhole(song)) return true
-        var first: Block? = null
-        val total = store.totalOf(song) ?: fetch(song.key, 0, STEP * blockSize - 1L).let {
-            first = it
-            it.total
-        }
-        if (!cache.roomToPreload(song, store.lacks(song, total), list.since)) return false
-        val media = store.keep(song, total) ?: return false
-        try {
-            // Cleared by the user just before.
-            if (song.key !in list) {
-                cache.clear(song)
+            if (found) {
+                offline = false
                 return true
             }
-            first?.let { media.writeAll(0, it) }
-            while (!media.dropped) {
-                val from = media.missing(0) ?: return true
-                if (stopped) return false
+            if (!offline) log("preload: no answer from the NAS, waits")
+            offline = true
+            if ((System.nanoTime() - start) / 1_000_000 >= patienceMs) {
+                over = End.FAILED
+                nudge()
+                return false
+            }
+            pause(pause, since)
+            pause = minOf(pause * 2, MAX_PAUSE)
+        }
+        false
+    }
+
+    /** Opens [take] to write it, with room for what it lacks beside what the other songs under way still lack. Null without room. */
+    private fun hold(take: Taken, total: Long): MediaStore.Media? = synchronized(lock) {
+        val store = cache.media
+        val others = taken.values.sumOf { if (it === take || it.total == 0L) 0 else store.lacks(it.song, it.total) }
+        if (!cache.roomToPreload(take.song, store.lacks(take.song, total) + others, list.since)) return null
+        store.keep(take.song, total)?.also { take.total = total }
+    }
+
+    /** WHOLE also when the user does not want it any more. */
+    private fun download(take: Taken, first: Boolean): Got {
+        val song = take.song
+        val store = cache.media
+        if (store.hasWhole(song)) return Got.WHOLE
+        var media: MediaStore.Media? = null
+        try {
+            store.totalOf(song)?.let { media = hold(take, it) ?: return Got.NO_ROOM }
+            while (true) {
+                if (media != null && song.key !in list) {
+                    // Cleared by the user just before.
+                    cache.clear(song)
+                    return Got.WHOLE
+                }
+                if (media?.dropped == true) return Got.WHOLE
+                val from = media.let { if (it == null) 0L else it.missing(0) ?: return Got.WHOLE }
+                if (ends) return Got.STOPPED
+                if (later(first)) return Got.LATER
                 if (busy()) {
-                    wake.tryAcquire(pauseMs, TimeUnit.MILLISECONDS)
+                    pause(pauseMs)
                     continue
                 }
-                var to = from + 1
-                while (to < media.blocks && to < from + STEP && !media.has(to)) to++
-                media.writeAll(from, fetch(song.key, from * blockSize, minOf(to * blockSize, total) - 1))
+                var to = from + STEP
+                media?.let { known ->
+                    to = from + 1
+                    while (to < known.blocks && to < from + STEP && !known.has(to)) to++
+                }
+                var room = true
+                fetch(song.key, from * blockSize, to * blockSize - 1) { at, block ->
+                    val now = media ?: hold(take, block.total)?.also { media = it }
+                    if (now == null) room = false else now.write(at / blockSize, block)
+                    now != null && !now.dropped && song.key in list && !ends && !busy() && !later(first)
+                }
+                if (!room) return Got.NO_ROOM
             }
-            return true
         } finally {
-            media.release()
+            media?.release()
         }
     }
 
-    /** From block [first] on. */
-    private fun MediaStore.Media.writeAll(first: Long, part: Block) {
-        for (at in part.bytes.indices step blockSize) {
-            write(first + at / blockSize, Block(part.bytes.copyOfRange(at, minOf(at + blockSize, part.bytes.size)), part.total))
-        }
-    }
+    /** One song at a time from now on: the first thread takes this one when its turn comes. Unless it takes no more songs. */
+    private fun later(first: Boolean) = !first && !full && gentle()
 
     private companion object {
-        /** Blocks asked for at once: 1 MB. */
-        const val STEP = 8
+        /** Blocks asked for at once: 4 MB. Measured at home: four songs at once by 4 MB come twice as fast as one by 1 MB. */
+        const val STEP = 32
         const val TRIES = 3
         const val MAX_PAUSE = 60_000L
     }

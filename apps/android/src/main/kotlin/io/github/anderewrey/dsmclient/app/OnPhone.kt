@@ -36,7 +36,7 @@ data class OnPhone(
     val part get() = if (full) 1f else if (empty) 0f else (bytes.toFloat() / (bytes + missing).coerceAtLeast(1)).coerceIn(0.05f, 0.95f)
 
     companion object {
-        fun of(songs: Collection<NasItem>, cache: SongCache, list: PreloadList?, running: String? = null): OnPhone {
+        fun of(songs: Collection<NasItem>, cache: SongCache, list: PreloadList?, running: Set<String> = emptySet()): OnPhone {
             var whole = 0
             var waiting = 0
             var bytes = 0L
@@ -53,7 +53,7 @@ data class OnPhone(
                 missing += lacks
                 if (list != null && song.key in list) waiting++ else toAsk += lacks
             }
-            return OnPhone(songs.size, whole, waiting, bytes, missing, running != null && songs.any { it.key == running }, toAsk)
+            return OnPhone(songs.size, whole, waiting, bytes, missing, songs.any { it.key in running }, toAsk)
         }
     }
 }

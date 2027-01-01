@@ -56,9 +56,12 @@ class PreloadJob : JobService() {
         val cache = NasLibrary.cache(app) ?: return Preload.End.STOPPED
         val preload = Preload(
             list, cache, find = { NasLibrary.catalog(app)?.song(it) }, log = AppLog::add,
-            busy = { SystemClock.elapsedRealtime() - SharedNas.waitedAt < QUIET_MS },
+            busy = { SharedNas.playerWaits || SystemClock.elapsedRealtime() - SharedNas.waitedAt < QUIET_MS },
+            gentle = { SystemClock.elapsedRealtime() - SharedNas.readAt < LISTENING_MS },
             answers = { SharedNas.answers(app) },
-        ) { song, from, to -> fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to) }
+        ) { song, from, to, each ->
+            fetchBlocks(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to, blockSize = 128 * 1024, each)
+        }
         running = preload
         if (stopped) preload.stop()
         val start = SystemClock.elapsedRealtime()
@@ -110,6 +113,7 @@ class PreloadJob : JobService() {
         private const val CHANNEL = "nas_preload"
         private const val SHOW_MS = 2000L
         private const val QUIET_MS = 3000L
+        private const val LISTENING_MS = 15_000L
 
         /** The one that runs now. */
         @Volatile var running: Preload? = null
