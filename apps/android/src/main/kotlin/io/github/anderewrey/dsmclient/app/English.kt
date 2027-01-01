@@ -33,5 +33,7 @@ object English {
 
     fun clock(at: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ENGLISH).format(Date(at))
 
+    fun day(at: Long): String = SimpleDateFormat("MMMM d, yyyy", Locale.ENGLISH).format(Date(at))
+
     fun date(at: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ENGLISH).format(Date(at))
 }

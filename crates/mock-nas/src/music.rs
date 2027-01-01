@@ -44,6 +44,8 @@ enum Failure {
 struct State {
     failure: Failure,
     delay: Duration,
+    /// As while the NAS indexes its songs again.
+    empty: bool,
     /// The parts of songs asked for: id, first byte, last byte.
     streams: Vec<(String, u64, u64)>,
 }
@@ -78,6 +80,7 @@ impl Music {
             state: Mutex::new(State {
                 failure: Failure::None,
                 delay: Duration::ZERO,
+                empty: false,
                 streams: Vec::new(),
             }),
         }
@@ -89,7 +92,9 @@ impl Music {
         match (request.path.rsplit('/').next()?, method) {
             ("folder.cgi", "list") => Some(self.folder(request)),
             ("song.cgi", "list") => {
-                let songs = self.songs.iter().map(Song::json).collect();
+                let empty = self.state.lock().unwrap().empty;
+                let songs = self.songs.iter().filter(|_| !empty);
+                let songs = songs.map(Song::json).collect();
                 Some(page(request, "songs", songs, json!({})))
             }
             ("stream.cgi", "stream") => {
@@ -121,7 +126,7 @@ impl Music {
         }
     }
 
-    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…`, `/control/streams`
+    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&songs=all|none`, `/control/streams`
     /// (what was asked since the last time), `/control/file?id=…`.
     pub(crate) fn control(&self, request: &Request) -> Option<Reply> {
         let mut state = self.state.lock().unwrap();
@@ -135,6 +140,11 @@ impl Music {
                 }
                 if let Ok(ms) = request.param("delay_ms").parse() {
                     state.delay = Duration::from_millis(ms);
+                }
+                match request.param("songs") {
+                    "all" => state.empty = false,
+                    "none" => state.empty = true,
+                    _ => {}
                 }
                 Value::Null
             }

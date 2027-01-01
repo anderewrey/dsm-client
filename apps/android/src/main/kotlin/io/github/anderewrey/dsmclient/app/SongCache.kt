@@ -56,6 +56,10 @@ class SongCache(
     @Synchronized
     fun clear(song: NasItem) = media.remove(song)
 
+    /** The same for songs not used for long. */
+    @Synchronized
+    fun clear(unused: MediaStore.Unused) = media.remove(unused)
+
     /** The same for parts of [song], to prepare it. */
     @Synchronized
     fun roomToScan(song: NasItem, bytes: Long): Boolean {

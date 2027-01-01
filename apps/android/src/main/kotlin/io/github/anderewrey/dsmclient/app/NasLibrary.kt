@@ -97,13 +97,13 @@ object NasLibrary {
         versions.incrementAndGet()
     }
 
-    /** Asks the NAS again in the background, if the list is old. */
-    fun refresh(context: Context) {
+    /** Asks the NAS again in the background, if the list is old, or at once when the user has [opened] the app on a network without a limit. */
+    fun refresh(context: Context, opened: Boolean = false) {
         val app = context.applicationContext
         scope.launch {
             try {
                 val old = System.currentTimeMillis() - ((kept(app)?.doubtful ?: catalog(app))?.at ?: 0)
-                if (old in 0..if (SharedNas.unmetered(app)) STALE_MS else STALE_METERED_MS) return@launch
+                if (old in 0..if (!SharedNas.unmetered(app)) STALE_METERED_MS else if (opened) TRY_MS else STALE_MS) return@launch
                 if (!turn()) return@launch
                 update(app)
                 if (Sync(app).on) SyncJob.start(app, shown = false)
@@ -198,6 +198,13 @@ object NasLibrary {
         if (now.cache.used < parts + played) {
             AppLog.add("cache: ${(parts - now.cache.scan.used) / 1_000_000} MB of parts and ${(played - now.cache.media.used) / 1_000_000} MB of songs left the phone")
         }
+    }
+
+    /** What is to be decided before [songs] are preloaded, with those already waiting. Null when nothing is. */
+    fun above(context: Context, songs: Collection<NasItem>): Above? {
+        val now = kept(context) ?: return null
+        val waiting = now.preloads.songs().mapNotNull { now.catalog?.song(it) }
+        return Above.of(now.cache, (songs + waiting).distinctBy(NasItem::key), Sync(context).limitGb * GB, home(context).usableSpace - LEFT_FREE, limits)
     }
 
     /** What the songs kept may take on disk: the user's limit, or less when the phone is short of room. */

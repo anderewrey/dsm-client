@@ -6,6 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -115,6 +116,36 @@ class PreloadTest {
         assertEquals(SongCache.Here.WHOLE, here(4))
         assertEquals(SongCache.Here.NOT, here(5))
         assertEquals(2, list.left)
+    }
+
+    @Test fun `a preload that would pass the threshold is known before, with what to do`() {
+        fun above(vararg n: Int, threshold: Long = 1_500_000, room: Long = 1_000_000_000_000) =
+            Above.of(cache, n.map(::item), threshold, room, steps = listOf(2, 5))
+        for (n in 1..3) {
+            add(n)
+            preload().run()
+            time += 1000
+        }
+        assertNull("it fits", above(4, threshold = 2_000_000))
+        assertNull("nothing to add", above(1, 2, 3, threshold = 1_000_000))
+        val one = above(3, 4, 5)!!
+        assertEquals(listOf(3 * 400_500L, 2 * 400_500L), listOf(one.used, one.adds))
+        assertEquals(2, one.raise)
+        assertEquals("the oldest, no more than it takes", listOf(item(1).version, item(2).version), one.unused!!.names)
+        assertEquals(time - 2000, one.unused!!.usedAt)
+        assertNull("all would not be enough", above(4, 5, 6, threshold = 1_000_000)!!.unused)
+        assertNull("no room on the phone", above(4, 5, room = 500_000)!!.raise)
+
+        limit = 1_500_000
+        cache.clear(one.unused!!)
+        add(3, 4, 5)
+        assertEquals(Preload.End.DONE, preload().run())
+        assertEquals(listOf(3, 4, 5), (1..6).filter { here(it) == SongCache.Here.WHOLE })
+    }
+
+    @Test fun `what to set for a large preload`() {
+        fun raise(gb: Long) = Above.of(cache, listOf(NasItem("x", "x.mp3", "audio/mpeg", size = gb * Above.GB)), Above.GB, 1000 * Above.GB, listOf(2, 5, 10, 20, 50))!!.raise
+        assertEquals(listOf(5, 20, 50, 60), listOf(3L, 11L, 50L, 51L).map(::raise))
     }
 
     @Test fun `a lost NAS is waited for, a song it refuses is left out`() {

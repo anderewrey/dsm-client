@@ -15,7 +15,7 @@ It does not play music, and installs nothing on the NAS.
 
 The app has three screens. **Home**: the login, and the preparation of the songs for a faster scan. **Explore**: what Audio Station
 answers right now, beside what the app offers to the players and what they last asked for, to tell where a problem comes from.
-**Settings**: what a player is told when a song cannot be read, the size of the one cache and a button to clear it, the network allowed, **Debug** (the log, and a measure of the download speed), the logout. The app is in English only. It plays nothing.
+**Settings**: what a player is told when a song cannot be read, the size of the one cache and a button to clear it, the network allowed, **Debug** (the log), the logout. The app is in English only. It plays nothing.
 
 | Player | State |
 |---|---|
@@ -39,6 +39,7 @@ see `players/README.md`.
   those preloaded in Explore, song by song or by folder, album, artist or playlist. A song left before its end is kept in part, and goes on the
   next time. A preloaded song follows the same clean-up as the others; it is not protected, and a folder is not followed: what is added to it later is not
   preloaded by itself.
+- A preload that would pass "Clean up above" asks first: raise it, or clear the songs used least recently. Nothing is cleaned for it unasked when it starts.
 - In Explore, the songs of an artist or of an album come from the list kept on the phone, by their tags. Where Audio Station groups them otherwise, the
   NAS is asked, one row at a time. Playlists always take the NAS.
 - A song is kept once the player reads on for more than 3 seconds. The next song of the player is not downloaded before its turn.
@@ -77,7 +78,8 @@ it, that code is not compiled. The log masks the addresses of the NAS and the se
   players, are not in it.
 - `emulator/test.sh`: the whole app in an emulator, as the players see it. A test player (`testplayer`, another app) lists, scans, shows covers
   and plays songs of `mock-nas`, through Android, with airplane mode, a NAS that fails, and the change from Wi-Fi
-  to mobile data and back, where the address at home says nothing. Needs an emulator without Google Play; how
+  to mobile data and back, where the address at home says nothing. It also touches the screens as a person does, and copies songs with
+  Android's Files. Needs an emulator without Google Play; how
   to build for it is at the top of the script. The CI runs it at each push.
 - `players/run.sh`: real open source players (Auxio, Symphony, mpv, VLC, Fermata) on the app in an emulator, each through the same scenario.
   What each one does is in `players/README.md`. Not run at each push.
@@ -127,7 +129,6 @@ over the app.
 | `ShareService` | Keeps the app alive while a player reads |
 | `SharedNas`, `KeystoreSecretStore` | The dsm-client of the process, and its secrets, encrypted |
 | `FolderCovers` | The cover of a folder, asked of the NAS when a player looks for `folder.jpg` |
-| `SpeedActivity`, `SpeedTest` | Measure how fast songs come, one or several at once, by requests of several sizes |
 | `MainActivity`, `DebugActivity`, `AppLog` | The screens and the log |
 | `English` | Sizes and dates in English, whatever the language of the phone |
 | `ExploreView`, `NasReport`, `PlayerCalls` | The Explore screen, what it asks of the NAS, and what the players asked of the app |

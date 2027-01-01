@@ -4,11 +4,13 @@
 package io.github.anderewrey.dsmclient.app
 
 import android.content.Intent
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.runBlocking
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -38,7 +40,11 @@ object Nas {
 
     private fun order(order: String) = SharedNas.http.newCall(Request.Builder().url("$url/control/$order").build()).execute().use { it.body!!.bytes() }
 
-    fun works(delayMs: Int = 0) = run { order("set?failure=none&delay_ms=$delayMs") }
+    fun works(delayMs: Int = 0) = run { order("set?failure=none&songs=all&delay_ms=$delayMs") }
+    fun losesItsSongs() = run { order("set?songs=none") }
+
+    /** Null for the one of [Phone.logsIn]. */
+    fun password(new: String?) = run { order("password?is=${new.orEmpty()}") }
     fun goesDown() = run { order("set?failure=down") }
     fun endsSessions() = run { order("end_sessions") }
 
@@ -89,6 +95,12 @@ object Phone {
         NasLibrary.Sync(app).unread = choice
     }
 
+    /** Keeps these songs whole, as Preload does. */
+    fun preloads(vararg songs: Int) {
+        PreloadJob.add(app, songs.map(::item))
+        until("${songs.toList()} are whole", 60, { PreloadJob.status(app) }) { songs.all(::keepsWhole) }
+    }
+
     /** What the button of Home does. */
     fun prepares() {
         NasLibrary.Sync(app).on = true
@@ -99,8 +111,11 @@ object Phone {
     /** As after a while without the app: only what is on disk is left. */
     fun forgetsMemory() = SharedNas.blocks.clear()
 
-    fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(TestRunner.current.uiAutomation.executeShellCommand(command)).use { String(it.readBytes()) }
+    fun shell(command: String): String {
+        val (out, into) = TestRunner.current.uiAutomation.executeShellCommandRw("sh")
+        ParcelFileDescriptor.AutoCloseOutputStream(into).use { it.write(command.toByteArray()) }
+        return ParcelFileDescriptor.AutoCloseInputStream(out).use { String(it.readBytes()) }
+    }
 
     /** From Wi-Fi to mobile data, or back, until the app is told. */
     fun wifi(on: Boolean) {
@@ -122,6 +137,51 @@ object Phone {
         val network = app.getSystemService(android.net.ConnectivityManager::class.java)
         if (on) until("no network", 30) { SharedNas.cutOff(app) } else until("a network", 60) { network.activeNetwork != null }
     }
+}
+
+/** What is on the screen, whatever the app, as a person sees and touches it. */
+object Screen {
+    private val automation get() = TestRunner.current.uiAutomation
+
+    private fun nodes(node: AccessibilityNodeInfo? = automation.rootInActiveWindow): List<AccessibilityNodeInfo> =
+        if (node == null) emptyList() else listOf(node) + (0 until node.childCount).flatMap { nodes(node.getChild(it)) }
+
+    private val AccessibilityNodeInfo.labels get() = listOfNotNull(text, contentDescription).map(CharSequence::toString)
+
+    fun texts() = nodes().filter { it.isVisibleToUser }.flatMap { it.labels }
+
+    fun shows(text: String, seconds: Int = 30) = until("the screen shows $text", seconds, ::texts) { texts().any { text in it } }
+
+    fun opens() {
+        Phone.shell("am start -W --activity-clear-task -n ${app.packageName}/${MainActivity::class.java.name}")
+    }
+
+    fun taps(text: String, long: Boolean = false) = taps(Regex(Regex.escape(text)), long)
+
+    /** Touches what has this label, further down or up if need be. */
+    fun taps(label: Regex, long: Boolean = false) {
+        var tries = 0
+        var down = true
+        var before = emptyList<String>()
+        until("$label to touch", 30, ::texts) {
+            val node = nodes().find { it.isVisibleToUser && it.labels.any(label::matches) }
+            if (node != null) {
+                val (x, y) = Rect().apply(node::getBoundsInScreen).run { centerX() to centerY() }
+                Phone.shell("input swipe $x $y $x $y ${if (long) 2000 else 50}")
+            } else if (++tries % 20 == 0) {
+                val (width, height) = app.resources.displayMetrics.run { widthPixels to heightPixels }
+                // Nothing new since the last time: that was the end of the list.
+                if (texts() == before) down = !down
+                before = texts()
+                val (from, to) = (height * 2 / 3 to height / 3).let { if (down) it else it.second to it.first }
+                Phone.shell("input swipe ${width / 2} $from ${width / 2} $to 300")
+            }
+            node != null
+        }
+        Thread.sleep(1000)
+    }
+
+    fun types(text: String) = Phone.shell("input text ${text.replace(" ", "%s")}")
 }
 
 /** The other app, that reads the music as real players do: `testplayer`. */

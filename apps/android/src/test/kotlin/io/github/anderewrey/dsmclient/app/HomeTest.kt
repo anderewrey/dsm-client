@@ -4,6 +4,7 @@
 package io.github.anderewrey.dsmclient.app
 
 import android.app.Application
+import android.net.ConnectivityManager
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
@@ -69,6 +71,19 @@ class HomeTest {
         view<Button>(R.id.tab_explore).performClick()
         assertTrue(screen.get().findViewById<android.view.ViewGroup>(R.id.explore).getChildAt(0) is ExploreView)
         assertEquals(3, kept)
+    }
+
+    @Test fun `coming back to the app on Wi-Fi asks for the list at once`() {
+        screen.pause().stop()
+        val connectivity = phone.app.getSystemService(ConnectivityManager::class.java)
+        shadowOf(connectivity).setActiveNetworkInfo(connectivity.getNetworkInfo(ConnectivityManager.TYPE_WIFI))
+        nas.listed = nas.files.drop(1)
+        phone.pass(120)
+        Thread.sleep(100)
+        assertEquals(3, NasLibrary.catalog(phone.app)!!.files.size)
+        screen.start().resume()
+        until("the new list") { NasLibrary.catalog(phone.app)!!.files.size == 2 }
+        assertEquals(2, kept)
     }
 
     @Test fun `a list that lost everything waits for the user, and the songs stay`() {

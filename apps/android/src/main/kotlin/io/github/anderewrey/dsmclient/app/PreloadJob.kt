@@ -22,35 +22,35 @@ import kotlin.concurrent.thread
 /** Runs [Preload] with the screen off, in the way of [SyncJob]. */
 class PreloadJob : JobService() {
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var stopped = false
 
     override fun onStartJob(params: JobParameters): Boolean {
         AppLog.init(applicationContext)
-        stopped = false
-        show(params)
+        val run = runs.begin(SyncJob.numberOf(params))
+        show(params, run)
         thread(name = "nas-preload") {
-            val end = try {
-                work()
-            } catch (e: Exception) {
-                AppLog.add("preload: ${e::class.simpleName}")
-                Preload.End.FAILED
+            var end = Preload.End.STOPPED
+            runs.work(run) {
+                end = try {
+                    work(run)
+                } catch (e: Exception) {
+                    AppLog.add("preload: ${e::class.simpleName}")
+                    Preload.End.FAILED
+                }
+                // To go on would take the user: more room, a login.
+                if (end == Preload.End.FULL || end == Preload.End.LOGIN) NasLibrary.preloads(applicationContext)?.clear()
+                lastEnd = end
+                running = null
             }
-            val list = NasLibrary.preloads(applicationContext)
-            // To go on would take the user: more room, a login.
-            if (end == Preload.End.FULL || end == Preload.End.LOGIN) list?.clear()
-            lastEnd = end
-            running = null
-            main.removeCallbacksAndMessages(null)
-            if (!stopped) {
+            if (!run.told) {
                 jobFinished(params, end == Preload.End.FAILED)
                 // Added just as it ended.
-                if (end == Preload.End.DONE && (list?.left ?: 0) > 0) main.post { start(applicationContext) }
+                if (end == Preload.End.DONE && (NasLibrary.preloads(applicationContext)?.left ?: 0) > 0) main.post { start(applicationContext) }
             }
         }
         return true
     }
 
-    private fun work(): Preload.End {
+    private fun work(run: Runs.Run): Preload.End {
         val app = applicationContext
         val list = NasLibrary.preloads(app) ?: return Preload.End.STOPPED
         val cache = NasLibrary.cache(app) ?: return Preload.End.STOPPED
@@ -63,7 +63,7 @@ class PreloadJob : JobService() {
             fetchBlocks(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to, blockSize = 128 * 1024, each)
         }
         running = preload
-        if (stopped) preload.stop()
+        run.stopsBy(preload::stop)
         val start = SystemClock.elapsedRealtime()
         val before = list.left
         val used = cache.media.used
@@ -78,9 +78,7 @@ class PreloadJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        stopped = true
-        running?.stop()
-        main.removeCallbacksAndMessages(null)
+        runs.stop(SyncJob.numberOf(params))
         val reason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.stopReason else 0
         AppLog.add("preload: stopped by Android, reason $reason")
         val list = NasLibrary.preloads(this) ?: return false
@@ -89,7 +87,7 @@ class PreloadJob : JobService() {
     }
 
     /** Android asks for it when the user started the job. */
-    private fun show(params: JobParameters) {
+    private fun show(params: JobParameters, run: Runs.Run) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !params.isUserInitiatedJob) return
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.preload_channel), NotificationManager.IMPORTANCE_LOW))
@@ -104,7 +102,7 @@ class PreloadJob : JobService() {
             .setOngoing(true).setOnlyAlertOnce(true)
             .build()
         setNotification(params, NOTIFICATION, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
-        main.postDelayed({ if (!stopped) show(params) }, SHOW_MS)
+        main.postDelayed({ if (!run.told && !run.over) show(params, run) }, SHOW_MS)
     }
 
     companion object {
@@ -114,6 +112,11 @@ class PreloadJob : JobService() {
         private const val SHOW_MS = 2000L
         private const val QUIET_MS = 3000L
         private const val LISTENING_MS = 15_000L
+
+        private val runs = Runs()
+
+        /** One may still write on the phone. */
+        val active get() = runs.active
 
         /** The one that runs now. */
         @Volatile var running: Preload? = null
@@ -135,16 +138,16 @@ class PreloadJob : JobService() {
         /** Goes on with what is left. */
         fun start(context: Context) {
             val list = NasLibrary.preloads(context) ?: return
-            if (running != null || list.left == 0) return
+            if (runs.going || list.left == 0) return
             SyncJob.schedule(context, JOB, PreloadJob::class.java, shown = true, bytes = list.left * SONG, name = "preload")
         }
 
         /** Another network may be allowed now. */
         fun restart(context: Context) {
-            running?.stop()
+            runs.halt()
             context.getSystemService(JobScheduler::class.java).cancel(JOB)
             thread {
-                while (running != null) Thread.sleep(50)
+                while (runs.active) Thread.sleep(50)
                 start(context)
             }
         }
@@ -157,7 +160,7 @@ class PreloadJob : JobService() {
         /** What is downloaded stays. */
         fun cancel(context: Context) {
             NasLibrary.preloads(context)?.clear()
-            running?.stop()
+            runs.halt()
             lastEnd = null
             context.getSystemService(JobScheduler::class.java).cancel(JOB)
         }

@@ -19,6 +19,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.SystemClock
 import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
@@ -31,30 +32,29 @@ import kotlin.concurrent.thread
  */
 class SyncJob : JobService() {
     private val main = Handler(Looper.getMainLooper())
-    @Volatile private var sync: ScanSync? = null
-    @Volatile private var stopped = false
 
     override fun onStartJob(params: JobParameters): Boolean {
         AppLog.init(applicationContext)
-        stopped = false
-        show(params)
+        val run = runs.begin(numberOf(params))
+        show(params, run)
         thread(name = "nas-sync-job") {
-            val end = try {
-                work()
-            } catch (e: Exception) {
-                AppLog.add("sync: ${e::class.simpleName}")
-                ScanSync.End.FAILED
+            var end = ScanSync.End.STOPPED
+            runs.work(run) {
+                end = try {
+                    work(run)
+                } catch (e: Exception) {
+                    AppLog.add("sync: ${e::class.simpleName}")
+                    ScanSync.End.FAILED
+                }
+                NasLibrary.sync = null
+                NasLibrary.lastEnd = end
             }
-            NasLibrary.sync = null
-            sync = null
-            NasLibrary.lastEnd = end
-            main.removeCallbacksAndMessages(null)
-            if (!stopped) jobFinished(params, end == ScanSync.End.FAILED)
+            if (!run.told) jobFinished(params, end == ScanSync.End.FAILED)
         }
         return true
     }
 
-    private fun work(): ScanSync.End {
+    private fun work(run: Runs.Run): ScanSync.End {
         val app = applicationContext
         val store = NasLibrary.store(app) ?: return ScanSync.End.STOPPED
         if (NasLibrary.catalog(app) == null) runBlocking { NasLibrary.update(app) }
@@ -65,9 +65,8 @@ class SyncJob : JobService() {
             gentle = { SystemClock.elapsedRealtime() - SharedNas.readAt < LISTENING_MS },
             answers = { SharedNas.answers(app) },
         ) { song, from, to -> fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to) }
-        this.sync = sync
         NasLibrary.sync = sync
-        if (stopped) sync.stop()
+        run.stopsBy(sync::stop)
         val start = SystemClock.elapsedRealtime()
         val before = songs.count(store::wants)
         val used = store.used
@@ -79,9 +78,7 @@ class SyncJob : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        stopped = true
-        sync?.stop()
-        main.removeCallbacksAndMessages(null)
+        runs.stop(numberOf(params))
         val reason = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.stopReason else 0
         AppLog.add("sync: stopped by Android, reason $reason")
         val byUser = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && reason == JobParameters.STOP_REASON_USER
@@ -90,13 +87,14 @@ class SyncJob : JobService() {
     }
 
     /** Android asks for it when the user started the job. */
-    private fun show(params: JobParameters) {
+    private fun show(params: JobParameters, run: Runs.Run) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !params.isUserInitiatedJob) return
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.sync_channel), NotificationManager.IMPORTANCE_LOW))
         val store = NasLibrary.store(this)
         val songs = NasLibrary.catalog(this)?.files.orEmpty()
         val prepared = if (store == null) 0 else songs.count(store::has)
+        val sync = NasLibrary.sync
         val open = packageManager.getLaunchIntentForPackage(packageName) ?: Intent()
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -114,7 +112,7 @@ class SyncJob : JobService() {
             .setOngoing(true).setOnlyAlertOnce(true)
             .build()
         setNotification(params, NOTIFICATION, notification, JOB_END_NOTIFICATION_POLICY_REMOVE)
-        main.postDelayed({ if (!stopped) show(params) }, SHOW_MS)
+        main.postDelayed({ if (!run.told && !run.over) show(params, run) }, SHOW_MS)
     }
 
     companion object {
@@ -125,10 +123,18 @@ class SyncJob : JobService() {
         private const val QUIET_MS = 3000L
         private const val LISTENING_MS = 15_000L
 
+        private val runs = Runs()
+
+        /** One may still write on the phone. */
+        val active get() = runs.active
+
+        /** Each call of [schedule] has its own, for [Runs]. */
+        fun numberOf(params: JobParameters) = params.extras.getLong("number")
+
         /** [shown] when the user asked for it on the screen: only then does Android allow the long form. */
         fun start(context: Context, shown: Boolean) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
-            if (NasLibrary.sync != null || !shown && scheduler.getPendingJob(JOB) != null) return
+            if (runs.going || !shown && scheduler.getPendingJob(JOB) != null) return
             val catalog = NasLibrary.catalog(context)
             val store = NasLibrary.store(context) ?: return
             val left = catalog?.files?.count(store::wants)
@@ -145,7 +151,8 @@ class SyncJob : JobService() {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             val wifiOnly = NasLibrary.Sync(context).wifiOnly
             // One minute more after each failure, instead of twice as long, up to hours.
-            fun job() = JobInfo.Builder(id, ComponentName(context, service)).setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_LINEAR)
+            fun job() = JobInfo.Builder(id, ComponentName(context, service))
+                .setExtras(PersistableBundle().apply { putLong("number", SystemClock.elapsedRealtimeNanos()) }).setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_LINEAR)
             if (shown && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     .apply { if (wifiOnly) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
@@ -160,7 +167,7 @@ class SyncJob : JobService() {
         }
 
         fun cancel(context: Context) {
-            NasLibrary.sync?.stop()
+            runs.halt()
             context.getSystemService(JobScheduler::class.java).cancel(JOB)
         }
     }
