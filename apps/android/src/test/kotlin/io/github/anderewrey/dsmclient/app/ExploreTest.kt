@@ -24,6 +24,18 @@ class ExploreTest {
         assertEquals(1 to 9, answer.items.size to answer.total)
     }
 
+    @Test fun `a name that begins with brackets comes first, and accents change nothing`() {
+        fun order(of: Told.Kind, items: List<Told>) = NasReport.ordered(Told(of, ""), items).map { it.title }
+        // As the NAS sorts them: the brackets left out.
+        val names = listOf("Elbow", "Étoile", "()Mix", "mono", "Zappa", "(a)", "1994", "_old")
+        for ((of, kind) in listOf(Told.Kind.FOLDER to Told.Kind.FOLDER, Told.Kind.ALBUMS to Told.Kind.ALBUM, Told.Kind.ARTISTS to Told.Kind.ARTIST, Told.Kind.PLAYLISTS to Told.Kind.PLAYLIST))
+            assertEquals(listOf("()Mix", "(a)", "1994", "_old", "Elbow", "Étoile", "mono", "Zappa"), order(of, names.map { Told(kind, it) }))
+        val songs = listOf(Told(Told.Kind.SONG, "A", "1", "/m/2.mp3"), Told(Told.Kind.SONG, "B", "2", "/m/1.mp3"))
+        assertEquals(listOf("z", "B", "A"), order(Told.Kind.FOLDER, songs + Told(Told.Kind.FOLDER, "z")))
+        assertEquals(listOf("A", "B"), order(Told.Kind.ALBUM, songs))
+        assertEquals(listOf("A", "B"), order(Told.Kind.PLAYLIST, songs))
+    }
+
     @Test fun `tells what one side lacks`() {
         assertEquals(listOf("b", "a") to listOf("c"), NasReport.differences(listOf("a", "b", "a"), listOf("a", "c")))
     }

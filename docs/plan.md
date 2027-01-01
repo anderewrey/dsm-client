@@ -239,6 +239,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
   - Clearing takes the sound and keeps the start and the end, so tags and covers still show.
   - Without the NAS, Explore shows the list kept on the phone, except playlists.
+  - Explore sorts the lists itself, so that `()` comes first with the NAS as without it (asked by the author, 2027-01-01). Albums and playlists keep the order of their songs.
   - Checked with `mock-nas` and made-up songs, not on a phone.
 
 - **4l, faster downloads: done, seen on the phone** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a
