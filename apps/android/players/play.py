@@ -18,7 +18,8 @@ import phone as p
 APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
 # Everything in turn, or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
-# one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song), 0 to 3 (one of the choices).
+# one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song),
+# "returns" and "slow" (and comes back, or only slows), 0 to 3 (one of the choices).
 PART = os.environ.get("PART", "everything")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
@@ -255,8 +256,8 @@ def start_player():
 MOBILE, FAST = "delay_ms=80&kb_s=3500", "delay_ms=0&kb_s=0"
 
 
-def cut(n, after):
-    """The network, as slow as mobile data, goes in the first seconds of song n: how much of it does the player get?"""
+def begin(n, after):
+    """Song n plays for some seconds on a network as slow as mobile data. Gives where the log of DSM Audio was before."""
     p.sh(f"am force-stop {PKG}")
     settings(CHOICES[0])
     start_player()
@@ -273,6 +274,12 @@ def cut(n, after):
         p.tap("Long$")
         song(n)
     watch(20, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
+    return mark
+
+
+def cut(n, after):
+    """The network goes in the first seconds of song n: how much of it does the player get?"""
+    mark = begin(n, after)
     since = p.listen(300)
     before, at = p.playing(PKG), p.sh("date +%T.%N")[:12]
     network(False, pause=False)
@@ -314,6 +321,48 @@ def cuts():
     # Songs of 30 s without a cover, all of the same size.
     for n, after in ((1, 1), (5, 4), (8, 5), (10, 8)):
         cut(n, after)
+
+
+def trouble(what, start, end, seconds, after=45):
+    """The network has a trouble for some seconds, 5 s after the start of a long song: does the sound come back by itself? If not,
+    does it after pause then play, as a person would try?"""
+    n = 11
+    mark = begin(n, 5)
+    since = p.listen(300)
+    before, at = p.playing(PKG), p.sh("date +%T")[:8]
+    began = time.time()
+    start()
+    told = watch(seconds - (time.time() - began))[0]
+    end()
+    ended = p.clock() - since
+    told += ["NETWORK FINE"] + watch(after)[0]
+    result(f"heard, {what}", f"network fine again at {ended:.0f}s; {p.heard(since)}; listened from {at}, was {before}; says {'; '.join(told)}; then {p.playing(PKG)}")
+    p.describe(what, nodes=False)
+    if p.quiet(since) > 5:
+        command("pause")
+        time.sleep(1)
+        again = p.listen(60)
+        command("play")
+        told = watch(15)[0]
+        result(f"heard, {what}, after pause then play", f"{p.heard(again)}; says {'; '.join(told)}")
+    p.sh(f"am force-stop {PKG}")
+    time.sleep(2)
+    lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! waited)|network:", l)]
+    print("\n".join("APP " + l[:200] for l in lines[-60:]))
+    nas(f"set?failure=none&{FAST}")
+    time.sleep(3)
+
+
+def returns():
+    for seconds in (10, 25, 60):
+        trouble(f"no network for {seconds} s", lambda: network(False, pause=False), lambda: network(True, pause=False), seconds)
+
+
+def slow():
+    """Without Android knowing: the NAS does not answer, or the parts come slowly, four at once. The song needs 40 KB each second."""
+    trouble("no answer for 25 s", lambda: nas("set?failure=silent"), lambda: nas("set?failure=none"), 25)
+    for speed in (15, 9):
+        trouble(f"{4 * speed} KB/s for 60 s", lambda: nas(f"set?kb_s={speed}"), lambda: nas(f"set?{MOBILE}"), 60, 30)
 
 
 def offline(choice):
@@ -417,6 +466,10 @@ def main():
     if PART == "long":
         cut(11, 5)
         return cut(12, 12)
+    if PART == "returns":
+        return returns()
+    if PART == "slow":
+        return slow()
     if PART in ("0", "1", "2", "3"):
         return offline(CHOICES[int(PART)])
     since = p.listen(90)
