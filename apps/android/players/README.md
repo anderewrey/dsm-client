@@ -15,8 +15,8 @@ Musicolet is not open source and is not here.
 
 ## What they did (2027-01-01)
 
-Android 14, DSM Audio of this branch, ten songs of 30 s. Auxio (F-Droid build 75), Symphony (115), mpv (48), VLC (13070208), Fermata 2.0.4. Four
-passes for the first four, each corrected after the one before (three for mpv); they agree, except where said. Two passes for Fermata, one of
+Android 14, DSM Audio of that day, ten songs of 30 s. Auxio (F-Droid build 75), Symphony (115), mpv (48), VLC (13070208), Fermata 2.0.4. Five
+passes for the first four, each corrected after the one before (four for mpv); they agree, except where said. Three passes for Fermata, two of
 them complete.
 
 | | Auxio | Symphony | mpv | VLC | Fermata |
@@ -40,7 +40,7 @@ song chosen by hand does:
 
 1. DSM Audio opens a song without its sound only when it knows that a player has scanned it. mpv, VLC and Fermata never scan. Symphony scanned, and was
    refused all the same: its scan reads too little to be recognised as one.
-2. Three passes of four. In the other one it went on, 3 to 5 s on each song.
+2. Three passes of five. In the two others it went on, 3 to 5 s on each song.
 
 What it says for DSM Audio:
 

@@ -354,7 +354,7 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |
 | `profil.json` read through File Station by the fork | When the app needs it |
 
-## Automated tests of the app (in progress, 2027-01-01)
+## Automated tests of the app (2027-01-01)
 
 Asked by the author (2026-12-31), to do less by hand on the phone: first an emulator, then fast tests without Android, and real open source
 players as a reference for interoperability. How to run them: `apps/android/README.md`.
@@ -374,7 +374,9 @@ players as a reference for interoperability. How to run them: `apps/android/READ
     and back home the songs still come by the Internet address, until something else is asked of the NAS. Corrected the same day:
     `SharedNas.watchNetwork` calls `checkSession` at each new network, unless the login was refused.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
-- **Real players:** in progress, apart.
+- **Real players:** Auxio, Symphony, mpv, VLC and Fermata, by hand on GitHub (workflow "Players"). What each one does is in
+  `apps/android/players/README.md`. They confirm "Refuse to open it" as the default. None uses Android's own reader of tags: the first finding
+  above concerns none of them.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
 
 ## How the phone tests go
