@@ -37,7 +37,8 @@ object Ear {
             while (turn == mine && SystemClock.elapsedRealtime() < end) {
                 ear.getMeasurementPeakRms(level)
                 ear.getWaveForm(wave)
-                val now = if (level.mRms < -4000) "silence" else "tone ${tone(wave, ear.samplingRate / 1000.0)}"
+                val tone = if (level.mRms < -6000) 0 else tone(wave, ear.samplingRate / 1000.0)
+                val now = if (tone == 0) "silence" else "tone $tone"
                 // Twice the same: a wave may hold the end of one tone and the start of the next.
                 if (now == before && now != told) {
                     Log.i("Ear", "$now (${level.mRms / 100} dB)")

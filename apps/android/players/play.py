@@ -151,8 +151,9 @@ def song(n):
         time.sleep(1)
     for _ in range(3):
         node = p.find(f"^Song {n:02d}")
-        if node:
+        if node and node.middle[1] < 1950:
             break
+        # Below, it may be under the bar of the song that plays.
         p.sh("input swipe 540 1700 540 900 300")
         time.sleep(1)
     print(f"  song {n}: {node}")
@@ -401,12 +402,14 @@ def main():
         p.describe("no media session")
         print(p.sh("logcat -d | grep -E 'AndroidRuntime|FATAL|SecurityException' | tail -30"))
         return
-    # Is it heard, and a pause too?
-    command("pause")
-    time.sleep(4)
-    command("play")
-    time.sleep(4)
-    result("heard, with a pause of 4 s", p.heard(since))
+    if PART in ("minimal", "basics", "everything"):
+        # Is a pause heard too?
+        command("pause")
+        time.sleep(4)
+        command("play")
+        time.sleep(4)
+    result("heard", p.heard(since))
+    print(p.sh("logcat -d -s Ear:I | tail -12"))
     if PART == "minimal":
         return
     if PART == "cuts":

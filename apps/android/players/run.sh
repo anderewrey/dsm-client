@@ -31,4 +31,6 @@ adb logcat -c
 # What the test player hears goes there; Android lets no app listen from the background without this.
 adb logcat -G 8M
 adb shell appops set --uid "$app.testplayer" RECORD_AUDIO allow
+# Loud enough to be heard well.
+adb shell cmd media_session volume --stream 3 --set 15
 python3 players/play.py "$1" "$nas"
