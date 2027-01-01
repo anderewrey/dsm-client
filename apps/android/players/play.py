@@ -120,22 +120,27 @@ def musicolet():
     p.tap("#b_next")
     p.tap("^no thanks$")
     time.sleep(10)
-    # Its tabs: what each step shows goes to the log.
-    done = set()
-    for step in range(9):
-        p.describe(f"musicolet {step}")
-        nodes = p.screen()
-        if p.find("^Song 01", nodes):
+    # Its first list stays empty although it has read the songs: again after a new start, then after a new scan.
+    for step in range(4):
+        p.tap("^folders$")
+        p.describe(f"musicolet folders {step}")
+        if p.find("^Songs"):
+            p.tap("^Songs")
+        if p.wait("^Song 01", 3):
             return
-        for w in ("^(ok|done|got it|skip|close|not now|later|no thanks)$", "^Songs$", "^folders?$", "^Songs", "^storage|^all folders"):
-            node = p.find(w, nodes)
-            if node and str(node) not in done:
-                done.add(str(node))
-                print(f"  step {step}: {w!r} {node}")
-                p.touch(node, 3)
-                break
-        else:
-            p.back()
+        if step == 0:
+            p.sh(f"am force-stop {PKG}")
+            launch(PKG)
+            continue
+        p.tap("#iv_tabSettings2" if step == 2 else "#mi_main_menu")
+        p.describe(f"musicolet menu {step}")
+        p.tap("scan|refresh|update")
+        p.describe(f"musicolet scan {step}")
+        p.tap("^(ok|scan|start|done|full.*|quick.*)$", 2)
+        time.sleep(8)
+        p.describe(f"musicolet after the scan {step}")
+        launch(PKG)
+    print(p.sh(f"logcat -d --pid=$(pidof {PKG}) | tail -60"))
 
 
 def files():
