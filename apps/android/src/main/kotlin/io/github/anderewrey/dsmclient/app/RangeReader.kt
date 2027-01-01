@@ -29,7 +29,8 @@ import java.util.concurrent.atomic.AtomicLong
  * A block of [song] that [cache] holds is not downloaded again, nor what [kept] or [media] hold on disk. [media] can come
  * later, once the song is really played: every block goes there from then on.
  *
- * A player waits at most as long as [attempts] take, 27 s, for all its tries of a read together. Not at all when the network
+ * A player waits about as long as [attempts] take, 27 s, for all its tries of a read together, and a last one begun after that:
+ * the network may be back since the one before was. Not at all when the network
  * is gone ([cutOff]) and the song is not playing yet: the player can then turn to another one.
  *
  * [url] gives the URL of the song; it is told when the last one failed. Called from any thread.
@@ -66,7 +67,9 @@ class RangeReader(
     /** Since when the player waits for what does not come. */
     @Volatile private var waitsSince: Long? = null
 
-    private val givesUp get() = !begun && cutOff() || waitsSince?.let { System.nanoTime() - it > (attempts - 1) * pauseMs * 1_000_000 } == true
+    private val cutShort get() = !begun && cutOff()
+    private val waitedEnough get() = waitsSince?.let { System.nanoTime() - it > (attempts - 1) * pauseMs * 1_000_000 } == true
+    private val givesUp get() = cutShort || waitedEnough
     private val asked = TreeSet<Long>()
     private val fetched = HashSet<Long>()
 
@@ -188,6 +191,7 @@ class RangeReader(
     private fun block(index: Long): Block {
         if (waitsSince == null) waitsSince = System.nanoTime()
         while (true) {
+            val last = waitedEnough
             val block = start(index, ahead = false)
             // Here and now, unless a thread of the pool is already at it.
             block.run()
@@ -196,7 +200,7 @@ class RangeReader(
             } catch (e: ExecutionException) {
                 if (e.cause is ChangedException) throw e.cause!!
                 // A block read ahead may have used up its attempts before the player came to it.
-                if (closed || givesUp) throw IOException(e.cause?.message ?: "read failed")
+                if (closed || cutShort || last) throw IOException(e.cause?.message ?: "read failed")
             }
         }
     }

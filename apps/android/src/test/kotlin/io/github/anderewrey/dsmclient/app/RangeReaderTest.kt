@@ -155,6 +155,28 @@ class RangeReaderTest {
         assertArrayEquals(song.copyOfRange(9_000, 9_100), data)
     }
 
+    @Test fun `does not give up on a try begun before the network came back`() {
+        var checks = 0
+        val slow = { failed: Boolean ->
+            // The NAS comes back while its answer about the session is waited for, longer than the player waits in all.
+            if (failed) {
+                checks++
+                Thread.sleep(300)
+                cut = false
+                throw IOException("no answer")
+            }
+            url("good")
+        }
+        reader(attempts = 3, url = slow).use { reader ->
+            reader.size
+            cut = true
+            val data = ByteArray(100)
+            assertEquals(100, reader.read(9_000, 100, data))
+            assertArrayEquals(song.copyOfRange(9_000, 9_100), data)
+            assertEquals(1, checks)
+        }
+    }
+
     @Test fun `fails when nothing comes back, then works again`() = reader(attempts = 2) { url("good") }.use { reader ->
         reader.size
         cut = true
