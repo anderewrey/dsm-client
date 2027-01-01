@@ -73,7 +73,7 @@ jobs:
             base64 -d <<< "$APP_KEYSTORE_BASE64" > "$RUNNER_TEMP/app.p12"
             export APP_KEYSTORE="$RUNNER_TEMP/app.p12"
           fi
-          ./gradlew --console=plain testReleaseUnitTest lintRelease assembleRelease
+          ./gradlew --console=plain :testReleaseUnitTest :lintRelease :assembleRelease
           ls -l build/outputs/apk/release/
           rm -f "$RUNNER_TEMP/app.p12"
           signed=build/outputs/apk/release/dsm-client-android-release.apk
@@ -88,6 +88,59 @@ jobs:
           archive: false
           if-no-files-found: ignore
           retention-days: 30
+
+  # DSM Audio in an Android phone without a screen, with a test player in another app and mock-nas for the music.
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+      IMAGE: system-images;android-34;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Build, and start the emulator meanwhile
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sudo chmod 666 /dev/kvm
+          (
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$IMAGE" > sdk.log 2>&1
+            mkdir -p "$ANDROID_AVD_HOME"
+            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tests -k "$IMAGE" >> sdk.log 2>&1
+            # The app leaves 2 GB of the phone free.
+            echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/tests.avd/config.ini"
+            nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot \
+              -gpu swiftshader_indirect > emulator.log 2>&1 &
+          ) &
+          preparing=$!
+          rustup target add x86_64-linux-android
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME="$ANDROID_NDK_ROOT"
+          cargo build -p mock-nas
+          apps/android/build-library.sh x86_64
+          (cd apps/android && ./gradlew --console=plain :assembleDebug :assembleDebugAndroidTest :testplayer:assembleDebug)
+          wait "$preparing" || tail sdk.log
+      - name: Wait for the emulator
+        run: |
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+      - name: Test
+        run: timeout 900 apps/android/emulator/test.sh
+      - name: What the app and Android wrote
+        if: failure()
+        run: |
+          tail -5 emulator.log
+          cd apps/android/build/emulator
+          tail -n 400 app.txt
+          grep -E "FATAL|AndroidRuntime|dsmclient|MediaPlayer|NuPlayer" logcat.txt | tail -n 150
 
   swift:
     runs-on: macos-latest

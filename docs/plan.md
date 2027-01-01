@@ -321,6 +321,24 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |
 | `profil.json` read through File Station by the fork | When the app needs it |
 
+## Automated tests of the app (in progress, 2027-01-01)
+
+Asked by the author (2026-12-31), to do less by hand on the phone: first an emulator, then fast tests without Android, and real open source
+players as a reference for interoperability. How to run them: `apps/android/README.md`.
+
+- **Emulator, in the CI:** DSM Audio as it is, the real library, `mock-nas` with songs that can be played (`mock-nas music`), and a test player
+  in another app. It goes through Binder, the kernel's reading ahead and Android's `MediaPlayer`, where the faults seen on the phone were.
+  - First finding, not corrected: of a prepared song with no cover inside, or a small one, 128 KB of the start are kept. Android's own reader
+    of tags (`MediaMetadataRetriever`) asks for 240 KB, so a player that uses it waits for the NAS, and fails without it. Musicolet asks for 48 KB
+    only, and is not concerned. To correct it: `ScanSync.startOf`, about 0.14 MB more for each such song.
+  - Second finding, rare: while the phone is busy, the kernel can read further ahead than the parts kept of a song that is prepared. Seen on
+    3 songs in about 16 runs of the scenario, always in the first one after the phone started: after a place that a scan reads (read at 249856,
+    asked again from 282624, 44 KB kept), and after the tag of a song with a big cover (from 405504, kept up to 409600). The song then
+    waits for the NAS once; what follows the start is kept the next time. The scenario allows it for 2 songs.
+- **Without Android:** `NasDocumentsTest`, under Robolectric.
+- **Real players:** in progress, apart.
+- What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
+
 ## How the phone tests go
 
 The CI builds DSM Audio at each push, signed with the author's key, and the run's page gives it as an `.apk`, without a zip.

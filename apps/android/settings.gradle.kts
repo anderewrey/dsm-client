@@ -21,3 +21,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "dsm-client-android"
+include(":testplayer")
