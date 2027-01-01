@@ -326,6 +326,10 @@ players as a reference for interoperability. How to run them: `apps/android/READ
   - First finding, not corrected: of a prepared song with no cover inside, or a small one, 128 KB of the start are kept. Android's own reader
     of tags (`MediaMetadataRetriever`) asks for 240 KB, so a player that uses it waits for the NAS, and fails without it. Musicolet asks for 48 KB
     only, and is not concerned. To correct it: `ScanSync.startOf`, about 0.14 MB more for each such song.
+  - Second finding, rare: while the phone is busy, the kernel can read further ahead than the parts kept of a song that is prepared. Seen on
+    3 songs in about 16 runs of the scenario, always in the first one after the phone started: after a place that a scan reads (read at 249856,
+    asked again from 282624, 44 KB kept), and after the tag of a song with a big cover (from 405504, kept up to 409600). The song then
+    waits for the NAS once; what follows the start is kept the next time. The scenario allows it for 2 songs.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** in progress, apart.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
