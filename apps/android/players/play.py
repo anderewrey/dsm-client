@@ -35,8 +35,13 @@ def asked():
 
 
 def launch(package):
-    p.sh(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")
-    time.sleep(4)
+    for _ in range(3):
+        p.sh(f"monkey -p {package} -c android.intent.category.LAUNCHER 1")
+        time.sleep(5)
+        # Or a question of Android about it.
+        if re.search(rf"topResumedActivity=.*({re.escape(package)}|permissioncontroller)/", p.sh("dumpsys activity activities")):
+            return
+    print(f"  {package} does not come to the front")
 
 
 # -- How each player is given the folder. It ends on its list of songs.
