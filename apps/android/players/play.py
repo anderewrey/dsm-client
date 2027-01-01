@@ -450,33 +450,14 @@ def cover():
         return app_log(0)[1]
 
     mark = look("in the first scan", 0)
-    # TEMPORARY: what its settings say of images.
-    p.sh("input tap 1012 2196")
-    time.sleep(1)
-    p.tap("^Settings$")
-    art = "album.?art|artwork|image|cover"
-    for section in ("Song library and tags", "Interface"):
-        p.tap(section)
-        hit = None
-        for i in range(4):
-            p.describe(f"{section} {i}")
-            hit = hit or p.find(art)
-            if section != "Interface" and p.find("folder.*(image|art|cover)|(image|art|cover).*folder"):
-                p.tap("folder.*(image|art|cover)|(image|art|cover).*folder")
-                p.describe("its folder images")
-                box = p.find("folder|enable|yes|ok")
-                break
-            p.sh("input swipe 540 1700 540 800 400")
-            time.sleep(1)
-        if hit and not p.find("its folder images"):
-            p.tap(art, 2)
-            p.describe(f"{section}: {hit.label}")
-            p.back()
-        for _ in range(3):
-            if p.find("^Musicolet lock-screen$"):
-                break
-            p.back()
-    start_player()
+    if PLAYERS[PKG] is musicolet:
+        # "Never" in a new installation.
+        p.sh("input tap 1012 2196")
+        time.sleep(1)
+        for wanted in ("^Settings$", "^Song library and tags$", "^Use folder.jpg, cover.jpg etc files$", "^Always$"):
+            p.tap(wanted)
+        p.describe("folder.jpg is used")
+        start_player()
     to_list()
     song(1)
     time.sleep(6)
