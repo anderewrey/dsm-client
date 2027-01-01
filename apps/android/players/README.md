@@ -12,3 +12,41 @@ play, next song, end of a song, then airplane mode with each choice of "When a s
 
 Songs are silent: that a player sounds is read from Android (an audio player that is started, a position that moves), not heard.
 Musicolet is not open source and is not here.
+
+## What they did (2027-01-01)
+
+Android 14, DSM Audio of this branch, ten songs of 30 s. Auxio (F-Droid build 75), Symphony (115), mpv (48), VLC (13070208), Fermata 2.0.4. Four
+passes for the first four, each corrected after the one before (three for mpv); they agree, except where said. Two passes for Fermata, one of
+them complete.
+
+| | Auxio | Symphony | mpv | VLC | Fermata |
+|---|---|---|---|---|---|
+| Takes the folder | yes | yes | yes, as a list of files | no: storages and network only | yes |
+| Scan of 12 songs | 6.2 MB (48 KB and the end of each) | 4.5 MB (16 KB and more) | none | none | none, titles asked of DSM Audio |
+| Covers | yes | yes | yes, while it plays | not seen: it plays behind Files | none: see below |
+| Plays | yes | yes | yes | a song opened from Android's Files, sometimes without its title | yes |
+| Next song, and by itself at the end | yes | yes | no: one song, then its list | no: one song | yes |
+| Plays again once the network is back | yes | yes | yes | yes | yes |
+
+In airplane mode, with the first song whole on the phone and only the start of most others. First what follows the song, then what an absent
+song chosen by hand does:
+
+| Choice | Auxio | Symphony | mpv | VLC | Fermata |
+|---|---|---|---|---|---|
+| Refuse to open it | skips to the next song kept, at once | stops on the absent song; chosen by hand, **its own crash screen** | back to its list | nothing starts | tries for 30 s, then stops; chosen by hand, tries without end |
+| Open it without its sound | the same | the same: refused (1) | refused (1) | refused (1) | refused (1) |
+| Play its start, then end of file | 3 s of sound, then silence for the length of the song, then the next | stays on the song that ended, its clock running, silent (2) | 3 s, then its list | 3 s, then stops | stays between two songs, silent |
+| Play its start, then read error | about 5 s on each song, one after the other | about 5 s on each song, one after the other, once in a while stuck on one | 3 s, then its list | 3 s, then stops | 3 s, then stops |
+
+1. DSM Audio opens a song without its sound only when it knows that a player has scanned it. mpv, VLC and Fermata never scan. Symphony scanned, and was
+   refused all the same: its scan reads too little to be recognised as one.
+2. Three passes of four. In the other one it went on, 3 to 5 s on each song.
+
+What it says for DSM Audio:
+
+- "Refuse to open it" is the best default here too: nobody plays the wrong thing, and Auxio even goes on with the songs that are there.
+  None does well with the end of file.
+- Fermata asks for covers as thumbnails of the documents (`openDocumentThumbnail`), which the app does not offer. Nobody here looks for `folder.jpg`.
+- A song is kept whole once the player reads on after 3 s. Symphony and VLC read far ahead, then pause: in one pass the network went 8 s after the start,
+  before they had read again, and the song was cut before its end.
+- Symphony's crash is its own: it stops a `MediaPlayer` that never started.

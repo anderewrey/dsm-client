@@ -22,7 +22,8 @@ answers right now, beside what the app offers to the players and what they last 
 | [Fermata](https://github.com/AndreyPavlenko/Fermata) | Tried on a phone and in a car. Opens a folder at once |
 | Musicolet | Tried on a phone. Reads each song once to know its tags: about 0.3 s per song at home |
 
-These trials were made with the test app this one comes from.
+These trials were made with the test app this one comes from. Auxio, Symphony, mpv and VLC were tried in an emulator only:
+see `players/README.md`.
 
 ## Known limits
 

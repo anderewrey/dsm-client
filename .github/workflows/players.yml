@@ -5,8 +5,8 @@
 name: Players
 
 on:
+  workflow_dispatch:
   push:
-    branches: [claude/project-thread-qiczhv]
     paths: [.github/workflows/players.yml, apps/android/players/**]
 
 concurrency:
@@ -63,6 +63,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - package: org.oxycblt.auxio
+            code: 75
+          - package: io.github.zyrouge.symphony
+            code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
           - package: me.aap.fermata.auto.dear.google.why
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
