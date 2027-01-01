@@ -62,7 +62,10 @@ it, that code is not compiled. The log masks the addresses of the NAS and the se
 
 ### Tests
 
-- `./gradlew testReleaseUnitTest`: each part alone, on the computer.
+- `./gradlew testReleaseUnitTest`: on the computer, in seconds. Each part alone, then `NasDocumentsTest`: a player in front of the real
+  `NasDocuments`, under [Robolectric](https://robolectric.org). It replays the reads of Musicolet seen in the logs, and cuts the network before
+  and during a song. The NAS is `FakeNas`, in the test itself, and the clock of the phone jumps. Android's own reading ahead, and real
+  players, are not in it.
 - `emulator/test.sh`: the whole app in an emulator, as the players see it. A test player (`testplayer`, another app) lists, scans, shows covers
   and plays songs of `mock-nas`, through Android, with airplane mode and a NAS that fails. Needs an emulator without Google Play; how
   to build for it is at the top of the script. The CI runs it at each push.

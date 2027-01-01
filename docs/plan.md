@@ -304,6 +304,17 @@ Each one is settled by evidence (fixture, live test, spike), then recorded as an
 | Playlist append with `updatesongs` `offset=-1`, `limit=0` | Live test (when playlists are added) |
 | `profil.json` read through File Station by the fork | When the app needs it |
 
+## Automated tests of the app (in progress, 2027-01-01)
+
+Asked by the author (2026-12-31), to do less by hand on the phone: first an emulator, then fast tests without Android, and real open source
+players as a reference for interoperability. How to run them: `apps/android/README.md`.
+
+- **Emulator, in the CI:** DSM Audio as it is, the real library, `mock-nas` with songs that can be played (`mock-nas music`), and a test player
+  in another app. It goes through Binder, the kernel's reading ahead and Android's `MediaPlayer`, where the faults seen on the phone were.
+- **Without Android:** `NasDocumentsTest`, under Robolectric.
+- **Real players:** in progress, apart.
+- What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
+
 ## How the phone tests go
 
 The CI builds DSM Audio at each push, signed with the author's key, and the run's page gives it as an `.apk`, without a zip.
