@@ -50,17 +50,21 @@ class NetworkTest {
     @Test fun a_song_opened_just_after_the_change_does_not_wait_long() {
         for ((song, wifi) in listOf(1 to false, 2 to true)) {
             Phone.wifi(wifi)
+            // The time to take the phone out and choose a song.
+            Thread.sleep(3000)
             val start = SystemClock.elapsedRealtime()
             TestPlayer.reads(song, 0L to 300_000)
             val ms = SystemClock.elapsedRealtime() - start
             AppLog.add("RESULT song opened, Wi-Fi $wifi: $ms ms, by $route")
-            assertTrue("$ms ms", ms < 8000)
+            assertTrue("$ms ms", ms < 2000)
         }
     }
 
     @Test fun the_address_in_use_is_the_right_one_after_each_change() {
         for ((wifi, wanted) in listOf(false to Route.DIRECT, true to Route.LAN)) {
             Phone.wifi(wifi)
+            // By itself: nothing else asks the NAS for anything.
+            until("the address is $wanted", 15, { route }) { route == wanted }
             val before = Phone.log().size
             Phone.shell("am start -W -n ${app.packageName}/${MainActivity::class.java.name}")
             until("the screen tells the address", 20, { Phone.log().drop(before) }) { Phone.log().drop(before).any { "connected by" in it } }
@@ -72,8 +76,8 @@ class NetworkTest {
     }
 
     @Test fun preload_stops_on_mobile_data_and_goes_on_at_home() {
-        Nas.works(delayMs = 400)
-        PreloadJob.add(app, (1..8).map(Phone::item))
+        Nas.works(delayMs = 8000) // Four songs at once, each in one request: still at it when the network changes.
+        PreloadJob.add(app, (1..12).map(Phone::item))
         until("one song is whole", 60, { PreloadJob.status(app) }) { Phone.keepsWhole(1) }
         Phone.wifi(false)
         until("it stops", 20, { PreloadJob.status(app) }) { PreloadJob.running == null }
@@ -85,17 +89,17 @@ class NetworkTest {
         assertEquals(app.getString(R.string.preload_wifi, left), PreloadJob.status(app))
         Nas.works()
         Phone.wifi(true)
-        until("all are whole", 90, { PreloadJob.status(app) }) { (1..8).all(Phone::keepsWhole) }
+        until("all are whole", 90, { PreloadJob.status(app) }) { (1..12).all(Phone::keepsWhole) }
     }
 
     @Test fun preload_goes_on_over_mobile_data_if_the_user_allows_it() {
         NasLibrary.Sync(app).wifiOnly = false
-        Nas.works(delayMs = 400)
-        PreloadJob.add(app, (1..8).map(Phone::item))
+        Nas.works(delayMs = 8000) // Four songs at once, each in one request: still at it when the network changes.
+        PreloadJob.add(app, (1..12).map(Phone::item))
         until("one song is whole", 60, { PreloadJob.status(app) }) { Phone.keepsWhole(1) }
         Phone.wifi(false)
         Nas.works()
-        until("all are whole", 120, { PreloadJob.status(app) }) { (1..8).all(Phone::keepsWhole) }
+        until("all are whole", 120, { PreloadJob.status(app) }) { (1..12).all(Phone::keepsWhole) }
         assertTrue("still on mobile data", !Phone.onWifi)
     }
 }

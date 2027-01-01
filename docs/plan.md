@@ -330,6 +330,11 @@ players as a reference for interoperability. How to run them: `apps/android/READ
     3 songs in about 16 runs of the scenario, always in the first one after the phone started: after a place that a scan reads (read at 249856,
     asked again from 282624, 44 KB kept), and after the tag of a song with a big cover (from 405504, kept up to 409600). The song then
     waits for the NAS once; what follows the start is kept the next time. The scenario allows it for 2 songs.
+  - Change of network (`NetworkTest`): from Wi-Fi to mobile data and back, with a NAS at two addresses. In the first run a song that plays went
+    on both ways, and a preload stopped and went on as the setting says. Third finding, as the author saw it on the phone: the app does not look
+    for the NAS by itself when the network changes. So "connected by LAN" is still told on mobile data, the first song opened there waits 5.1 s,
+    and back home the songs still come by the Internet address, until something else is asked of the NAS. To correct it: a call such as
+    `checkSession` once `SharedNas.watchNetwork` sees a new network.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** in progress, apart.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
