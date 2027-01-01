@@ -87,6 +87,26 @@ What only listening shows:
 - VLC has a hole of 0.1 s about 2 s after the start of a song, in all three passes.
 - Symphony crashes now and then by itself (`ForegroundServiceDidNotStartInTimeException`): in three of six runs.
 
+## When the network comes back, or only slows
+
+A song of 3 min, the trouble 5 s after its start, then a good network again. One pass. mpv, VLC, Fermata and Auxio never fell silent, in any of
+them: they had read enough ahead. Silences of the two others:
+
+| Trouble | Musicolet | Symphony |
+|---|---|---|
+| Airplane mode, 10 s | none | none |
+| 25 s | 10 s, then goes on by itself 1 s after the network, nothing lost | 15 s, the same 3 s after |
+| 60 s | 28 s, then 4 s of sound, then nothing more, though the network came back; pause then play does not help | the same: 27 s, a few seconds, nothing more |
+| The NAS does not answer, 10 s | 1 s, then goes on, nothing lost | 5 s, the same |
+| 25 s | 31 s, 21 s of them with a good network, 4 s of sound, then **the next song, while the screen still shows the first one**, its clock running (two passes of two) | 34 s, 7 s of sound, then nothing more |
+| 60 KB/s for 60 s (the song needs 40) | none | none |
+| 36 KB/s for 60 s | 1 to 2 s every 13 s or so, nothing lost | 1 to 3 s, the same |
+
+- After about 27 s, or 45 s when the NAS does not answer, DSM Audio tells the player that the song ends there ("answers END OF FILE" in its log),
+  whatever the choice in Settings, which is for songs that are not playing yet. The player ends the song, or stays on it; the network that comes back later changes nothing.
+- A request sent while the NAS did not answer is waited for 30 s more, although the NAS answers again: this is why the song was lost after 25 s only.
+- Musicolet: with the network, the next song starts. Without, it is refused, and Musicolet stays silent.
+
 What it says for DSM Audio:
 
 - "Refuse to open it" is the best default here too: nobody plays the wrong thing, and Auxio even goes on with the songs that are there.
