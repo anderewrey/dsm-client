@@ -127,6 +127,14 @@ impl FakeDsm {
             self.end_sessions(105);
             return Reply::status(200);
         }
+        if request.path == "/control/password" {
+            let new = match request.param("is") {
+                "" => Self::PASSWORD,
+                new => new,
+            };
+            self.with(|s| s.password = new.to_owned());
+            return Reply::status(200);
+        }
         music
             .control(request)
             .unwrap_or_else(|| music.failing(self.answer(request)))
