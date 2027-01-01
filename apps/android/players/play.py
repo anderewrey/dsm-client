@@ -17,9 +17,9 @@ import phone as p
 
 APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
-# Without it, everything in turn. Or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
+# Everything in turn, or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
 # one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song), 0 to 3 (one of the choices).
-PART = os.environ.get("PART", "")
+PART = os.environ.get("PART", "everything")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
 
