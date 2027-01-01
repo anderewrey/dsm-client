@@ -18,7 +18,8 @@ import phone as p
 APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
 # Everything in turn, or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
-# one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song), 0 to 3 (one of the choices).
+# one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song),
+# "returns" and "slow" (and comes back, or only slows), 0 to 3 (one of the choices).
 PART = os.environ.get("PART", "everything")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
@@ -151,8 +152,9 @@ def song(n):
         time.sleep(1)
     for _ in range(3):
         node = p.find(f"^Song {n:02d}")
-        if node:
+        if node and node.middle[1] < 1950:
             break
+        # Below, it may be under the bar of the song that plays.
         p.sh("input swipe 540 1700 540 900 300")
         time.sleep(1)
     print(f"  song {n}: {node}")
@@ -254,8 +256,8 @@ def start_player():
 MOBILE, FAST = "delay_ms=80&kb_s=3500", "delay_ms=0&kb_s=0"
 
 
-def cut(n, after):
-    """The network, as slow as mobile data, goes in the first seconds of song n: how much of it does the player get?"""
+def begin(n, after):
+    """Song n plays for some seconds on a network as slow as mobile data. Gives where the log of DSM Audio was before."""
     p.sh(f"am force-stop {PKG}")
     settings(CHOICES[0])
     start_player()
@@ -272,11 +274,24 @@ def cut(n, after):
         p.tap("Long$")
         song(n)
     watch(20, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
+    return mark
+
+
+def cut(n, after):
+    """The network goes in the first seconds of song n: how much of it does the player get?"""
+    mark = begin(n, after)
+    since = p.listen(300)
     before, at = p.playing(PKG), p.sh("date +%T.%N")[:12]
     network(False, pause=False)
-    # Until DSM Audio tells how far the player went: it kept the song whole, or has nothing more to give.
+    # How far the player went: DSM Audio kept the song whole, or has nothing more to give.
     verdict = re.compile(rf"music_{n} is whole|music_{n}(?: read)?: block (\d+)(?:, attempt| not kept)|music_{n}, no network at (\d+) of")
-    told = watch(50, lambda now: now[0] in ("STOPPED", "no session") or any(verdict.search(l) for l in app_log(mark)[0]))[0]
+    # Until the sound has ended for good. A long song that is whole is not heard to its end.
+    def over(now):
+        return p.quiet(since) > 8 or (n > 10 and time.time() - start > 30 and any(f"music_{n} is whole" in l for l in app_log(mark)[0]))
+
+    start = time.time()
+    told = watch(200 if n > 10 else 60, over)[0]
+    result(f"heard, network cut {after} s after the start of song {n}", f"{p.heard(since)}; says {'; '.join(told)}; then {p.playing(PKG)}")
     p.describe(f"cut after {after} s, song {n}", nodes=False)
     # It closes the song: the app then tells how much was read.
     p.sh(f"am force-stop {PKG}")
@@ -308,6 +323,49 @@ def cuts():
         cut(n, after)
 
 
+def trouble(n, what, start, end, seconds, after=45):
+    """The network has a trouble for some seconds, 5 s after the start of a long song: does the sound come back by itself? If not,
+    does it after pause then play, as a person would try?"""
+    mark = begin(n, 5)
+    since = p.listen(300)
+    before, at = p.playing(PKG), p.sh("date +%T")[:8]
+    began = time.time()
+    start()
+    told = watch(seconds - (time.time() - began))[0]
+    end()
+    ended = p.clock() - since
+    told += ["NETWORK FINE"] + watch(after)[0]
+    result(f"heard, {what}", f"network fine again at {ended:.0f}s; {p.heard(since)}; listened from {at}, was {before}; says {'; '.join(told)}; then {p.playing(PKG)}")
+    p.describe(what, nodes=False)
+    if p.quiet(since) > 5:
+        command("pause")
+        time.sleep(1)
+        again = p.listen(60)
+        command("play")
+        told = watch(15)[0]
+        result(f"heard, {what}, after pause then play", f"{p.heard(again)}; says {'; '.join(told)}")
+    p.sh(f"am force-stop {PKG}")
+    time.sleep(2)
+    lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! waited)|network:", l)]
+    print("\n".join("APP " + l[:200] for l in lines[-60:]))
+    nas(f"set?failure=none&{FAST}")
+    time.sleep(3)
+
+
+# The two long songs in turn: a player opens its last one again when it starts, and would have it on the phone already.
+def returns():
+    for n, seconds in ((11, 25), (12, 10), (11, 60)):
+        trouble(n, f"no network for {seconds} s", lambda: network(False, pause=False), lambda: network(True, pause=False), seconds)
+
+
+def slow():
+    """Without Android knowing: the NAS does not answer, or the parts come slowly, four at once. The song needs 40 KB each second."""
+    for n, seconds in ((11, 25), (12, 10)):
+        trouble(n, f"no answer for {seconds} s", lambda: nas("set?failure=silent"), lambda: nas("set?failure=none"), seconds)
+    for n, speed in ((11, 15), (12, 9)):
+        trouble(n, f"{4 * speed} KB/s for 60 s", lambda: nas(f"set?kb_s={speed}"), lambda: nas(f"set?{MOBILE}"), 60, 30)
+
+
 def offline(choice):
     """Airplane mode while a song plays, then a song that is not on the phone, then the network again."""
     p.sh(f"am force-stop {PKG}")
@@ -334,9 +392,11 @@ def offline(choice):
     time.sleep(3)
     before = p.playing(PKG)
     kept = asked()
+    since = p.listen(150)
     network(False)
     told, last = watch(75)
     result(f"offline, {choice}", f"was {before}, had {kept}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
+    result(f"offline, heard, {choice}", p.heard(since))
     p.describe(f"offline {CHOICES.index(choice)}", nodes=False)
     # Songs chosen by hand, one of them surely absent.
     command("pause")
@@ -381,6 +441,7 @@ def main():
     if not there:
         return
 
+    since = p.listen(60)
     # Songs 3 then 4 have a cover inside them.
     song(3)
     told, last = watch(15, lambda now: now[0] == "PLAYING" and now[1] > 3000)
@@ -391,6 +452,14 @@ def main():
         p.describe("no media session")
         print(p.sh("logcat -d | grep -E 'AndroidRuntime|FATAL|SecurityException' | tail -30"))
         return
+    if PART in ("minimal", "basics", "everything"):
+        # Is a pause heard too?
+        command("pause")
+        time.sleep(4)
+        command("play")
+        time.sleep(4)
+    result("heard", p.heard(since))
+    print(p.sh("logcat -d -s Ear:I | tail -12"))
     if PART == "minimal":
         return
     if PART == "cuts":
@@ -398,8 +467,13 @@ def main():
     if PART == "long":
         cut(11, 5)
         return cut(12, 12)
+    if PART == "returns":
+        return returns()
+    if PART == "slow":
+        return slow()
     if PART in ("0", "1", "2", "3"):
         return offline(CHOICES[int(PART)])
+    since = p.listen(90)
     command("next")
     result("next", "; ".join(watch(8)[0]))
     here = p.playing(PKG)
@@ -407,6 +481,7 @@ def main():
     result("end of the song", "; ".join(watch(45, lambda now: now[2] not in ("", title) or now[0] in ("STOPPED", "no session"))[0]))
     time.sleep(2)
     print("AFTER", p.playing(PKG))
+    result("next, then the end of the song, heard", p.heard(since))
     result("whole songs", asked())
 
     if PART == "basics":

@@ -14,7 +14,9 @@ play, next song, end of a song, then airplane mode with each choice of "When a s
   That of Musicolet stays out of the artifacts and caches too: others can take those.
   A new version of a player may move its buttons: the log has the texts of each screen, and a small picture in base64 (`PICTURE`).
 
-Songs are silent: that a player sounds is read from Android (an audio player that is started, a position that moves), not heard.
+The sound is really heard. Each song of `mock-nas` is made of tones: one tells the song, another the second. The test player listens to the
+output of the phone with Android's Visualizer, whichever app plays (`Ear.kt`), and `phone.heard` puts it in words. Its first half second has a
+hole of 0.1 s with every player: that of the listening, not of the player.
 Musicolet is not open source: its copy is read from a draft release that only the owner of the repository sees.
 
 ## What they did (2027-01-01)
@@ -53,23 +55,57 @@ last two play the start of two songs, then nothing. Its tab of folders stays emp
 
 ## When the network goes early in a song
 
-Seconds of sound the player could get, from what the app gave it. Each song has only its start on the phone, as after a scan; "all" is the
-whole song. 30 s songs have 320 kb/s and no cover. In each cell: with the network as fast as the
-emulator has it / with that of the author's phone on mobile data, 0.12 s for each part of 128 KB, which `mock-nas` imitates. One pass each,
-two for Musicolet; `play.py` now only plays the second.
+How far the song is heard, in seconds from its beginning. Each song has only its start on the phone, as after a scan; "all" is the whole song.
+The network is as slow as the mobile data of the author's phone: 0.12 s for each part of 128 KB, which `mock-nas` imitates. One pass, in
+brackets what was downloaded when that is more.
 
 | Network gone after | Auxio | Symphony | mpv | VLC | Fermata | Musicolet |
 |---|---|---|---|---|---|---|
-| 1 s, song of 30 s | all / all | 10 / 10 s | all / all | 8 / 10 s | all / all | 7 / 7 s |
-| 4 s | all / all | 19 s / all | all / all | 10 / 10 s | all / all | 9 / 10 s |
-| 5 s | all / all | 19 s / all | all / all | all / all | all / all | 9 s or all / 23 s |
-| 8 s | all / all | all / all | all / all | all / all | all / all | all / all |
-| 5 s, song of 3 min | 85 / 85 s | 27 to 39 / 29 s | all / all | all / 141 s | all / all | 29 / 29 s |
-| 12 s, song of 3 min | not tried / 85 s | not tried / 170 s | not tried / all | not tried / all | not tried / all | not tried / 180 s, or all |
+| 1 s, song of 30 s | all | 5 (10) | all | 6 (10) | all | 3 (6) |
+| 4 s | all | all | all | 6 (10) | all | 6 (10) |
+| 5 s | all | all | all | 26 (29) | all | 19 (23) |
+| 8 s | all | all | all | all | all | all |
+| 5 s, song of 3 min | 120 | 18 (24) | all | 67 (70) | all | 21 (24) |
+| 12 s, song of 3 min | 120 | all | all | all | not played (1) | 162 (165) |
+
+1. It opened the song and stayed paused, twice. In an earlier pass it played, and had it all.
 
 mpv and Fermata read the whole file at once. The others read some way ahead, then pause; DSM Audio downloads the rest only when they read again
-after 3 s. Until then the song is cut when the network goes. Auxio reads 85 s at once, then
-nothing more for at least 12 s. What changes between passes is when the player happens to read again, more than the speed.
+after 3 s. Until then the song is cut when the network goes. Passes differ by when the player happens to read again, more than by the speed:
+Auxio had 85 s of the long songs in others, Symphony 19 s of a short one at 4 s, VLC all of it at 5 s.
+
+What only listening shows:
+
+- **The last 3 s that arrived are not heard** with Musicolet, VLC and Symphony. The sound of the first two stops where one read of 128 KB ends,
+  one read before the last that the app answered. Android's storage explains it: the kernel reads ahead of the player, and as this kind of file
+  does not announce `FUSE_ASYNC_READ` (`libappfuse/FuseBuffer.cc`), the player waits for that read too (`fuse_send_readpages` in the kernel),
+  although its own bytes are there. Read in their sources, not proved by a trace. Auxio has so much ahead that the wait ends before it matters.
+- **The player says that it plays while nothing is heard**: Musicolet, VLC, Symphony and Auxio, for as long as it was watched. On the screen of
+  Musicolet the clock stands still, with the button of a song that plays. At the end of a song kept whole, it does the same at 0:00 of that song.
+- With only refused songs left, Auxio tries one after the other without end, one or two each second, silent.
+- From a song to the next, with the network: no gap with Auxio and Musicolet, 0.3 s with Fermata, 0.6 s with Symphony.
+- VLC has a hole of 0.1 s about 2 s after the start of a song, in all three passes.
+- Symphony crashes now and then by itself (`ForegroundServiceDidNotStartInTimeException`): in three of six runs.
+
+## When the network comes back, or only slows
+
+A song of 3 min, the trouble 5 s after its start, then a good network again. One pass. mpv, VLC, Fermata and Auxio never fell silent, in any of
+them: they had read enough ahead. Silences of the two others:
+
+| Trouble | Musicolet | Symphony |
+|---|---|---|
+| Airplane mode, 10 s | none | none |
+| 25 s | 10 s, then goes on by itself 1 s after the network, nothing lost | 15 s, the same 3 s after |
+| 60 s | 28 s, then 4 s of sound, then nothing more, though the network came back; pause then play does not help | the same: 27 s, a few seconds, nothing more |
+| The NAS does not answer, 10 s | 1 s, then goes on, nothing lost | 5 s, the same |
+| 25 s | 31 s, 21 s of them with a good network, 4 s of sound, then **the next song, while the screen still shows the first one**, its clock running (two passes of two) | 34 s, 7 s of sound, then nothing more |
+| 60 KB/s for 60 s (the song needs 40) | none | none |
+| 36 KB/s for 60 s | 1 to 2 s every 13 s or so, nothing lost | 1 to 3 s, the same |
+
+- After about 27 s, or 45 s when the NAS does not answer, DSM Audio tells the player that the song ends there ("answers END OF FILE" in its log),
+  whatever the choice in Settings but the read error. The player ends the song, or stays on it; the network that comes back later changes nothing.
+- A request sent while the NAS did not answer is waited for 30 s more, although the NAS answers again: this is why the song was lost after 25 s only.
+- Musicolet: with the network, the next song starts. Without, it is refused, and Musicolet stays silent.
 
 What it says for DSM Audio:
 

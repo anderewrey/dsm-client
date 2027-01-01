@@ -29,6 +29,7 @@ class Orders : ContentProvider() {
             "play" -> Bundle().also { queue.play(extras!!.getStringArray("songs")!!.map(Uri::parse), extras.getInt("from")) }
             "stop" -> Bundle().also { queue.stop() }
             "state" -> queue.state()
+            "hear" -> Bundle().also { Ear.hear(arg!!.toLong()) }
             else -> throw IllegalArgumentException(method)
         }
     } catch (e: Exception) {

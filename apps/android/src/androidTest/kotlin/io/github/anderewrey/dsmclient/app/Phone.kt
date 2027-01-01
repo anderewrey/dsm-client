@@ -162,13 +162,18 @@ object Screen {
     fun taps(label: Regex, long: Boolean = false) {
         var tries = 0
         var down = true
+        var place: Rect? = null
         var before = emptyList<String>()
         until("$label to touch", 30, ::texts) {
             val node = nodes().find { it.isVisibleToUser && it.labels.any(label::matches) }
-            if (node != null) {
-                val (x, y) = Rect().apply(node::getBoundsInScreen).run { centerX() to centerY() }
+            // Twice at the same place: while the screen fills, it moves.
+            val last = place
+            place = node?.let { Rect().apply(it::getBoundsInScreen) }
+            val still = place != null && place == last
+            if (still) {
+                val (x, y) = place!!.run { centerX() to centerY() }
                 Phone.shell("input swipe $x $y $x $y ${if (long) 2000 else 50}")
-            } else if (++tries % 20 == 0) {
+            } else if (node == null && ++tries % 20 == 0) {
                 val (width, height) = app.resources.displayMetrics.run { widthPixels to heightPixels }
                 // Nothing new since the last time: that was the end of the list.
                 if (texts() == before) down = !down
@@ -176,7 +181,7 @@ object Screen {
                 val (from, to) = (height * 2 / 3 to height / 3).let { if (down) it else it.second to it.first }
                 Phone.shell("input swipe ${width / 2} $from ${width / 2} $to 300")
             }
-            node != null
+            still
         }
         Thread.sleep(1000)
     }

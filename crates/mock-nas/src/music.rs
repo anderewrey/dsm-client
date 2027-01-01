@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 anderewrey
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! A made-up collection that real players can scan, show and play: MP3 files with tags and covers, silent, no two places
-//! alike. Tests can make the NAS fail while a player reads them.
+//! A made-up collection that real players can scan, show and play: MP3 files with tags and covers, tones that tell the song and
+//! the second, no two places alike. Tests can make the NAS fail while a player reads them.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -266,7 +266,8 @@ fn song(n: u32, folder: &str, seconds: u32, side: usize) -> Song {
     }
 }
 
-/// An ID3v2.3 tag, then silent frames. Their unused bytes hold their number: a byte served from the wrong place shows.
+/// An ID3v2.3 tag, then frames that sound: each second has the tone of the song, then that of the second. Their unused bytes hold
+/// their number: a byte served from the wrong place shows.
 fn mp3(title: &str, cover: &[u8], seconds: u32, seed: u32) -> Vec<u8> {
     let mut tag = Vec::new();
     let mut frame = |id: &[u8], content: &[&[u8]]| {
@@ -290,9 +291,16 @@ fn mp3(title: &str, cover: &[u8], seconds: u32, seed: u32) -> Vec<u8> {
     let frames = (f64::from(seconds) * FRAMES_PER_SECOND).round() as u32;
     for n in 0..frames {
         let start = file.len();
-        // MPEG 1 layer III, no CRC, 320 kbit/s, 44.1 kHz, stereo. Its 32 bytes of side information are 0: no sound.
+        // MPEG 1 layer III, no CRC, 320 kbit/s, 44.1 kHz, stereo.
         file.extend([0xff, 0xfb, 0xe0, 0x00]);
-        file.resize(start + 36, 0);
+        // What is heard tells the song, then the second it is at, modulo 30.
+        let at = f64::from(n) / FRAMES_PER_SECOND;
+        let tells_song = at.fract() < 0.35;
+        file.extend(tone(if tells_song {
+            3 + seed
+        } else {
+            20 + at as u32 % 30
+        }));
         let mut noise = seed.wrapping_mul(0x9e37_79b9) ^ n;
         while file.len() < start + FRAME {
             noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -301,6 +309,19 @@ fn mp3(title: &str, cover: &[u8], seconds: u32, seed: u32) -> Vec<u8> {
         }
     }
     file
+}
+
+/// The sound of a frame, the same in both channels: a tone of about `n` times 153 Hz at -18 dB. Its side information, then its
+/// four parts: `4 * n` coefficients of 0, which take no place, then a 1 with its sign. Nothing looks like the start of a frame.
+fn tone(n: u32) -> Vec<u8> {
+    let part = format!("{:012b}{:09b}{:08b}{:029b}1", 5, 2 * n, 200, 0);
+    let bits = "0".repeat(20) + &part.repeat(4) + &"01110".repeat(4);
+    let byte = |bits: &[u8]| {
+        bits.iter()
+            .enumerate()
+            .fold(0, |byte, (i, bit)| byte | (bit & 1) << (7 - i))
+    };
+    bits.as_bytes().chunks(8).map(byte).collect()
 }
 
 /// A square image, not compressed: three bytes per pixel.
@@ -400,6 +421,11 @@ mod tests {
             assert_eq!((file.len() - tag) % FRAME, 0, "{}", song.id);
             assert_eq!(file[tag..tag + 2], [0xff, 0xfb], "{}", song.id);
             assert!(tag > song.cover.len());
+            // A player that looks for the next frame finds a real one.
+            let starts = file[tag..]
+                .windows(2)
+                .filter(|b| b[0] == 0xff && b[1] >= 0xe0);
+            assert_eq!(starts.count(), (file.len() - tag) / FRAME, "{}", song.id);
         }
         assert_eq!(crc(b"123456789"), 0xcbf4_3926);
     }
