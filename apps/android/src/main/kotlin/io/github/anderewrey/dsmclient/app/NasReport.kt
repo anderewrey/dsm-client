@@ -9,8 +9,6 @@ import io.github.anderewrey.dsmclient.DsmClient
 import io.github.anderewrey.dsmclient.Folder
 import io.github.anderewrey.dsmclient.Playlist
 import io.github.anderewrey.dsmclient.Song
-import java.text.Normalizer
-import java.util.Locale
 
 /** Something Audio Station tells of. [facts] are the names of what it says, with the values. */
 class Told(
@@ -56,24 +54,7 @@ class Answer(val items: List<Told>, val total: Int)
 
 /** Asks Audio Station itself, never what the phone keeps. */
 object NasReport {
-    suspend fun inside(dsm: DsmClient, of: Told): Answer = ask(dsm, of).let { Answer(ordered(of, it.items), it.total) }
-
-    /**
-     * As a player lists files: a name that begins with "()" comes first. Audio Station sorts as if such signs were not there. Folders
-     * before songs, and songs by the name of their file, which is the one shown. What is in an album or a playlist has its own order.
-     */
-    fun ordered(of: Told, items: List<Told>): List<Told> = when (of.kind) {
-        Told.Kind.ALBUM, Told.Kind.PLAYLIST -> items
-        else -> items.map { Triple(it.kind != Told.Kind.FOLDER, plain(if (it.kind == Told.Kind.SONG) it.name else it.title), it) }
-            .sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
-    }
-
-    /** Without case or accents. */
-    private fun plain(name: String) = Normalizer.normalize(name, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
-
-    private val MARKS = Regex("\\p{Mn}+")
-
-    private suspend fun ask(dsm: DsmClient, of: Told): Answer = when (of.kind) {
+    suspend fun inside(dsm: DsmClient, of: Told): Answer = when (of.kind) {
         Told.Kind.FOLDER -> all { from -> dsm.listFolder(of.id.ifEmpty { null }, from, PAGE).run { folders.map(::Told) + songs.map(::Told) to total } }
         Told.Kind.ALBUMS -> all { from -> dsm.listAlbums(from, PAGE).run { albums.map(::Told) to total } }
         Told.Kind.ARTISTS -> all { from -> dsm.listArtists(from, PAGE).run { artists.map { Told(Told.Kind.ARTIST, it.name) } to total } }
@@ -86,7 +67,7 @@ object NasReport {
 
     /** The same from the list on the phone, when the NAS does not answer. Null for what that list does not tell. */
     fun local(catalog: Catalog, of: Told): Answer? {
-        fun albums(songs: List<Song>) = songs.map { it.album to it.albumArtist }.distinct()
+        fun albums(songs: List<Song>) = songs.map { it.album to it.albumArtist }.distinct().sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.first })
             .map { (name, artist) -> Told(Told.Kind.ALBUM, name, albumArtist = artist) }
         val items = when (of.kind) {
             Told.Kind.FOLDER -> {
@@ -102,15 +83,15 @@ object NasReport {
                         else rest.substringBefore('/').let { folders.getOrPut(it) { Told(Told.Kind.FOLDER, it, path = "${of.path}/$it") } }
                     }
                 }
-                folders.values + songs
+                folders.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Told::title)) + songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Told::name))
             }
             Told.Kind.ALBUMS -> albums(catalog.songs)
-            Told.Kind.ARTISTS -> catalog.songs.map { it.albumArtist }.distinct().map { Told(Told.Kind.ARTIST, it) }
+            Told.Kind.ARTISTS -> catalog.songs.map { it.albumArtist }.distinct().sortedWith(String.CASE_INSENSITIVE_ORDER).map { Told(Told.Kind.ARTIST, it) }
             Told.Kind.ARTIST -> albums(catalog.songs.filter { it.albumArtist == of.title || it.artist == of.title })
             Told.Kind.ALBUM -> catalog.songs.filter { it.album == of.title && it.albumArtist == of.albumArtist }.sortedBy { it.path }.map { Told(it) }
             else -> return null
         }
-        return Answer(ordered(of, items), items.size)
+        return Answer(items, items.size)
     }
 
     /** Every page, until one is empty or the total is reached. */

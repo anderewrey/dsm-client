@@ -67,8 +67,8 @@ Audio Station:
   with an id of its own, which holds what is in `/music`. (`as_folder_root`, `as_folder_plain`, `as_folder_various`,
   `as_folder_mixed*`, `as_folder_page_2`, `as_folder_past_end`)
 - An unknown folder id: HTTP 200, error 401. (`as_folder_unknown_id`)
-- `sort_by=title` seems to leave punctuation out: folders whose name begins with `()` come among the letters, as seen in the app (*reported* by the
-  author, 2027-01-01). Not in a fixture: their names are replaced.
+- `sort_by=title` seems to leave punctuation out: folders whose name begins with `()` come among the letters, in Audio Station's own
+  screens too (seen by the author, 2027-01-01). Not in a fixture: their names are replaced.
 - Some songs have as `title` the name of their file without its extension; probably those without a title tag.
   (`as_folder_various`)
 - `Song.list` without a filter gives every song with its path: 7642 songs in pages of 1000, 0.8 s and 0.5 MB each, all
