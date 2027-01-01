@@ -41,6 +41,8 @@ for apk in build/outputs/apk/debug testplayer/build/outputs/apk/debug build/outp
     # Otherwise Android hides the test player from the app.
     adb install -r -t --force-queryable "$(ls "$apk"/*.apk)" >> "$out/adb.txt"
 done
+# Otherwise Android asks for it over the screen after a login.
+adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 adb logcat -c
 adb shell am instrument -w -e nas "$nas" -e away "$(sed -n 3p "$out/nas.txt")" ${1:+-e test "'$1'"} "$app.test/$app.app.TestRunner" | tee "$out/report.txt"
 adb exec-out "cat /data/data/$app/files/logs/*.txt" > "$out/app.txt" || true
