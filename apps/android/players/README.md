@@ -8,7 +8,7 @@ play, next song, end of a song, then airplane mode with each choice of "When a s
 - `play.py`: the scenario, and how each player is given a folder. Its `RESULT` lines are the result.
 - `phone.py`: the screen, the taps, and what Android says is playing.
 - The workflow "Players" runs it on GitHub, one phone for each player. A push plays `minimal` (the songs show, one plays): about 4 minutes.
-  Started by hand, it offers the other parts: `cuts` and `long` (the network goes early in a song) 5 to 9 minutes, one choice of the
+  Started by hand, it offers the other parts: `cover` (one comes for a folder while its song plays, 6 minutes), `cuts` and `long` (the network goes early in a song) 5 to 9 minutes, one choice of the
   airplane mode 8 to 10, everything 30 to 40. Most of it is the reading of the screens, 2 s each.
 - The APKs are downloaded for the run and never enter the repository.
   That of Musicolet stays out of the artifacts and caches too: others can take those.
@@ -111,7 +111,10 @@ What it says for DSM Audio:
 
 - "Refuse to open it" is the best default here too: nobody plays the wrong thing, and Auxio even goes on with the songs that are there.
   None does well with the end of file.
-- Fermata asks for covers as thumbnails of the documents (`openDocumentThumbnail`), which the app does not offer. Only Musicolet looks for `folder.jpg`.
+- Fermata asks for covers as thumbnails of the documents (`openDocumentThumbnail`), which the app does not offer. Only Musicolet looks for `folder.jpg`, and only once told to:
+  Settings, Song library and tags, "Use folder.jpg, cover.jpg etc files", which is "Never" in a new installation (6.9).
+- A cover that comes while a song of its folder plays (part `cover`, 2027-01-01): Musicolet had asked once, got none, and does not ask again, even for another
+  song of the folder. Closed for good and opened again, it shows the cover everywhere, without a scan. A scan without closing it was not tried.
 - A song is kept whole once the player reads on after 3 s. Symphony and VLC read far ahead, then pause: in one pass the network went 8 s after the start,
   before they had read again, and the song was cut before its end. Musicolet does the same, and Auxio with a long song.
 - Symphony's crash is its own: it stops a `MediaPlayer` that never started.

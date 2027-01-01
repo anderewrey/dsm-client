@@ -317,6 +317,7 @@ Musicolet scan):
     search no longer depends on the screen.
   - Asked by the author (2027-01-01): a song that a player really plays (it reads on after 3 s), in a folder without a cover, has one looked for. Once for each
     folder; the player is served first, and what is found is added to the list, to accept: never used by itself (the author, the same day). Later maybe: a sure one (same artist and album) used at once.
+  - Seen with Musicolet in the emulator (2027-01-01, `players/README.md`): a cover that comes shows once Musicolet was closed for good and opened again, no scan needed.
   - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
 
 ## Horizon (one line each, will change)

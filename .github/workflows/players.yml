@@ -60,7 +60,7 @@ jobs:
           retention-days: 1
 
   player:
-    name: ${{ matrix.package }} ${{ inputs.part || 'cover' }}
+    name: ${{ matrix.package }} ${{ inputs.part || 'minimal' }}
     # Reading a draft release asks for it. The token is only given to the step that does.
     permissions:
       contents: write
@@ -71,6 +71,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - package: org.oxycblt.auxio
+            code: 75
+          - package: io.github.zyrouge.symphony
+            code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
+          - package: me.aap.fermata.auto.dear.google.why
           - package: in.krosbits.musicolet
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
@@ -126,5 +135,5 @@ jobs:
           timeout 60 bash -c 'until adb install -g player.apk; do sleep 3; done'
       - name: Play
         env:
-          PART: ${{ inputs.part || 'cover' }}
+          PART: ${{ inputs.part || 'minimal' }}
         run: timeout 1800 apps/android/players/run.sh ${{ matrix.package }}
