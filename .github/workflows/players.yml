@@ -11,7 +11,7 @@ on:
         description: What to play. A push only plays "minimal".
         type: choice
         default: minimal
-        options: [minimal, basics, cuts, long, returns, slow, "0", "1", "2", "3", everything]
+        options: [minimal, basics, cuts, long, returns, slow, waits, "0", "1", "2", "3", everything]
   push:
     paths: [.github/workflows/players.yml, apps/android/players/**]
 

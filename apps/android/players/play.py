@@ -19,7 +19,8 @@ APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
 # Everything in turn, or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
 # one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song),
-# "returns" and "slow" (and comes back, or only slows), 0 to 3 (one of the choices).
+# "returns" and "slow" (and comes back, or only slows), "waits" (pause
+# and next while it is gone), 0 to 3 (one of the choices).
 PART = os.environ.get("PART", "everything")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
@@ -366,6 +367,49 @@ def slow():
         trouble(n, f"{4 * speed} KB/s for 60 s", lambda: nas(f"set?kb_s={speed}"), lambda: nas(f"set?{MOBILE}"), 60, 30)
 
 
+def press(key, done):
+    """How long the player takes to do it, by its media session."""
+    start = time.time()
+    command(key)
+    while time.time() - start < 40:
+        now = p.playing(PKG) or ("no session", 0, None)
+        if done(now):
+            return f"{key} done after {time.time() - start:.1f}s: {now}"
+        time.sleep(0.3)
+    return f"{key} NOT DONE in 40 s: {now}"
+
+
+def waits():
+    """While DSM Audio makes the player wait for a network that is gone: does the player still obey, and does it freeze?"""
+    for n, what in ((11, "pause"), (12, "next")):
+        mark = begin(n, 5)
+        since = p.listen(200)
+        network(False, pause=False)
+        # Those that fall silent have been for 5 s; DSM Audio waits until 45 s.
+        time.sleep(max(0, 21 - (p.clock() - since)))
+        title = (p.playing(PKG) or (0, 0, ""))[2]
+        told = [f"pressed at {p.clock() - since:.0f}s"]
+        if what == "pause":
+            told.append(press("pause", lambda now: now[0] not in ("PLAYING", "BUFFERING")))
+            told.append(press("play", lambda now: now[0] in ("PLAYING", "BUFFERING")))
+        else:
+            told.append(press("next", lambda now: now[2] != title or now[0] != "PLAYING"))
+        start = time.time()
+        shown = p.find("^Song")
+        told.append(f"screen read in {time.time() - start:.1f}s: {shown}")
+        command("pause")
+        time.sleep(8)
+        frozen = p.sh("logcat -d | grep -E 'ANR in|Input dispatching timed out' | cut -c1-200")
+        result(f"waiting, {what}", f"{'; '.join(told)}; heard {p.heard(since)}; frozen: {frozen or 'no'}")
+        p.describe(f"waiting, {what}", nodes=False)
+        p.sh(f"am force-stop {PKG}")
+        time.sleep(2)
+        lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! waited)|network:|REFUSED", l)]
+        print("\n".join("APP " + l[:200] for l in lines[-40:]))
+        nas(f"set?{FAST}")
+        network(True)
+
+
 def offline(choice):
     """Airplane mode while a song plays, then a song that is not on the phone, then the network again."""
     p.sh(f"am force-stop {PKG}")
@@ -469,6 +513,8 @@ def main():
         return cut(12, 12)
     if PART == "returns":
         return returns()
+    if PART == "waits":
+        return waits()
     if PART == "slow":
         return slow()
     if PART in ("0", "1", "2", "3"):
