@@ -99,23 +99,20 @@ def fermata():
 
 
 def musicolet():
-    launch(PKG)
-    p.tap("#b_next")
-    # Without this, it looks at the phone's own list of music too.
-    p.tap("#iv_clear")
-    p.describe("musicolet folders")
-    p.tap("#b_addFolder")
-    # A sheet from the bottom, longer than what it shows.
-    p.sh("input swipe 540 2000 540 900 300")
-    time.sleep(1)
-    p.describe("musicolet storages")
-    for wanted in ("^other|^another|browse|document|provider|cloud|^add", "internal storage"):
-        if p.wait("show roots|use this folder", 1):
+    for _ in range(3):
+        launch(PKG)
+        p.tap("#b_next")
+        # Without this, it looks at the phone's own list of music too.
+        p.tap("#iv_clear", 20)
+        p.tap("#b_addFolder", 20)
+        p.tap("internal storage", 20)
+        # Android's picker, slow to be read the first time.
+        p.wait("show roots", 60)
+        pick()
+        p.describe("musicolet folder added")
+        if p.find("DSM Audio"):
             break
-        p.tap(wanted, 2)
-        p.describe("musicolet after the storage")
-    pick()
-    p.describe("musicolet folder added")
+        p.sh(f"pm clear {PKG}")
     p.tap("#b_next")
     p.tap("#b_next")
     p.tap("^no thanks$")

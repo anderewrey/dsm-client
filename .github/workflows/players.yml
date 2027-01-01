@@ -55,7 +55,7 @@ jobs:
           retention-days: 1
 
   player:
-    name: ${{ matrix.package }}
+    name: ${{ matrix.package }}${{ matrix.copy }}
     # Reading a draft release asks for it. The token is only given to the step that does.
     permissions:
       contents: write
@@ -67,6 +67,9 @@ jobs:
       matrix:
         include:
           - package: in.krosbits.musicolet
+            copy: A
+          - package: in.krosbits.musicolet
+            copy: B
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
