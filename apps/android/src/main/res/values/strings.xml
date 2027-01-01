@@ -29,7 +29,6 @@
     <string name="log_in_first">Open the app and log in first</string>
 
     <string name="save_log">Save the log in Downloads</string>
-    <string name="forget_songs">Forget songs in memory</string>
     <string name="speed">Measure the download speed</string>
     <string name="speed_help">Downloads other songs at each step and keeps nothing on this phone. Stop your player first, and stay on this screen.</string>
     <string name="speed_at_once">Songs at once</string>

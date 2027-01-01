@@ -34,10 +34,6 @@ class DebugActivity : Activity() {
         setContentView(R.layout.debug)
         findViewById<ListView>(R.id.lines).adapter = adapter
         findViewById<View>(R.id.save).setOnClickListener { save() }
-        findViewById<View>(R.id.forget).setOnClickListener {
-            SharedNas.blocks.clear()
-            AppLog.add("memory: forgotten, the next scan downloads everything")
-        }
         findViewById<View>(R.id.speed).setOnClickListener { startActivity(Intent(this, SpeedActivity::class.java)) }
     }
 
