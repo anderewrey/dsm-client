@@ -18,37 +18,43 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Measures how fast [songs] come from the NAS, with one or several downloaded at once. What comes is thrown away. Each step
- * lasts [stepMs], or less once it has [stepBytes]. A request that fails is counted, not made again. Each step goes on with other songs: the NAS may remember those it has just read.
+ * lasts [stepMs], or less once it has [stepBytes], and goes on with other songs: the NAS may remember those it has just read.
+ * A request that fails is counted, not made again.
  *
- * [url] gives the URL of a song, from any thread.
+ * [url] gives the URL of a song, from any thread. [find] looks for the NAS again after a step where a request failed.
  */
 class SpeedTest(
     http: OkHttpClient,
     private val songs: List<String>,
     private val log: (String) -> Unit = {},
+    private val blockBytes: Long = 128 * 1024,
     private val stepMs: Long,
     private val stepBytes: Long,
+    private val find: () -> Unit = {},
     private val url: (song: String) -> String,
 ) {
     /** So many songs [atOnce], each asked for in requests of [part] bytes, or 0 for the whole song in one. */
     data class Step(val atOnce: Int, val part: Long)
 
-    /** Times in ms. [first] is from a request to the first byte of its answer, [body] from there to the last, null when none got there. */
+    /**
+     * Times in ms from a request: [first] to the first byte of its answer, [block] to the 128 KB that a player gets at once.
+     * Null when none got there.
+     */
     data class Result(
-        val step: Step, val bytes: Long, val ms: Long, val first: Long?, val firstMax: Long?, val body: Long?,
-        val requests: Int, val failed: Int, val protocol: String,
+        val step: Step, val bytes: Long, val ms: Long, val first: Long?, val firstMax: Long?,
+        val block: Long?, val blockMax: Long?, val requests: Int, val failed: Int, val protocol: String,
     ) {
         val speed get() = if (ms > 0) bytes / 1000.0 / ms else 0.0
 
         /** Under [HEADER], narrow enough for a phone. */
         val row get() = String.format(
-            Locale.ROOT, "%2d %6s %6.1f %5s %5s %5s %4d %3d", step.atOnce,
+            Locale.ROOT, "%2d %6s %5.1f %5s %5s %5s %5s %4d %3d", step.atOnce,
             when {
                 step.part == 0L -> "whole"
                 step.part % MB == 0L -> "${step.part / MB} MB"
                 else -> "${step.part / 1024} KB"
             },
-            speed, first ?: "-", firstMax ?: "-", body ?: "-", requests, failed,
+            speed, first ?: "-", firstMax ?: "-", block ?: "-", blockMax ?: "-", requests, failed,
         )
     }
 
@@ -75,6 +81,7 @@ class SpeedTest(
                 log("speed: %.1f MB in %.1f s, %s".format(Locale.ROOT, result.bytes / 1e6, result.ms / 1000.0, result.protocol))
                 results += result
                 each(result)
+                if (result.failed > 0) find()
             }
         } finally {
             http.connectionPool.evictAll()
@@ -88,7 +95,7 @@ class SpeedTest(
         private val failed = AtomicInteger()
         private val requests = AtomicInteger()
         private val firsts = ConcurrentLinkedQueue<Long>()
-        private val bodies = ConcurrentLinkedQueue<Long>()
+        private val blocks = ConcurrentLinkedQueue<Long>()
         @Volatile private var over = false
         @Volatile private var protocol = "no answer"
 
@@ -113,7 +120,7 @@ class SpeedTest(
             bytes.set(0)
             requests.set(0)
             firsts.clear()
-            bodies.clear()
+            blocks.clear()
             val start = System.nanoTime()
             go.countDown()
             if (!stopped) done.await(stepMs, TimeUnit.MILLISECONDS)
@@ -123,7 +130,7 @@ class SpeedTest(
             http.dispatcher.cancelAll()
             pool.shutdown()
             pool.awaitTermination(20, TimeUnit.SECONDS)
-            return Result(step, received, ms, median(firsts), firsts.maxOrNull(), median(bodies), requests.get(), failed.get(), protocol)
+            return Result(step, received, ms, median(firsts), firsts.maxOrNull(), median(blocks), blocks.maxOrNull(), requests.get(), failed.get(), protocol)
         }
 
         private fun median(times: Collection<Long>) = times.sorted().let { it.getOrNull(it.size / 2) }
@@ -165,17 +172,14 @@ class SpeedTest(
                 protocol = response.protocol.toString()
                 val body = response.body!!.byteStream()
                 val buffer = ByteArray(64 * 1024)
-                var begun = 0L
+                var received = 0L
                 while (!over) {
                     val count = body.read(buffer)
-                    if (begun == 0L) {
-                        begun = System.nanoTime()
-                        firsts += (begun - asked) / 1_000_000
-                    }
-                    if (count < 0) {
-                        bodies += (System.nanoTime() - begun) / 1_000_000
-                        return
-                    }
+                    if (count < 0) return
+                    val ms = (System.nanoTime() - asked) / 1_000_000
+                    if (received == 0L) firsts += ms
+                    if (received < blockBytes && received + count >= blockBytes) blocks += ms
+                    received += count
                     if (bytes.addAndGet(count.toLong()) >= stepBytes) done.countDown()
                 }
             }
@@ -187,7 +191,7 @@ class SpeedTest(
         private const val MB = 1024 * 1024L
 
         /** Of [Result.row]. */
-        const val HEADER = "                   first ms  body\n n   size   MB/s   med   max   med  req err"
+        const val HEADER = "                 first byte  first 128K\n n   size  MB/s   med   max   med   max  req err"
 
         /**
          * Each count with each size. Then the first one again: far from its first result, the network changed meanwhile and the

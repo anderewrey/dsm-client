@@ -43,7 +43,8 @@
     <string name="speed_choose">Choose at least one value in each row.</string>
     <string name="speed_start">Measure</string>
     <string name="speed_stop">Stop</string>
-    <string name="speed_legend">n: songs at once. First: wait for the first byte, half of the requests (med) and the longest (max), in ms. Body: time of the rest of a request (med), in ms. Req: requests. Err: errors, not tried again. The last line repeats the first one: if they differ much, the network changed meanwhile.</string>
+    <string name="speed_legend">n: songs at once. First byte: how long the NAS takes to begin its answer. First 128K: until the part that a player gets at once is there. Both in ms, for half of the requests (med) and the longest (max). Req: requests. Err: errors, not tried again. The last line repeats the first one: if they differ much, the network changed meanwhile.</string>
+    <string name="speed_changed">The network is not the same as before. Check the choices above, then measure.</string>
     <string name="speed_busy">The preparation or a preload is downloading. Stop it or wait for its end, then measure.</string>
     <string name="speed_player">A player was reading meanwhile: measure again without it.</string>
     <string name="log_help">The log, newest first. The file holds the last 7 days. Addresses are masked.</string>

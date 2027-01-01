@@ -239,10 +239,14 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Without the NAS, Explore shows the list kept on the phone, except playlists.
   - Checked with `mock-nas` and made-up songs, not on a phone.
 
-- **4l, faster downloads: to measure first** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a player gets as many. Preload takes
-  one song at a time by parts of 1 MB, the rest of a song being played one block at a time. In 128 KB blocks at home, one at a time gives about 1.4 MB/s and
-  four 3.6 MB/s; with parts of 1 MB it is not known. Debug measures it: 1 to 8 songs at once, requests of 128 KB to the whole
-  song, with the wait for the first byte apart, then the first step again to see whether the network changed meanwhile. Then the author chooses how many songs Preload takes at once.
+- **4l, faster downloads: measured at home, the change awaits the author's choice** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a
+  player gets as many. Preload takes one song at a time by parts of 1 MB, the rest of a song being played one block of 128 KB at a time. Debug measures the speed
+  (`SpeedActivity`). On the author's phone by the LAN, 5 GHz Wi-Fi, MB/s for 1, 2, 4, 6 and 8 songs at once:
+  - 128 KB: 2.0, 3.9, 4.8, 4.8, 4.7. 1 MB: 10.4, 15.2, 21.1, 21.7, 23.3. 4 MB: 17.1, 22.5, 26.8, 28.5, 28.1. Whole songs: 20.0, 20.8, 25.8, 22.3, 23.0.
+  - The first byte comes after 54 to 62 ms with one at a time, whatever the size but for whole songs (80), and after 100 to 120 ms with four. So what counts first is the size of the requests.
+  - Nothing is written to disk in this test, and the fast steps lasted 2 to 3 s: real downloads will be slower.
+  - On mobile data the first version failed: after a change of network only a call finds the NAS again, and a URL of a song asked for before that still
+    has the old address. The test now makes that call first. To measure there: one song at a time, 128 KB to 4 MB.
 
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):

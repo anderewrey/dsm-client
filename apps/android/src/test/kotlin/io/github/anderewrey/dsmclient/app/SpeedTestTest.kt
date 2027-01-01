@@ -21,6 +21,7 @@ class SpeedTestTest {
     @get:Rule val nas = MockWebServer()
 
     private val now = AtomicInteger()
+    private val searches = AtomicInteger()
     private val most = AtomicInteger()
     private val ranges = ConcurrentLinkedQueue<String>()
     private val logs = ConcurrentLinkedQueue<String>()
@@ -42,7 +43,7 @@ class SpeedTestTest {
                     .setBody(Buffer().write(ByteArray((last - first + 1).toInt())))
             }
         }
-        return SpeedTest(OkHttpClient(), List(5) { "song$it" }, { logs += it }, stepMs, stepBytes) { nas.url("/$it").toString() }
+        return SpeedTest(OkHttpClient(), List(5) { "song$it" }, { logs += it }, blockBytes = 800, stepMs, stepBytes, { searches.incrementAndGet() }) { nas.url("/$it").toString() }
     }
 
     @Test fun `downloads as many songs at once as the step tells`() {
@@ -51,7 +52,7 @@ class SpeedTestTest {
             val result = test().run(listOf(SpeedTest.Step(count, 1000))).single()
             assertEquals(count, most.get())
             assertEquals(0, result.failed)
-            assertTrue("$result", result.bytes > 0 && result.first!! >= 20 && result.firstMax!! >= result.first!! && result.body != null)
+            assertTrue("$result", result.bytes > 0 && result.first!! >= 20 && result.firstMax!! >= result.first!! && result.block!! >= result.first!!)
         }
     }
 
@@ -75,6 +76,7 @@ class SpeedTestTest {
         val result = test(stepMs = 20_000).run(listOf(SpeedTest.Step(1, 1000))).single()
         assertEquals(0L to 5, result.bytes to result.failed)
         assertTrue(result.ms < 10_000)
+        assertEquals(1, searches.get())
         assertTrue(logs.none { "http://" in it })
     }
 
@@ -93,8 +95,8 @@ class SpeedTestTest {
         val steps = SpeedTest.steps(listOf(1, 8), listOf(131072, 0))
         assertEquals(listOf(1 to 131072L, 8 to 131072L, 1 to 0L, 8 to 0L, 1 to 131072L), steps.map { it.atOnce to it.part })
         assertEquals(emptyList<SpeedTest.Step>(), SpeedTest.steps(emptyList(), listOf(0)))
-        val row = SpeedTest.Result(steps[1], 24_600_000, 6000, 62, 1480, 35, 190, 0, "h2").row
-        assertEquals(" 8 128 KB    4.1    62  1480    35  190   0", row)
+        val row = SpeedTest.Result(steps[1], 24_600_000, 6000, 62, 1480, 66, 1500, 190, 0, "h2").row
+        assertEquals(" 8 128 KB   4.1    62  1480    66  1500  190   0", row)
         assertEquals(SpeedTest.HEADER.substringAfter('\n').length, row.length)
     }
 
