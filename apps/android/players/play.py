@@ -270,6 +270,7 @@ def main():
         lines, _ = app_log(mark)
         result(f"offline, DSM Audio, {choice}", told_by_app(lines))
         print("\n".join("APP " + l[:200] for l in lines if "documents:" in l)[-5000:])
+        command("pause")
         network(True)
         # Some stop working after a refusal: from here on, only whether the network is used again.
         if p.find("went horribly wrong"):
