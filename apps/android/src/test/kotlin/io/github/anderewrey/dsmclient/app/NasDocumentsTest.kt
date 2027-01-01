@@ -97,6 +97,25 @@ class NasDocumentsTest {
         last to arrayOf(0 to 114688, 1261568 to 32768, 2514944 to 32768, 3764224 to 36864, 5017600 to 36864),
     )
 
+    @Test fun `a song that plays has a cover looked for, not one that is scanned, and the next one asks nothing more`() {
+        val web = FakeWeb(mapOf("one" to 0xff0000ff.toInt())) { listOf(Found("one", "Album", "Artist", "")) }
+        NasCovers.web = web.covers
+        for ((song, places) in scan) look(song, *places)
+        look(other, 0 to 16384, 2_000_000 to 8192)
+        Thread.sleep(300)
+        assertTrue(web.asked.isEmpty())
+        playWhole(long) // Its folder has a cover.
+        playWhole(other)
+        val bare = NasLibrary.bare(phone.app)!!
+        await("the cover is found") { bare.all.singleOrNull()?.state == BareFolders.State.FOUND }
+        assertEquals("/Jazz", bare.all.single().folder)
+        assertEquals(2, web.asked.size)
+        assertEquals("it waits for the user", null, NasCovers.of(phone.app, "/Jazz"))
+        playWhole(other)
+        Thread.sleep(300)
+        assertEquals(2, web.asked.size)
+    }
+
     // -- The folders.
 
     private fun Cursor.column(name: String) = use { generateSequence { if (moveToNext()) getString(getColumnIndexOrThrow(name)) else null }.toList() }

@@ -89,6 +89,49 @@ class BareFoldersTest {
         assertEquals(9, bare.all.size)
     }
 
+    @Test fun `for a song that plays, its folder alone is looked for, once`() = runBlocking {
+        suspend fun BareFolders.seek(name: String) =
+            seek("/$name", Sought(name, "x"), { seen += it; nas(it); it !in covered }, { searched += it.name; web(it.name); if (it.name == "none") null else WebCovers.Proposal(Found("id", it.name, "x", ""), ByteArray(1), true) })
+        val bare = open()
+        assertEquals(listOf(State.FOUND, State.NOTHING, null), listOf("a", "none", "c").map { bare.seek(it) })
+        for (name in listOf("a", "none", "c")) assertNull(bare.seek(name))
+        assertEquals(listOf("a", "none"), searched)
+        assertEquals(3, seen.size)
+        for (name in listOf("a", "none", "c")) assertNull(open().seek(name))
+
+        // The web fails: not asked at each song. The NAS fails: nothing is concluded.
+        web = { throw IOException() }
+        assertEquals(State.FAILED, bare.seek("b"))
+        web = {}
+        assertNull(bare.seek("b"))
+        time += 11 * 60_000
+        assertEquals(State.FOUND, bare.seek("b"))
+        nas = { throw IOException() }
+        assertNull(bare.seek("d"))
+        nas = {}
+        assertEquals(State.FOUND, bare.seek("d"))
+
+        // The list takes up what is known.
+        searched.clear()
+        bare.look("a", "b", "c", "d", "e", "none")
+        assertEquals(listOf("e"), searched)
+    }
+
+    @Test fun `a song that plays goes before the rest of the list, and is not asked twice`() = runBlocking {
+        val first = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        web = { if (it == "a") { first.complete(Unit); go.await() } }
+        val bare = open()
+        val look = launch(Dispatchers.Default) { bare.look("a", "b", "d") }
+        first.await()
+        while (bare.all.size < 3) Thread.sleep(5)
+        bare.seek("/d", Sought("d", "x"), { true }) { searched += it.name; null }
+        go.complete(Unit)
+        look.join()
+        assertEquals(listOf("a", "d", "b"), searched)
+        assertEquals(State.NOTHING, bare.states()["/d"])
+    }
+
     @Test fun `a day later the NAS is asked again, not the web`() = runBlocking {
         val bare = open()
         bare.look("a", "b", "c")

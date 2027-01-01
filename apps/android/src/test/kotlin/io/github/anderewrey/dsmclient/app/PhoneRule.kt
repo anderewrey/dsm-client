@@ -70,6 +70,7 @@ class PhoneRule(private val nas: () -> FakeNas) : ExternalResource() {
         NasLibrary.forget(app)
         SharedNas.blocks.clear()
         // What SharedNas.connect does, but for the client: the real one needs the native library.
+        NasCovers.web = FakeWeb().covers // A song that plays asks it.
         set("client", nas().client)
         set("ready", nas().client)
         set("refusal", null)

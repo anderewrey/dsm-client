@@ -6,6 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import android.app.Activity
 import android.app.Instrumentation
 import android.os.Bundle
+import okhttp3.OkHttpClient
 import org.junit.internal.TextListener
 import org.junit.runner.Description
 import org.junit.runner.JUnitCore
@@ -14,6 +15,7 @@ import org.junit.runner.manipulation.Filter
 import org.junit.runner.notification.Failure
 import org.junit.runner.notification.RunListener
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.PrintStream
 
 /**
@@ -29,6 +31,7 @@ class TestRunner : Instrumentation() {
     }
 
     override fun onStart() {
+        NasCovers.web = noWeb
         val report = ByteArrayOutputStream()
         val core = JUnitCore()
         core.addListener(TextListener(PrintStream(report)))
@@ -63,5 +66,8 @@ class TestRunner : Instrumentation() {
     companion object {
         lateinit var current: TestRunner
         lateinit var arguments: Bundle
+
+        /** Songs that play have a cover looked for: the tests send nothing to the real one. */
+        val noWeb = WebCovers(OkHttpClient.Builder().addInterceptor { throw IOException("not in a test") }.build(), "test")
     }
 }

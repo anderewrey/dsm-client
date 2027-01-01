@@ -195,6 +195,18 @@ class ChosenCoversTest {
         assertTrue("nothing asked of the NAS either", nas.coversAsked.isEmpty())
     }
 
+    @Test fun `what was found while the music played is told, and waits in the list`() {
+        NasCovers.web = web.covers
+        NasLibrary.seekCover(phone.app, "/Rock/Bare")
+        until("it is found") { NasLibrary.bare(phone.app)!!.all.singleOrNull()?.state == BareFolders.State.FOUND }
+        assertNull(offered("Bare"))
+        open()
+        shows(phone.app.resources.getQuantityString(R.plurals.bare_found, 1, 1))
+        taps(text(R.string.bare))
+        until("both") { texts(root()).count { it == "Album, Artist, 1999" } == 2 }
+        assertEquals(2, web.queries.size)
+    }
+
     @Test fun `no proposal is ticked without the same artist, and a silent web is told`() {
         NasCovers.web = null
         val unsure = FakeWeb(mapOf("wrong" to Color.RED)) { listOf(wrong) }

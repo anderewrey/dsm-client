@@ -936,6 +936,9 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             (if (told.kind == Told.Kind.SONG && page.of.kind == Told.Kind.FOLDER) told.name else told.title).ifEmpty { getString(R.string.report_untitled) }
 
         private fun about(told: Told): String? = when (told.kind) {
+            // What the app looked for while the music played too.
+            Told.Kind.BARE -> NasLibrary.bare(context)?.all?.count { it.state == BareFolders.State.FOUND }?.takeIf { it > 0 }
+                ?.let { resources.getQuantityString(R.plurals.bare_found, it, it) }
             Told.Kind.ALBUM -> told.albumArtist.takeIf { it.isNotEmpty() && pages.last().of.kind != Told.Kind.ARTIST }
             else -> null
         }

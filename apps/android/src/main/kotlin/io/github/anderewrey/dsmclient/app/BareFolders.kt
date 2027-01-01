@@ -37,6 +37,10 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
     /** When each folder was looked at on the NAS, with or without a cover. */
     private val seenAt = HashMap<String, Long>()
     private val running = AtomicBoolean()
+
+    /** The folders asked of the web right now, and when the last one alone failed. */
+    private val asking = HashSet<String>()
+    private val failedAt = HashMap<String, Long>()
     private val changes = AtomicInteger()
 
     @Volatile var progress = Progress()
@@ -110,6 +114,32 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
         }
     }
 
+    /**
+     * The same for one [folder], now. Nothing is asked again of what is known: a cover, one to accept, or none on the web. Gives what
+     * came of it, or null if there was nothing to ask.
+     */
+    suspend fun seek(folder: String, sought: Sought, isBare: suspend (String) -> Boolean, propose: suspend (Sought) -> WebCovers.Proposal?): State? {
+        val one = synchronized(this) {
+            val fresh = now() - (seenAt[folder] ?: 0) in 0..KEEP_MS
+            bare[folder]?.takeIf { it.sought == sought } ?: if (fresh && folder !in bare) return null else null
+        } ?: try {
+            if (!withContext(Dispatchers.IO) { isBare(folder) }) return null.also { take(listOf(folder to false), emptyMap()) }
+            synchronized(this) {
+                if (bare[folder]?.sought != sought) bare.remove(folder)
+                take(listOf(folder to true), mapOf(folder to sought))
+                bare.getValue(folder)
+            }
+        } catch (e: IOException) {
+            return null
+        }
+        if (!one.isOpen) return null
+        if (synchronized(this) { now() - (failedAt[folder] ?: 0) in 0..RETRY_MS }) return null
+        search(one, propose)
+        return synchronized(this) { bare[folder]?.state }
+    }
+
+    private val One.isOpen get() = state == State.WAITS || state == State.FAILED
+
     /** A folder that left the list of the NAS, or whose songs now tell another album. */
     @Synchronized
     private fun forgetOthers(folders: Map<String, Sought>) {
@@ -138,19 +168,27 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
     private suspend fun search(those: Channel<One>, propose: suspend (Sought) -> WebCovers.Proposal?): Boolean {
         var failures = 0
         for (one in those) {
-            if (all.none { it.folder == one.folder }) continue
-            try {
-                val proposal = withContext(Dispatchers.IO) { propose(one.sought) }
-                if (proposal != null) keep(one.folder, proposal) else change(one.folder) { it.copy(state = State.NOTHING, found = null) }
-                failures = 0
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed(one.folder)
-                if (++failures == MOST_FAILURES) return false
-            }
+            if (search(one, propose)) failures = 0 else if (++failures == MOST_FAILURES) return false
         }
         return true
+    }
+
+    /** False when the web does not answer. Does nothing for a folder that is known meanwhile, or asked already. */
+    private suspend fun search(one: One, propose: suspend (Sought) -> WebCovers.Proposal?): Boolean {
+        synchronized(this) { if (bare[one.folder]?.isOpen != true || !asking.add(one.folder)) return true }
+        try {
+            val proposal = withContext(Dispatchers.IO) { propose(one.sought) }
+            if (proposal != null) keep(one.folder, proposal) else change(one.folder) { it.copy(state = State.NOTHING, found = null) }
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed(one.folder)
+            synchronized(this) { failedAt[one.folder] = now() }
+            return false
+        } finally {
+            synchronized(this) { asking -= one.folder }
+        }
     }
 
     @Synchronized
@@ -216,6 +254,8 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
         const val FORMAT = 1
         const val AT_ONCE = 4
         const val MOST_FAILURES = 3
+        /** For a song that plays: the next one of the folder comes soon. */
+        const val RETRY_MS = 10 * 60_000L
         /** A cover may come on the NAS. Seen again, a folder keeps what was found for it. */
         const val KEEP_MS = 24 * 3_600_000L
     }

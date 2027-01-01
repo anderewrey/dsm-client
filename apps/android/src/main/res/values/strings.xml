@@ -222,6 +222,10 @@
     <string name="bare_take">Use the cover found for %1$s</string>
     <string name="bare_waits">To be searched</string>
     <string name="bare_web_failed">No answer from MusicBrainz or the Cover Art Archive. Goes on by itself.</string>
+    <plurals name="bare_found">
+        <item quantity="one">%1$d cover found, to accept</item>
+        <item quantity="other">%1$d covers found, to accept</item>
+    </plurals>
     <plurals name="bare_left">
         <item quantity="one">%1$d folder, %2$d still to search. You can leave meanwhile.</item>
         <item quantity="other">%1$d folders, %2$d still to search. You can leave meanwhile.</item>

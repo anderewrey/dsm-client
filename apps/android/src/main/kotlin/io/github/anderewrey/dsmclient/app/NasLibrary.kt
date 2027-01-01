@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -86,6 +87,24 @@ object NasLibrary {
             } catch (e: IOException) {
                 AppLog.add("covers: list not kept, ${e::class.simpleName}")
             }
+        }
+    }
+
+    /**
+     * For the [folder] of a song that plays: what [lookForBare] would do for it. Returns at once, and lets the player be served first.
+     * What is found waits for the user, who decides.
+     */
+    fun seekCover(context: Context, folder: String) {
+        val app = context.applicationContext
+        scope.launch {
+            val kept = kept(app) ?: return@launch
+            val catalog = kept.catalog ?: return@launch
+            if (folder.isEmpty() || kept.chosen.of(folder) != null) return@launch
+            while (SharedNas.playerWaits) delay(500)
+            if (SharedNas.cutOff(app)) return@launch
+            val sought = Sought.of(folder.substringAfterLast('/'), catalog.songsIn(folder))
+            val state = kept.bare.seek(folder, sought, { NasCovers.isBare(app, catalog, it) }, { NasCovers.web(app).propose(it) })
+            if (state != null) AppLog.add("covers: folder #${ScanStore.hash(folder)} plays without one, looked for: $state")
         }
     }
 

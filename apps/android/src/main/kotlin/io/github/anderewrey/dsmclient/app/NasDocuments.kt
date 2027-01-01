@@ -62,7 +62,7 @@ class NasDocuments : DocumentsProvider() {
         log = AppLog::add, now = SystemClock::elapsedRealtime, blockSize = BLOCK_SIZE,
     )
 
-    private val keeper = MediaKeeper({ SharedNas.reading.get() > 0 }, { AppLog.add("media: $it") }, SystemClock::elapsedRealtime)
+    private val keeper = MediaKeeper({ SharedNas.reading.get() > 0 }, { AppLog.add("media: $it") }, SystemClock::elapsedRealtime, played = { NasLibrary.seekCover(context!!, it.id.substringBeforeLast('/')) })
 
     override fun onCreate() = true
 

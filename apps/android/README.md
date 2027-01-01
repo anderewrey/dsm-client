@@ -57,8 +57,9 @@ see `players/README.md`.
 - The first time, a cover waits for the NAS. Later it comes from the phone, and a change on the NAS shows one time later.
 - A folder that holds songs, and for which Audio Station has no cover, can get one in Explore: from its three dots, or from the list "Folders without a cover".
   The app then asks [MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org), which receive the names of the album
-  and of the artist; that list sends them for every folder it shows. Nothing is sent before one of the two is opened. Or an image of the phone, or one
-  shared from the browser, where a search goes to DuckDuckGo.
+  and of the artist; that list sends them for every folder it shows. A song that plays
+  does it for its own folder, once, on mobile data too: what is found waits in the list, and is never used by itself. Nothing is sent otherwise.
+  Or an image of the phone, or one shared from the browser, where a search goes to DuckDuckGo.
 - The covers chosen are only on the phone, and go to the players as `folder.jpg`: the NAS and the songs do not change. They stay when the cache is
   cleared and after a logout, until they are removed in Explore or the app is uninstalled. A folder that gets another path on the NAS loses its own.
 - MusicBrainz takes one search per second: a long list takes minutes. The search goes on while the app does

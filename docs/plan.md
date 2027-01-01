@@ -315,6 +315,8 @@ Musicolet scan):
   - A folder is in the list only if neither it nor its first song has a cover. A proposal is ticked only if the album and the artist have the same names.
   - First trial on the phone (0.1.244): the list started again from nothing each time it was left. Now what is found, and what is ticked, is kept, and the
     search no longer depends on the screen.
+  - Asked by the author (2027-01-01): a song that a player really plays (it reads on after 3 s), in a folder without a cover, has one looked for. Once for each
+    folder; the player is served first, and what is found is added to the list, to accept: never used by itself (the author, the same day). Later maybe: a sure one (same artist and album) used at once.
   - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
 
 ## Horizon (one line each, will change)

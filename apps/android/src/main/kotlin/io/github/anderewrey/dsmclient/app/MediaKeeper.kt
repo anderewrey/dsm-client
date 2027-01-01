@@ -20,6 +20,8 @@ class MediaKeeper(
     private val playingMs: Long = 3000,
     private val retryMs: Long = 3000,
     private val yieldMs: Long = 50,
+    /** A song is known as played, once for each opening. Must return at once: the player waits. */
+    private val played: (NasItem) -> Unit = {},
 ) {
     /** A song to complete. [failed] is told to [fetch] when the last block failed. */
     private class Job(
@@ -67,6 +69,7 @@ class MediaKeeper(
 
         private fun begin() {
             decided = true
+            played(song)
             val total = reader.size
             // One for the job, one for the reader.
             val store = cache.media
