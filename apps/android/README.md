@@ -31,7 +31,7 @@ see `players/README.md`.
 - The certificate of the NAS must be one that Android trusts, as for the library.
 - After a restart of the phone, open the app once: Android may otherwise stop it while a player reads.
 - Besides the covers inside the songs, only one per folder, for a player that looks for a file named `folder.jpg`. Musicolet looks for it once its setting "Use folder.jpg, cover.jpg
-  etc files" is on, and shows one that came later after it was closed for good and opened again. Audio Station
+  etc files" is on, and shows one that came later from the next song of the folder on; the song that was playing shows it once Musicolet was closed for good. Audio Station
   chooses it: a file such as `cover.jpg` in the folder, else maybe the cover of one of its songs. Seen in Musicolet.
 - The preparation goes on while the phone sleeps when it was started from the screen, on Android 14 and later. Otherwise the
   sleep of the phone puts it off. When the network or the NAS is gone, it waits and goes on by itself. Two things stop it that the app cannot
