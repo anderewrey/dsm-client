@@ -25,6 +25,7 @@ import android.system.OsConstants
 import io.github.anderewrey.dsmclient.CoverOf
 import io.github.anderewrey.dsmclient.DsmClient
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -153,7 +154,8 @@ class NasDocuments : DocumentsProvider() {
         val media = songs?.open(item)
         val url = { failed: Boolean ->
             nas { dsm ->
-                if (failed) dsm.checkSession()
+                // Without an answer, the song is asked for all the same: the NAS may be back since the question.
+                if (failed) withTimeoutOrNull(CHECK_MS) { dsm.checkSession() }
                 dsm.streamUrl(song)
             }
         }
@@ -389,6 +391,7 @@ class NasDocuments : DocumentsProvider() {
         const val ROOT = "/"
         const val BLOCK_SIZE = 128 * 1024
         const val KEEP_MS = 10 * 60_000L
+        const val CHECK_MS = 8_000L
 
         val COLUMNS = arrayOf(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
