@@ -313,6 +313,15 @@ Musicolet scan):
   the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
   `SynoClient.kt` is not a goal.
 - Listening offline: folders that are kept and followed. Turned down by the author for now (2026-12-31), in favour of 4k.
+- Following the changes of the NAS in the app: proposed, not approved (asked by the author, 2027-01-01). Read in the code and tried with its cache classes:
+  - A list of songs that is empty or much shorter is taken as it is, and the files of the songs gone are deleted: an index being rebuilt would empty
+    the cache, as would new ids. A call that fails changes nothing. Proposed: when the list is empty or lost more than 100 songs, keep the old list
+    and the files, and have the user accept it on Home.
+  - A file replaced with the same size, title, artist and album goes unseen: its old and new blocks mix, and Clear keeps the old start and end.
+    Proposed: keep the `Last-Modified` of `stream.cgi` with the parts, and drop them when it differs. To capture first: that it changes after a retag.
+  - The list is asked again when it is 15 min old (24 h on a metered network), as a folder is listed or the app connects, and that first listing
+    still gives the old one. Proposed: opening the app on Wi-Fi asks at once.
+  - Today a song deleted on the NAS leaves the phone, preloaded by hand or not. Whether that stays is the author's choice, still open.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
