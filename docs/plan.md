@@ -247,7 +247,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Nothing is written to disk in this test, and the fast steps lasted 2 to 3 s: real downloads will be slower.
   - On mobile data, by a direct address, for 1, 2 and 4 songs at once: 128 KB: 1.1, 1.8, 3.2. 512 KB: 2.6, 4.0, 4.5. 1 MB: 2.9, 4.4, 6.5. 4 MB: 3.3, 7.5, 7.6, from 2 to 4
     requests only. The first 128 KB are there after 112, 142, 164 and 425 ms, one song at a time.
-  - After a change of network only a call finds the NAS again: until then a URL of a song has the old address. The test makes that call first.
+  - After a change of network only a call finds the NAS again: until then a URL of a song has the old address. The test makes that call first. The app makes it by itself since (`SharedNas`).
   - Chosen by the author (2027-01-01): Preload takes four songs at once by parts of 4 MB. Each 128 KB is written as it comes, so that a cut loses nothing of what
     came; room is kept for the whole of each song under way; a player that waits cuts the downloads within one block. Seen on the phone on Wi-Fi the same
     day: 33 songs, 199 MB, in 6 s; 24 to 33 MB/s in three preloads, writing included, none failed.
@@ -349,8 +349,8 @@ players as a reference for interoperability. How to run them: `apps/android/READ
   - Change of network (`NetworkTest`): from Wi-Fi to mobile data and back, with a NAS at two addresses. In the first run a song that plays went
     on both ways, and a preload stopped and went on as the setting says. Third finding, as the author saw it on the phone: the app does not look
     for the NAS by itself when the network changes. So "connected by LAN" is still told on mobile data, the first song opened there waits 5.1 s,
-    and back home the songs still come by the Internet address, until something else is asked of the NAS. To correct it: a call such as
-    `checkSession` once `SharedNas.watchNetwork` sees a new network.
+    and back home the songs still come by the Internet address, until something else is asked of the NAS. Corrected the same day:
+    `SharedNas.watchNetwork` calls `checkSession` at each new network, unless the login was refused.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** in progress, apart.
 - What still takes the phone: Musicolet itself (closed source), Samsung's battery settings, the car, the speed of the real NAS.
