@@ -29,7 +29,7 @@ import java.io.IOException
 
 /** The folders without a cover, each with one from the web to accept. [open] shows more for one of them. */
 @SuppressLint("ViewConstructor")
-class BareView(activity: Activity, private val scope: CoroutineScope, private val open: (folder: String, sought: Sought) -> Unit) : Screen(activity) {
+class BareView(activity: Activity, private val scope: CoroutineScope, private val open: (folder: String, sought: Sought) -> Unit) : ExplorePage(activity) {
     private enum class State { WAITS, NOTHING, FAILED, FOUND }
 
     private class Bare(val folder: String, val sought: Sought) {

@@ -33,7 +33,7 @@ import java.io.IOException
  * browser, through [PictureActivity].
  */
 @SuppressLint("ViewConstructor")
-class CoverView(private val activity: Activity, private val scope: CoroutineScope, private val folder: String, sought: Sought, private val done: () -> Unit) : Screen(activity) {
+class CoverView(private val activity: Activity, private val scope: CoroutineScope, private val folder: String, sought: Sought, private val done: () -> Unit) : ExplorePage(activity) {
     private val album = field(R.string.cover_album, sought.name)
     private val artist = field(R.string.cover_artist, sought.artist)
     private val status = context.text("", 14f)

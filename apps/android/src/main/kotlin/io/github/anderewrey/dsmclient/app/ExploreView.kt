@@ -51,7 +51,7 @@ import java.io.IOException
  */
 @SuppressLint("ViewConstructor")
 class ExploreView(private val activity: Activity, private val scope: CoroutineScope) : LinearLayout(activity) {
-    private class Page(val of: Told, val compares: Boolean, val screen: Screen? = null) {
+    private class Page(val of: Told, val compares: Boolean, val screen: ExplorePage? = null) {
         /** What it showed, and where the list was: to find both again on the way back. */
         var answer: Timed? = null
         var rows: List<Row>? = null
@@ -194,7 +194,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         val page = pages.last()
         job?.cancel()
         here = emptyMap()
-        for (at in childCount - 1 downTo 0) if (getChildAt(at) is Screen) removeViewAt(at)
+        for (at in childCount - 1 downTo 0) if (getChildAt(at) is ExplorePage) removeViewAt(at)
         if (page.screen != null) {
             for (view in listOf(note, head, list, reportScroll, actions, working)) view.visibility = View.GONE
             addView(page.screen, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))

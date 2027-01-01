@@ -37,7 +37,7 @@ fun Context.text(text: String, size: Float, strong: Boolean = false) = TextView(
 }
 
 /** A page of Explore with a view of its own. */
-abstract class Screen(context: Context) : LinearLayout(context) {
+abstract class ExplorePage(context: Context) : LinearLayout(context) {
     /** Every second or so, while it shows. */
     open fun tick() = Unit
 
