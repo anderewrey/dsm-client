@@ -60,6 +60,16 @@ export ANDROID_NDK_HOME=...            # and ANDROID_HOME, or sdk.dir in local.p
 `-PtracePlayers=true` makes the log tell every call of the players, **with the real names of folders and files**. Without
 it, that code is not compiled. The log masks the addresses of the NAS and the session in every build.
 
+### Tests
+
+- `./gradlew testReleaseUnitTest`: each part alone, on the computer.
+- `emulator/test.sh`: the whole app in an emulator, as the players see it. A test player (`testplayer`, another app) lists, scans, shows covers
+  and plays songs of `mock-nas`, through Android, with airplane mode and a NAS that fails. Needs an emulator without Google Play; how
+  to build for it is at the top of the script. The CI runs it at each push.
+
+The test player uses Android's `MediaPlayer` and opens the next song a few seconds early, as Musicolet does by the logs of the app. It
+is not Musicolet: what Musicolet makes of an error, the battery settings of a phone and the speed of a real NAS still take a phone.
+
 A release is signed when `APP_KEYSTORE` (path) and `APP_KEYSTORE_PASSWORD` are set; the alias of the key is `dsm-client`.
 
 ### The signing key
