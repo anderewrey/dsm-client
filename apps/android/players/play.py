@@ -280,7 +280,7 @@ def offline(choice):
     to_list()
     _, mark = app_log(0)
     song(1)
-    if PLAYERS[PKG] in (symphony, files):
+    if PLAYERS[PKG] in (symphony, files, musicolet):
         # They read far ahead, then pause: DSM Audio keeps the song whole only when they read again. Then from its beginning.
         end = time.time() + 28
         while time.time() < end and not any("music_1 is whole" in l for l in app_log(mark)[0]):
@@ -304,7 +304,7 @@ def offline(choice):
         p.describe(f"offline {CHOICES.index(choice)} song 8")
     lines, _ = app_log(mark)
     result(f"offline, DSM Audio, {choice}", told_by_app(lines))
-    print("\n".join("APP " + l[:200] for l in lines if "documents:" in l)[-5000:])
+    print("\n".join("APP " + l[:200] for l in lines if "documents:" in l)[-9000:])
     command("pause")
     network(True)
     # Some stop working after a refusal: from here on, only whether the network is used again.

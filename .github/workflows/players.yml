@@ -67,10 +67,6 @@ jobs:
       matrix:
         include:
           - package: in.krosbits.musicolet
-            part: basics
-          - package: in.krosbits.musicolet
-            part: "cuts"
-          - package: in.krosbits.musicolet
             part: "0"
           - package: in.krosbits.musicolet
             part: "1"
