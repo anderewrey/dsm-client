@@ -79,13 +79,28 @@ def mpv():
     pick()
 
 
+def fermata():
+    launch(PKG)
+    # Android Auto, then an update.
+    p.tap("^ok$")
+    if p.wait("^Update$", 4):
+        p.tap("^cancel$")
+    p.tap("#floating_button")
+    p.describe("adding a folder")
+    pick()
+    p.wait("^Songs", 10)
+    p.describe("the folder added")
+    p.tap("^Songs")
+
+
 def files():
     """For a player that takes no folder: one song, from Android's own file manager."""
     p.sh(f"am start -W -a android.intent.action.VIEW -t vnd.android.document/root -d content://{APP}.nas/root/nas")
     p.tap("^Songs$")
 
 
-PLAYERS = {"org.oxycblt.auxio": auxio, "io.github.zyrouge.symphony": symphony, "is.xyz.mpv": mpv, "org.videolan.vlc": files}
+PLAYERS = {"org.oxycblt.auxio": auxio, "io.github.zyrouge.symphony": symphony, "is.xyz.mpv": mpv,
+           "me.aap.fermata.auto.dear.google.why": fermata, "org.videolan.vlc": files}
 BY_FILES = PLAYERS[PKG] is files
 
 
@@ -100,7 +115,7 @@ def song(n):
     print(f"  song {n}: {node}")
     if node:
         p.touch(node, 0.5)
-        if p.wait("^open with|^just once$", 2):
+        if BY_FILES and p.wait("^open with|^just once$", 2):
             name = {"org.videolan.vlc": "^VLC", "is.xyz.mpv": "^mpv"}.get(PKG, ".")
             if p.find(name):
                 p.tap(name, 2)
@@ -158,6 +173,13 @@ def settings(choice):
     p.tap("#unread")
     p.tap("^" + re.escape(choice))
     print("  now", p.find("#unread"))
+    # As after a scan: the start of each song is on the phone, its sound is not.
+    p.tap("#tab_home")
+    p.tap("#sync_action")
+    end = time.time() + 60
+    while p.find("#sync_action") and time.time() < end:
+        time.sleep(1)
+    print("  prepared:", [str(n) for n in p.screen() if n.id.startswith("sync_")])
 
 
 def app_log(since):
@@ -171,6 +193,8 @@ def told_by_app(lines):
 
 def main():
     nas("set?failure=none")
+    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        p.sh(f"settings put global {scale} 0")
     launch(APP)
     p.describe("DSM Audio")
     if p.find("#password"):
@@ -193,9 +217,9 @@ def main():
     told, last = watch(15, lambda now: now[0] == "PLAYING" and now[1] > 3000)
     result("play", "; ".join(told))
     result("sound", "Android has a started audio player" if p.sounding(PKG) else "no started audio player seen")
-    p.describe("playing song 3")
+    p.describe("playing song 3", nodes=False)
     if last[0] == "no session":
-        p.describe("no media session", picture=False)
+        p.describe("no media session")
         print(p.sh("logcat -d | grep -E 'AndroidRuntime|FATAL|SecurityException' | tail -30"))
         return
     command("next")
@@ -227,7 +251,7 @@ def main():
         network(False)
         told, last = watch(75)
         result(f"offline, {choice}", f"was {before}, had {kept}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
-        p.describe(f"offline {CHOICES.index(choice)}")
+        p.describe(f"offline {CHOICES.index(choice)}", nodes=False)
         # Songs chosen by hand, one of them surely absent.
         command("pause")
         to_list()
@@ -238,6 +262,11 @@ def main():
         result(f"offline, DSM Audio, {choice}", told_by_app(lines))
         print("\n".join("APP " + l[:200] for l in lines if "documents:" in l)[-5000:])
         network(True)
+        # Some stop working after a refusal: from here on, only whether the network is used again.
+        if p.find("went horribly wrong"):
+            result(f"crash, {choice}", "the player shows its own error screen")
+            p.sh(f"am force-stop {PKG}")
+            launch(PKG)
         to_list()
         song(8)
         result(f"network back, song 8, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "8" in now[2])[0]))

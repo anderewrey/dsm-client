@@ -89,28 +89,34 @@ def back():
     time.sleep(1.5)
 
 
-def describe(title, picture=True):
-    """For the log, the only thing that comes back from a run: the nodes, and a small picture in base64."""
+def describe(title, nodes=True):
+    """For the log, the only thing that comes back from a run: the nodes, and a small picture in base64. Without the nodes while
+    a song plays: reading a screen that moves takes up to a minute."""
     print(f"--- {title}")
-    for n in screen():
+    for n in screen() if nodes else []:
         if n.label or n.clickable:
             print("   ", n)
-    if picture:
-        png = adb("exec-out", "screencap", "-p", text=False)
-        jpg = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "-", "-vf", "scale=270:-1", "-q:v", "9", "-f", "mjpeg", "-"],
-                             input=png, capture_output=True).stdout
-        print(f"PICTURE {title.replace(' ', '_')} {base64.b64encode(jpg).decode()}", flush=True)
+    png = adb("exec-out", "screencap", "-p", text=False)
+    jpg = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "-", "-vf", "scale=270:-1", "-q:v", "9", "-f", "mjpeg", "-"],
+                         input=png, capture_output=True).stdout
+    print(f"PICTURE {title.replace(' ', '_')} {base64.b64encode(jpg).decode()}", flush=True)
 
 
 def playing(package):
-    """What the media session of the player says: (state, position in ms, title), or None without a session."""
+    """What the media session of the player says: (state, position in ms by now, title), or None without a session."""
     found = None
-    for part in re.split(r"\n(?=\s+\S.* \S+/\S+.*\(userId=\d+\))", sh("dumpsys media_session")):
+    uptime, _, sessions = sh("cat /proc/uptime; dumpsys media_session").partition("\n")
+    for part in re.split(r"\n(?=\s+\S.* \S+/\S+.*\(userId=\d+\))", sessions):
         if f"package={package}\n" not in part.replace("\r", ""):
             continue
-        state = re.search(r"state=PlaybackState \{state=(?:(\w+)\()?(\d+)\)?, position=(-?\d+)", part)
+        state = re.search(r"state=PlaybackState \{state=(?:(\w+)\()?(\d+)\)?, position=(-?\d+).*?speed=([\d.]+), updated=(\d+)", part)
         title = re.search(r"metadata: ?size=\d+, description=(.*)", part)
-        now = (state and (state[1] or state[2]), state and int(state[3]), title and title[1].strip())
+        name = state and (state[1] or state[2])
+        position = int(state[3]) if state else 0
+        if name in ("PLAYING", "3"):
+            # It only tells the position when it changes: the rest is the time since.
+            position += int((float(uptime.split()[0]) * 1000 - int(state[5])) * float(state[4]))
+        now = (name, position, title and title[1].strip())
         if found is None or now[0] in ("PLAYING", "3"):
             found = now
     return found
@@ -118,6 +124,6 @@ def playing(package):
 
 def sounding(package):
     """Whether Android has an audio player of this app that is started."""
-    uid = re.search(r"userId=(\d+)", sh(f"dumpsys package {package}"))
-    lines = [l for l in sh("dumpsys audio").splitlines() if "AudioPlaybackConfiguration piid" in l and "->" not in l]
+    uid = re.search(rf"package:{re.escape(package)} uid:(\d+)", sh("pm list packages -U"))
+    lines = [l for l in sh("dumpsys audio").splitlines() if "AudioPlaybackConfiguration piid" in l]
     return bool(uid) and any(f"u/pid:{uid[1]}/" in l and "state:started" in l for l in lines)
