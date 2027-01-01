@@ -284,12 +284,12 @@ fn set_validity(params: &mut CertificateParams) {
 
 fn server_config(cert: Cert) -> ServerConfig {
     let (ca, _) = ca();
-    let name = if cert == Cert::WrongName {
-        "nas.example.com"
-    } else {
-        "localhost"
+    let names = match cert {
+        Cert::WrongName => vec!["nas.example.com".to_owned()],
+        // The second one is this computer, seen from an Android emulator.
+        _ => vec!["localhost".to_owned(), "10.0.2.2".to_owned()],
     };
-    let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
+    let mut params = CertificateParams::new(names).unwrap();
     set_validity(&mut params);
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     if cert == Cert::Expired {
