@@ -110,6 +110,7 @@ class MainActivity : Activity() {
         watch = scope.launch {
             while (true) {
                 showSync()
+                if (tab == EXPLORE) (explore.getChildAt(0) as? ExploreView)?.tick()
                 delay(1000)
             }
         }
@@ -149,7 +150,7 @@ class MainActivity : Activity() {
     private fun showExplore() {
         if (loggedIn && explore.getChildAt(0) is ExploreView) return
         explore.removeAllViews()
-        if (loggedIn) explore.addView(ExploreView(this, scope)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
+        if (loggedIn) explore.addView(ExploreView(this, scope, ::chooseLimit)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
     }
 
     /** Takes up the remembered login. A client already in use by a player is kept. */
@@ -207,6 +208,7 @@ class MainActivity : Activity() {
         ShareService.start(this)
         NasLibrary.refresh(this)
         if (NasLibrary.Sync(this).on) scope.launch(Dispatchers.Default) { SyncJob.start(this@MainActivity, shown = true) }
+        PreloadJob.start(this)
         show(getString(R.string.shared, Login(this).nas, getString(R.string.app_name)))
         if (tab == EXPLORE) showExplore()
     }
@@ -252,7 +254,9 @@ class MainActivity : Activity() {
     private fun wifiOnly(on: Boolean) {
         val choice = NasLibrary.Sync(this)
         choice.wifiOnly = on
-        if (!choice.on || !loggedIn) return
+        if (!loggedIn) return
+        PreloadJob.restart(this)
+        if (!choice.on) return
         SyncJob.cancel(this)
         scope.launch {
             while (NasLibrary.sync != null) delay(100)
@@ -280,8 +284,9 @@ class MainActivity : Activity() {
                 // Otherwise it would come back at once.
                 NasLibrary.Sync(this).on = false
                 SyncJob.cancel(this)
+                PreloadJob.cancel(this)
                 scope.launch {
-                    while (NasLibrary.sync != null) delay(100)
+                    while (NasLibrary.sync != null || PreloadJob.running != null) delay(100)
                     withContext(Dispatchers.Default) { NasLibrary.cache(this@MainActivity)?.clear() }
                     SharedNas.blocks.clear()
                     AppLog.add("cache: cleared")

@@ -34,8 +34,12 @@ These trials were made with the test app this one comes from.
 - The preparation goes on while the phone sleeps when it was started from the screen, on Android 14 and later. Otherwise the
   sleep of the phone puts it off. When the network or the NAS is gone, it waits and goes on by itself. Two things stop it that the app cannot
   change: a battery setting that restricts the app (it then shows a button to the setting), and Samsung's "sleeping apps".
-- Offline, only the songs listened to play: a song is downloaded whole while it plays, on mobile data too, and kept. One left
-  before its end is kept in part, and goes on the next time. No folder can be marked to be kept.
+- Offline, only the songs that are whole on the phone play: those listened to (downloaded whole while they play, on mobile data too), and
+  those preloaded in Explore, song by song or by folder, album, artist or playlist. A song left before its end is kept in part, and goes on the
+  next time. A preloaded song follows the same clean-up as the others; it is not protected, and a folder is not followed: what is added to it later is not
+  preloaded by itself.
+- In Explore, the songs of an artist or of an album come from the list kept on the phone, by their tags. Where Audio Station groups them otherwise, the
+  NAS is asked, one row at a time. Playlists always take the NAS.
 - A song is kept once the player reads on for more than 3 seconds. The next song of the player is not downloaded before its turn.
 - The cache holds these songs, and the start and the end of the others once prepared, for covers. An hour after a player has scanned a
   song, the places that only a scan reads leave. To scan everything again then takes the NAS, about as without preparation.

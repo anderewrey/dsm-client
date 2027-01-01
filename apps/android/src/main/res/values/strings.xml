@@ -66,9 +66,9 @@
     <string name="unread_end">Play its start, then end of file</string>
     <string name="unread_error">Play its start, then read error</string>
     <string name="cache">Cache</string>
-    <string name="cache_space">%1$s used on this phone. A song you listen to is kept whole, and plays again without the NAS. Nothing leaves below the size chosen here. Above it, the songs played least recently leave first, and the covers and tags last.</string>
+    <string name="cache_space">%1$s used on this phone. A song you listen to, or preload in Explore, is kept whole, and plays again without the NAS. Nothing leaves below the size chosen here. Above it, the songs played least recently leave first, and the covers and tags last.</string>
     <string name="cache_clear">Clear cache</string>
-    <string name="cache_clear_help">What is kept of the songs leaves this phone, and the preparation stops. You stay logged in, and your player keeps its folders.</string>
+    <string name="cache_clear_help">What is kept of the songs leaves this phone, and the preparation and the preloading stop. You stay logged in, and your player keeps its folders.</string>
     <string name="sync_limit">Clean up above: %1$d GB</string>
     <string name="sync_limit_title">Clean up above</string>
     <string name="sync_gb">%1$d GB</string>
@@ -77,11 +77,11 @@
     <string name="explore">Explore</string>
     <string name="settings">Settings</string>
     <string name="explore_logged_out">Log in first, on the Home screen.</string>
-    <string name="sync_space">Covers and tags: %3$s, for %1$d of %2$d songs.\nSongs played, whole: %4$d. They take %5$s.\nSpace used: %6$s of %7$s.</string>
-    <string name="sync_wifi">Prepare the songs on Wi-Fi only</string>
+    <string name="sync_space">Covers and tags: %3$s, for %1$d of %2$d songs.\nWhole songs: %4$d. They take %5$s.\nSpace used: %6$s of %7$s.</string>
+    <string name="sync_wifi">Prepare and preload on Wi-Fi only</string>
 
     <string name="report_title">Audio Station</string>
-    <string name="report_help">Asked of the NAS right now. Nothing is changed or played.</string>
+    <string name="report_help">Asked of the NAS right now. Nothing is changed there, or played.\n\nThe mark at the end of a row tells what is on this phone: tap it to preload or clear. Hold a row to select several.</string>
     <string name="report_folders">Folders</string>
     <string name="report_albums">Albums</string>
     <string name="report_artists">Artists</string>
@@ -104,8 +104,6 @@
     <string name="report_side_player">3. The player</string>
     <string name="report_cover">Cover, when there is one</string>
     <string name="report_cover_song">Cover of the first song, %1$s</string>
-    <string name="report_no_cover">no cover (HTTP %1$d)</string>
-    <string name="report_has_cover">cover of %1$d KB</string>
     <string name="report_no_list">The list of songs has not been read yet.</string>
     <string name="report_elsewhere">In no folder that this app knows.</string>
     <string name="report_from_list">From the list kept on the phone, read on %1$s:</string>
@@ -136,6 +134,39 @@
     <string name="brief_asked">%1$s: asked for %2$s at %3$s</string>
     <string name="brief_not_asked">Players: nothing asked since %1$s</string>
     <string name="brief_this_folder">this folder</string>
+
+    <string name="here_whole">On phone</string>
+    <string name="here_part">%1$d %% on phone</string>
+    <string name="here_not">Not on phone</string>
+    <string name="here_waits">Waits to be preloaded</string>
+    <string name="here_none">None of %1$d on phone</string>
+    <string name="here_size">%1$s of %2$s</string>
+    <string name="here_count">%1$d of %2$d on phone</string>
+    <string name="here_wait">%1$s, %2$d to preload</string>
+    <string name="ring">%1$s: %2$s. Preload or clear.</string>
+    <string name="chosen">%1$d selected</string>
+    <string name="no_network">no network</string>
+    <string name="from_phone">No answer from the NAS. This list is the one kept on this phone.</string>
+    <string name="preload_one">Preload, %1$s</string>
+    <string name="preload_some">Preload %1$d missing songs, %2$s</string>
+    <string name="preload_leave">To make room, the songs played least recently leave this phone.</string>
+    <string name="preload_over">%1$s is more than the cache can hold: %2$s, beside the tags and covers. It stops once it is full.</string>
+    <string name="preload_fits">Preload what fits, %1$s</string>
+    <string name="preload_limit">Change “Clean up above”: %1$d GB</string>
+    <string name="preload_left">%1$s to go</string>
+    <string name="unwait_one">Stop preloading</string>
+    <string name="unwait_some">Stop preloading %1$d songs</string>
+    <string name="clear">Clear</string>
+    <string name="clear_one">Clear, %1$s</string>
+    <string name="clear_some">Clear %1$d songs, %2$s</string>
+    <string name="clear_ask">The songs leave this phone. Their tags and covers stay, and nothing changes on the NAS.</string>
+    <string name="preload_channel">Preloading songs</string>
+    <string name="preload_running">Preloading: %1$d of %2$d songs done</string>
+    <string name="preload_offline">%1$d to preload, waiting for the NAS</string>
+    <string name="preload_wifi">%1$d to preload, on Wi-Fi</string>
+    <string name="preload_later">%1$d to preload, starts by itself</string>
+    <string name="preload_full">Preloading stopped: the cache is full. Raise “Clean up above” in Settings, or clear some songs.</string>
+    <string name="preload_failed">Preloading done, except for %1$d songs that the NAS did not give.</string>
 
     <string name="report_fact">%1$s: %2$s</string>
     <string name="fact_path">Path</string>

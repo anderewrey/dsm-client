@@ -227,6 +227,18 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - The next song is never guessed (author, 2026-12-31): the order may be random. Musicolet itself opens it only some 5 s before the end of the
     one that plays.
 
+- **4k, preload and clear in Explore: written, to try on the phone** (asked by the author, 2026-12-31: no list of things kept apart, but each song tells
+  whether it is in the cache, and can be preloaded or cleared; then the same for groups, in a good design). Sketched before it was finished.
+  - One mark at the end of each row, the same for a song and a group: an arrow (nothing here), a ring with an arrow (a part), a disc with a check (all); dots
+    while it waits, a square while it comes. A group is worked out from its songs each time, never stored. An empty ring was dropped: it looks
+    like a box to check. The author has not chosen the mark yet.
+  - A tap on the mark opens the choices, with counts and sizes. Holding a row selects several. Clearing a group is confirmed.
+  - Preloading: on Wi-Fi unless chosen otherwise, one song after the other by parts of 1 MB, with the screen off too, after a restart too. A player that
+    waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
+  - Clearing takes the sound and keeps the start and the end, so tags and covers still show.
+  - Without the NAS, Explore shows the list kept on the phone, except playlists.
+  - Checked with `mock-nas` and made-up songs, not on a phone.
+
 Players, from their sources (2026-12-30; foobar2000 from its forum; tried with our provider: Fermata, and the start of a
 Musicolet scan):
 
@@ -280,7 +292,7 @@ Musicolet scan):
 - More of Audio Station: search, album covers, playlists, ratings, random, transcode. Each is tried in the test app of
   the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
   `SynoClient.kt` is not a goal.
-- Listening offline: folders marked to be kept, on top of the songs played (4j). Postponed by the author (2026-12-31).
+- Listening offline: folders that are kept and followed. Turned down by the author for now (2026-12-31), in favour of 4k.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 

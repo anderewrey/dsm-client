@@ -80,6 +80,13 @@ class MediaStore(
         }
     }
 
+    /** How many bytes are here of a song. */
+    @Synchronized
+    fun bytesOf(song: NasItem) = entries[song.version]?.bytes ?: 0
+
+    /** The size of a song that is here, even in part. */
+    fun totalOf(song: NasItem): Long? = open(song)?.run { total.also { release() } }
+
     /** How much is missing of a song of [total] bytes. */
     @Synchronized
     fun lacks(song: NasItem, total: Long) = total - (entries[song.version]?.bytes ?: 0)
@@ -113,6 +120,16 @@ class MediaStore(
     /** The song changed on the NAS under the same name. */
     @Synchronized
     fun drop(song: NasItem) = delete(song.version)
+
+    /** The user does not want its sound on the phone any more: it leaves as if it made room. */
+    @Synchronized
+    fun remove(song: NasItem) {
+        val name = song.version
+        val entry = entries[name] ?: return
+        val ends = if (entry.whole) ends(name) else null
+        delete(name)
+        leaves(name, ends)
+    }
 
     /** Forgets the songs that are not on the NAS any more. */
     @Synchronized
