@@ -29,6 +29,7 @@ object NasCovers {
         web ?: WebCovers(
             SharedNas.http,
             "DsmAudio/${context.packageManager.getPackageInfo(context.packageName, 0).versionName} ( https://github.com/anderewrey/dsm-client )",
+            log = { AppLog.add("web: $it") },
         ).also { web = it }
     }
 

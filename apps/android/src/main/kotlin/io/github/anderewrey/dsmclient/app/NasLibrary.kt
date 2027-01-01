@@ -81,9 +81,10 @@ object NasLibrary {
         if (looking?.isActive == true) return
         looking = scope.launch {
             try {
+                val start = SystemClock.elapsedRealtime()
                 val folders = catalog.holders.filter { kept.chosen.of(it) == null }.associateWith { Sought.of(it.substringAfterLast('/'), catalog.songsIn(it)) }
                 kept.bare.look(folders, { NasCovers.isBare(app, catalog, it) }, { NasCovers.web(app).propose(it) })
-                AppLog.add("covers: ${kept.bare.all.size} folders without one, ${kept.bare.progress}")
+                AppLog.add("covers: ${kept.bare.all.size} folders without one, ${kept.bare.progress}, in ${(SystemClock.elapsedRealtime() - start) / 1000} s")
             } catch (e: IOException) {
                 AppLog.add("covers: list not kept, ${e::class.simpleName}")
             }

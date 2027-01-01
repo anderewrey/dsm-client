@@ -35,6 +35,13 @@ data class Sought(val name: String, val artist: String) {
 data class Found(val id: String, val title: String, val artist: String, val year: String) {
     /** The same name and the same artist, whatever the case, the accents and the signs. */
     fun isSurely(album: Sought) = album.artist.isNotEmpty() && words(title) == words(album.plain) && words(artist) == words(album.artist)
+
+    /** How near it is: this name by this artist, else another name by them, else this name by somebody. Null for none of the three. */
+    fun rank(album: Sought): Int? {
+        val named = " ${words(album.plain).joinToString(" ")} " in " ${words(title).joinToString(" ")} "
+        val by = (words(album.artist) - "the").any { it in words(artist) }
+        return if (named && (by || album.artist.isEmpty())) 0 else if (by || album.artist.isEmpty()) 1 else if (named) 2 else null
+    }
 }
 
 private fun words(text: String) = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
@@ -51,20 +58,24 @@ class WebCovers(
     http: OkHttpClient,
     private val agent: String,
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** How long each answer takes, without the names. */
+    private val log: (String) -> Unit = {},
     private val pause: (Long) -> Unit = Thread::sleep,
 ) {
     private val http = http.newBuilder().callTimeout(30, TimeUnit.SECONDS).build()
     private val turn = Any()
     private var askedAt: Long? = null
 
-    /** The albums that may be this one, the most likely first: by the exact name, else by its words. */
+    /**
+     * The albums that may be this one, the most likely first. One request for all: its words must be in the name, the exact name and the
+     * artist only put an album higher. What is the nearest is chosen here, and the rest left out.
+     */
     fun search(album: Sought): List<Found> {
-        val name = "releasegroup:\"${query(album.plain)}\""
-        val by = query(album.artist).let { if (it.isEmpty()) "" else " AND artist:($it)" }
         if (query(album.name).isEmpty()) return emptyList()
-        return ask(name + by).ifEmpty { ask("releasegroup:(${query(album.name)})$by") }
-            // Its artist may be written otherwise.
-            .ifEmpty { if (by.isEmpty()) emptyList() else ask(name) }
+        val plain = query(album.plain)
+        val by = query(album.artist).let { if (it.isEmpty()) "" else " artist:($it)^4" }
+        val found = ask("+releasegroup:(${query(album.name)} $plain) releasegroup:\"$plain\"^4$by").groupBy { it.rank(album) }
+        return (0..2).firstNotNullOfOrNull { found[it] }.orEmpty().take(MOST)
     }
 
     /** Without the signs that mean something in a query, and in small letters: AND, OR and NOT do too. */
@@ -84,14 +95,12 @@ class WebCovers(
 
     private fun ask(query: String): List<Found> {
         val url = "https://musicbrainz.org/ws/2/release-group".toHttpUrl().newBuilder()
-            .addQueryParameter("query", query).addQueryParameter("fmt", "json").addQueryParameter("limit", "$MOST").build()
-        var wait = 2000L
+            .addQueryParameter("query", query).addQueryParameter("fmt", "json").addQueryParameter("limit", "$ASKED").build()
         repeat(TRIES) { time ->
-            if (time > 0) pause(wait.also { wait *= 2 })
             takeTurn()
-            val (status, body) = get(url.toString())
+            val (status, body) = get(url.toString(), "search" + if (time > 0) ", try ${time + 1}" else "")
             if (status == 200) return read(String(body))
-            // Too many requests, of this phone or of everybody.
+            // Too many requests, mostly of everybody together: it then says to come back after one second, which is the next turn.
             if (status != 503 && status != 429) throw IOException("MusicBrainz: HTTP $status")
         }
         throw IOException("MusicBrainz is busy")
@@ -116,16 +125,25 @@ class WebCovers(
 
     /** The front of an album, [side] pixels wide: 250, 500 or 1200. Null if there is none. */
     fun image(of: Found, side: Int): ByteArray? {
-        val (status, body) = get("https://coverartarchive.org/release-group/${of.id}/front-$side")
+        val (status, body) = get("https://coverartarchive.org/release-group/${of.id}/front-$side", "image of $side")
         return if (status == 200) body else if (status == 404) null else throw IOException("Cover Art Archive: HTTP $status")
     }
 
-    private fun get(url: String): Pair<Int, ByteArray> =
-        http.newCall(Request.Builder().url(url).header("User-Agent", agent).build()).execute().use { it.code to it.body!!.bytes() }
+    private fun get(url: String, what: String): Pair<Int, ByteArray> {
+        val start = now()
+        try {
+            return http.newCall(Request.Builder().url(url).header("User-Agent", agent).build()).execute().use { it.code to it.body!!.bytes() }
+                .also { log("$what: ${it.first}, ${it.second.size / 1000} KB in ${now() - start} ms") }
+        } catch (e: IOException) {
+            log("$what: ${e::class.simpleName} in ${now() - start} ms")
+            throw e
+        }
+    }
 
     companion object {
         const val MOST = 8
-        private const val TRIES = 4
+        private const val ASKED = 25
+        private const val TRIES = 20
         private const val EVERY_MS = 1100L
     }
 }

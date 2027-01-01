@@ -164,13 +164,21 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
         return new
     }
 
-    /** False when the web does not answer: the others wait for the next time. */
-    private suspend fun search(those: Channel<One>, propose: suspend (Sought) -> WebCovers.Proposal?): Boolean {
-        var failures = 0
-        for (one in those) {
-            if (search(one, propose)) failures = 0 else if (++failures == MOST_FAILURES) return false
-        }
-        return true
+    /**
+     * False when the web does not answer: the others wait for the next time. Several at once: the images of some come while the next are
+     * searched. [WebCovers] gives each search its turn.
+     */
+    private suspend fun search(those: Channel<One>, propose: suspend (Sought) -> WebCovers.Proposal?): Boolean = coroutineScope {
+        val failures = AtomicInteger()
+        List(AT_ONCE) {
+            async {
+                for (one in those) {
+                    if (failures.get() >= MOST_FAILURES) break
+                    if (search(one, propose)) failures.set(0) else failures.incrementAndGet()
+                }
+            }
+        }.awaitAll()
+        failures.get() < MOST_FAILURES
     }
 
     /** False when the web does not answer. Does nothing for a folder that is known meanwhile, or asked already. */

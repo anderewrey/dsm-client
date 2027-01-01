@@ -26,21 +26,26 @@ class WebCoversTest {
     @Test fun `the exact name is enough, and only the names are sent`() {
         val web = FakeWeb { listOf(blue) }
         assertEquals(listOf(blue), web.covers.search(Sought("Kind of Blue (Remastered) [Disc 1]", "Miles Davis")))
-        assertEquals(listOf("""releasegroup:"kind of blue" AND artist:(miles davis)"""), web.queries)
+        assertEquals(listOf("""+releasegroup:(kind of blue remastered disc 1 kind of blue) releasegroup:"kind of blue"^4 artist:(miles davis)^4"""), web.queries)
+        assertEquals(listOf("search: 200, 0 KB in 0 ms"), web.log)
         assertEquals("Test/1 ( here )", web.asked.single().header("User-Agent"))
     }
 
-    @Test fun `a wider search when the exact name finds nothing, then without the artist`() {
-        val web = FakeWeb { if ("(blue, kind of or 2)" in it) listOf(blue) else emptyList() }
-        assertEquals(listOf(blue), web.covers.search(Sought("Blue, Kind of: OR \"2\"", "Davis")))
+    @Test fun `the nearest are kept, all from one answer`() {
+        val other = Found("id-other", "Blue Train", "Miles Davis Quintet", "")
+        val cover = Found("id-cover", "Kind of Blue", "Somebody", "")
+        val far = Found("id-far", "Blue", "Joni Mitchell", "")
+        fun search(name: String, artist: String, vararg found: Found) = FakeWeb { found.toList() }.run { covers.search(Sought(name, artist)).also { assertEquals(1, asked.size) } }
+        assertEquals(listOf(live, blue), search("Kind of Blue", "The Miles Davis", far, other, cover, live, blue))
+        assertEquals("another name by them", listOf(other), search("Kind of Blue", "Davis", far, cover, other))
+        assertEquals("the same name by somebody", listOf(cover), search("Kind of Blue", "Davis", far, cover))
+        assertEquals(emptyList<Found>(), search("Kind of Blue", "The Davis", far, Found("", "Blue", "The Who", "")))
+        assertEquals("no artist known", listOf(cover), search("Kind of Blue", "", far, cover))
         val none = FakeWeb()
-        assertTrue(none.covers.search(Sought("Blue, Kind", "Davis")).isEmpty())
-        assertEquals(
-            listOf("releasegroup:\"blue, kind\" AND artist:(davis)", "releasegroup:(blue, kind) AND artist:(davis)", "releasegroup:\"blue, kind\""),
-            none.queries,
-        )
+        none.covers.search(Sought("Blue, Kind of: OR \"2\"", "Davis"))
+        assertEquals(listOf("+releasegroup:(blue, kind of or 2 blue, kind of or 2) releasegroup:\"blue, kind of or 2\"^4 artist:(davis)^4"), none.queries)
         assertTrue(none.covers.search(Sought(" ? ", "")).isEmpty())
-        assertEquals(3, none.asked.size)
+        assertEquals(1, none.asked.size)
     }
 
     @Test fun `one search per second, and again when MusicBrainz is busy`() {
@@ -50,8 +55,8 @@ class WebCoversTest {
         web.pauses.clear()
         web.statuses += listOf(503, 503)
         assertEquals(listOf(blue), web.covers.search(Sought("Kind of Blue", "")))
-        assertEquals(listOf(1100L, 2000L, 4000L), web.pauses)
-        web.statuses += List(4) { 503 }
+        assertEquals(listOf(1100L, 1100L, 1100L), web.pauses)
+        web.statuses += List(20) { 503 }
         assertThrows(IOException::class.java) { web.covers.search(Sought("Kind of Blue", "")) }
         assertTrue(web.statuses.isEmpty())
     }

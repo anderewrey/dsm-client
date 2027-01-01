@@ -31,7 +31,7 @@ class CoversTest {
 
     private val web = OkHttpClient.Builder().addInterceptor { chain ->
         val url = chain.request().url
-        val body = if (url.host == "musicbrainz.org") """{"release-groups":[{"id":"one","title":"Far Away","first-release-date":"1999-01-02","artist-credit":[{"name":"Somebody"}]}]}""".toByteArray()
+        val body = if (url.host == "musicbrainz.org") """{"release-groups":[{"id":"one","title":"Test album","first-release-date":"1999-01-02","artist-credit":[{"name":"Test artist"}]}]}""".toByteArray()
         else image(Color.BLUE, url.pathSegments.last().substringAfter('-').toInt())
         Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("").body(body.toResponseBody("x/y".toMediaType())).build()
     }.build()
@@ -63,7 +63,7 @@ class CoversTest {
         Thread.sleep(2000) // The answer about the cover of the folder.
         Screen.taps("Long: preload or clear")
         taps(R.string.cover_find)
-        Screen.taps("Far Away, Somebody, 1999")
+        Screen.taps("Test album, Test artist, 1999")
         taps(R.string.cover_use)
         until("the cover is kept") { kept != null }
         Screen.shows("Song 01")

@@ -63,7 +63,8 @@ see `players/README.md`.
   Or an image of the phone, or one shared from the browser, where a search goes to DuckDuckGo.
 - The covers chosen are only on the phone, and go to the players as `folder.jpg`: the NAS and the songs do not change. They stay when the cache is
   cleared and after a logout, until they are removed in Explore or the app is uninstalled. A folder that gets another path on the NAS loses its own.
-- MusicBrainz takes one search per second: a long list takes minutes. The search goes on while the app does
+- MusicBrainz takes one search per second from a phone, and refuses some when everybody asks at once: the app asks again a second later. 100 folders take
+  2 minutes at best, several more when it refuses many. The search goes on while the app does
   something else, and what was found stays: if Android stops the app, it goes on from there when the list is opened again. An album it does not know, or writes otherwise, is not found.
 - No playlists: make them in the player. Those of Audio Station are only shown in Explore.
 - Two songs of a folder that have the same file name in a player's view are told apart by a number.

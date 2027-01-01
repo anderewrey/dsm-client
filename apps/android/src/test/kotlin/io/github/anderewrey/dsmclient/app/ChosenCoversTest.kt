@@ -48,7 +48,7 @@ class ChosenCoversTest {
         covers = mapOf("music_1" to image, "dir_Rock/Shown" to image),
     )
     private val right = Found("right", "Album", "Artist", "1999")
-    private val wrong = Found("wrong", "Albums", "Somebody", "")
+    private val wrong = Found("wrong", "Album Live", "Artist", "")
     private val web = FakeWeb(mapOf("right" to Color.BLUE, "wrong" to Color.RED)) { listOf(wrong, right) }
 
     @get:Rule val phone = PhoneRule { nas }
@@ -166,7 +166,7 @@ class ChosenCoversTest {
 
         // Another image for the one left, from its own page.
         taps("Other")
-        taps("Albums, Somebody")
+        taps("Album Live, Artist")
         taps(text(R.string.cover_use))
         until("none left") { find(text(R.string.bare)) != null && find("Other") == null }
         assertTrue(isNear(Color.RED, offered("Other")))
@@ -207,13 +207,13 @@ class ChosenCoversTest {
         assertEquals(2, web.queries.size)
     }
 
-    @Test fun `no proposal is ticked without the same artist, and a silent web is told`() {
+    @Test fun `no proposal is ticked without the same names, and a silent web is told`() {
         NasCovers.web = null
         val unsure = FakeWeb(mapOf("wrong" to Color.RED)) { listOf(wrong) }
         open()
         NasCovers.web = unsure.covers
         taps(text(R.string.bare))
-        until("both are found") { texts(root()).count { it == "Albums, Somebody" } == 2 }
+        until("both are found") { texts(root()).count { it == "Album Live, Artist" } == 2 }
         assertFalse((find(text(R.string.bare_take, "Bare")) as CheckBox).isChecked)
         unsure.statuses += List(20) { 500 }
         taps("Bare")

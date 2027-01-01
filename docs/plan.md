@@ -317,6 +317,11 @@ Musicolet scan):
     search no longer depends on the screen.
   - Asked by the author (2027-01-01): a song that a player really plays (it reads on after 3 s), in a folder without a cover, has one looked for. Once for each
     folder; the player is served first, and what is found is added to the list, to accept: never used by itself (the author, the same day). Later maybe: a sure one (same artist and album) used at once.
+  - Found slow by the author, faster since (2027-01-01): one request for each album instead of up to three, its answers sorted here (same first album as before for 20 known
+    albums out of 20, asked of the real MusicBrainz), four folders at once so that the images come while the next are searched, and one second of waiting after a
+    refusal, as its `Retry-After` says, instead of 2, 4 then 8. Against a web made up in a test (0.45 s for a search, 1.5 s for an image), 15 folders: 35 s before, 17 s after; with half
+    of the requests refused, 126 s and 33 s. The real one refused 4 requests out of 5 to our cloud machine. The log now has each answer and its time.
+    If it stays slow: several albums in one request.
   - Seen with Musicolet in the emulator (2027-01-01, `players/README.md`): a cover that comes shows once Musicolet was closed for good and opened again, no scan needed.
   - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
 

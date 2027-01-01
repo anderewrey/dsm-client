@@ -36,9 +36,10 @@ class FakeWeb(private val images: Map<String, Int> = emptyMap(), private val fou
             .body((body ?: ByteArray(0)).toResponseBody("x/y".toMediaType())).build()
     }.build()
 
+    val log = CopyOnWriteArrayList<String>()
     val pauses = CopyOnWriteArrayList<Long>()
     private var time = 0L
-    val covers = WebCovers(http, "Test/1 ( here )", { time }) { pauses += it; time += it }
+    val covers = WebCovers(http, "Test/1 ( here )", { time }, { log += it }) { pauses += it; time += it }
 
     companion object {
         fun image(color: Int, side: Int): ByteArray = ByteArrayOutputStream().also {
