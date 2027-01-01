@@ -99,25 +99,34 @@ def fermata():
 
 
 def musicolet():
-    """Its first screens, not known yet: what it shows at each step goes to the log."""
     launch(PKG)
-    picked = False
-    for step in range(14):
+    p.tap("#b_next")
+    # Without this, it looks at the phone's own list of music too.
+    p.tap("#iv_clear")
+    p.describe("musicolet folders")
+    p.tap("#b_addFolder")
+    for _ in range(3):
+        if p.find("show roots|use this folder"):
+            break
+        p.describe("musicolet before the picker")
+        p.tap("^(ok|add|select|choose|continue|got it)|(select|add|choose).*folder", 2)
+    pick()
+    p.describe("musicolet folder added")
+    p.tap("#b_next")
+    p.tap("#b_next")
+    p.tap("^no thanks$")
+    time.sleep(10)
+    # Its tabs: what each step shows goes to the log.
+    done = set()
+    for step in range(9):
         p.describe(f"musicolet {step}")
         nodes = p.screen()
         if p.find("^Song 01", nodes):
             return
-        if p.find("use this folder|show roots", nodes):
-            pick()
-            picked = True
-            continue
-        wanted = ["^(while using the app|allow|allow all)$", "^(i )?(agree|accept)", "^(next|continue|got it|start|get started|done|skip|ok|close)$",
-                  "(specific|select|choose|custom|add).*folder", "^(add|select|choose)$", "scan", "settings", "^more|more options|menu"]
-        if picked:
-            wanted = ["^(ok|done|save|scan|start|apply|continue|next|close)", "^folders?$", "^Songs$", "scan"]
-        for w in wanted:
+        for w in ("^(ok|done|got it|skip|close|not now|later|no thanks)$", "^Songs$", "^folders?$", "^Songs", "^storage|^all folders"):
             node = p.find(w, nodes)
-            if node:
+            if node and str(node) not in done:
+                done.add(str(node))
                 print(f"  step {step}: {w!r} {node}")
                 p.touch(node, 3)
                 break
@@ -166,6 +175,9 @@ def to_list():
             return
         if p.find("^Songs$"):
             p.tap("^Songs$", 1)
+            continue
+        if PLAYERS[PKG] is musicolet and p.find("^folders$"):
+            p.tap("^folders$", 1)
             continue
         p.back()
 
@@ -293,7 +305,7 @@ def main():
     for choice in CHOICES:
         p.sh(f"am force-stop {PKG}")
         settings(choice)
-        if choice == CHOICES[1] and PLAYERS[PKG] in (auxio, symphony):
+        if choice == CHOICES[1] and PLAYERS[PKG] in (auxio, symphony, musicolet):
             # Only for a song that the player has scanned: a new installation scans again. The others never scan.
             p.sh(f"pm clear {PKG}; for right in POST_NOTIFICATIONS READ_MEDIA_AUDIO; do pm grant {PKG} android.permission.$right; done")
             PLAYERS[PKG]()
