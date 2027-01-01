@@ -381,7 +381,7 @@ def press(key, done):
 
 def waits():
     """While DSM Audio makes the player wait for a network that is gone: does the player still obey, and does it freeze?"""
-    for n, what in ((11, "pause"), (12, "next")):
+    for n, what in ((12, "pause"), (11, "next")):
         mark = begin(n, 5)
         since = p.listen(200)
         network(False, pause=False)
