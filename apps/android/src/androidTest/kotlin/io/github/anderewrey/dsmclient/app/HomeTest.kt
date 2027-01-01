@@ -3,67 +3,124 @@
 
 package io.github.anderewrey.dsmclient.app
 
-import android.app.Activity
-import android.content.Intent
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
+import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.security.MessageDigest
 
-/** The screen itself, opened when the NAS does not answer. */
+/** The screens of the app, and those of Android's own Files, touched as by a person. */
 class HomeTest {
-    private lateinit var screen: Activity
-
     @Before fun start() {
         Nas.works()
         Phone.logsIn()
     }
 
     @After fun end() {
+        PreloadJob.cancel(app)
         Nas.works()
-        onScreen { screen.finish() }
+        Nas.password(null)
+        Phone.airplaneMode(false)
+        if (!Phone.onWifi) Phone.wifi(true)
+        Phone.shell("input keyevent HOME")
     }
 
-    private fun <T> onScreen(work: () -> T): T {
-        var result: Result<T>? = null
-        TestRunner.current.runOnMainSync { result = runCatching(work) }
-        return result!!.getOrThrow()
+    private fun taps(text: Int) = Screen.taps(app.getString(text))
+
+    private fun shows(text: Int, vararg with: Any) = Screen.shows(app.getString(text, *with))
+
+    private fun opensSongsInExplore() {
+        taps(R.string.explore)
+        taps(R.string.report_folders)
+        Screen.taps("Songs")
+        Screen.shows("Song 01")
     }
-
-    private fun texts(view: View = screen.window.decorView): List<String> = when {
-        !view.isShown -> emptyList()
-        view is TextView -> listOf(view.text.toString())
-        view is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
-        else -> emptyList()
-    }
-
-    private fun shows(text: String) = until("the screen shows $text", 30, { onScreen { texts() } }) { onScreen { texts().any { text in it } } }
-
-    private fun press(id: Int) = onScreen { screen.findViewById<View>(id).performClick() }
 
     @Test fun opened_without_the_NAS_the_app_shows_the_list_of_the_phone_then_connects() {
         // As after a restart of the phone: nothing is open yet.
         SharedNas.forget(SharedNas.client!!)
         Nas.goesDown()
-        screen = TestRunner.current.startActivitySync(
-            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-        )
-        shows(app.getString(R.string.away))
-        press(R.id.tab_explore)
-        shows(app.getString(R.string.report_folders))
-        onScreen { screen.findViewById<ViewGroup>(R.id.explore).run { lists(this).first().run { performItemClick(null, 1, 1) } } }
-        shows("Songs")
-        press(R.id.tab_home)
+        Screen.opens()
+        shows(R.string.away)
+        opensSongsInExplore()
+        taps(R.string.home)
         Nas.works()
-        press(R.id.retry)
-        shows("Connected")
+        taps(R.string.retry)
+        Screen.shows("Connected")
     }
 
-    private fun lists(view: View): List<android.widget.ListView> = when (view) {
-        is android.widget.ListView -> listOf(view)
-        is ViewGroup -> (0 until view.childCount).flatMap { lists(view.getChildAt(it)) }
-        else -> emptyList()
+    @Test fun a_login_refused_asks_for_the_password_on_Home_and_the_songs_stay() {
+        Phone.preloads(5)
+        Screen.opens()
+        Screen.shows("Connected")
+        Nas.password("another")
+        Nas.endsSessions()
+        TestPlayer.failure(1)
+        shows(R.string.error_credentials)
+        TestPlayer.reads(5, 0L to Nas.file(5).size)
+        taps(R.string.password)
+        Screen.types("another")
+        taps(R.string.log_in)
+        // This phone never gave a code for the screen.
+        shows(R.string.error_otp)
+        taps(R.string.otp)
+        Screen.types("123456")
+        taps(R.string.log_in)
+        Screen.shows("Connected")
+        assertTrue(Phone.keepsWhole(5))
+        TestPlayer.reads(1, 0L to 300_000)
+    }
+
+    @Test fun a_NAS_without_its_songs_empties_nothing_until_the_user_takes_the_new_list() {
+        Phone.preloads(5)
+        val song = Phone.item(5)
+        Screen.opens()
+        Screen.shows("Connected")
+        Nas.losesItsSongs()
+        runBlocking { NasLibrary.update(app) }
+        shows(R.string.doubt, 0, 12)
+        assertEquals(11, TestPlayer.list("/Songs").size)
+        TestPlayer.reads(5, 0L to Nas.file(5).size)
+        taps(R.string.doubt_accept)
+        until("the songs leave") { NasLibrary.catalog(app)!!.files.isEmpty() && !NasLibrary.media(app)!!.hasWhole(song) }
+    }
+
+    @Test fun a_preload_asked_in_Explore_waits_for_Wi_Fi_until_Settings_allows_mobile_data() {
+        Phone.wifi(false)
+        Screen.opens()
+        opensSongsInExplore()
+        Screen.taps(Regex("Song 05.*: preload or clear"))
+        Screen.taps(Regex("Preload, .*"))
+        shows(R.string.preload_wifi, 1)
+        Thread.sleep(3000)
+        assertFalse(Phone.keepsWhole(5))
+        taps(R.string.settings)
+        taps(R.string.sync_wifi)
+        until("the song is whole", 60, { PreloadJob.status(app) }) { Phone.keepsWhole(5) }
+        assertFalse("still on mobile data", Phone.onWifi)
+    }
+
+    @Test fun whole_songs_are_copied_with_Files_in_airplane_mode_under_their_names_and_folders() {
+        Phone.shell("rm -rf /sdcard/Download/Long '/sdcard/Download/Song 05.mp3'")
+        Phone.preloads(5, 11, 12)
+        Nas.goesDown()
+        Phone.airplaneMode(true)
+        Phone.shell("am start -W -a android.intent.action.VIEW -t vnd.android.document/root -d content://${app.packageName}.nas/root/nas")
+        Screen.taps("Songs")
+        Screen.taps("Long", long = true)
+        Screen.shows("1 selected")
+        Screen.taps("Song 05.mp3")
+        Screen.taps("More options")
+        Screen.taps(Regex("Copy to.*"))
+        Screen.taps("Show roots")
+        Screen.taps("Downloads")
+        Screen.taps(Regex("Copy", RegexOption.IGNORE_CASE))
+        for ((song, path) in listOf(5 to "Song 05.mp3", 11 to "Long/Song 11.mp3", 12 to "Long/Song 12.mp3")) {
+            val right = MessageDigest.getInstance("MD5").digest(Nas.file(song)).joinToString("") { "%02x".format(it) }
+            until("$path is copied", 60, { Screen.texts() }) { Phone.shell("md5sum '/sdcard/Download/$path'").startsWith(right) }
+        }
     }
 }

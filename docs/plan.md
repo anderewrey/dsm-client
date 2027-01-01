@@ -374,6 +374,11 @@ players as a reference for interoperability. How to run them: `apps/android/READ
     for the NAS by itself when the network changes. So "connected by LAN" is still told on mobile data, the first song opened there waits 5.1 s,
     and back home the songs still come by the Internet address, until something else is asked of the NAS. Corrected the same day:
     `SharedNas.watchNetwork` calls `checkSession` at each new network, unless the login was refused.
+  - Screens (`HomeTest`), asked by the author (2027-01-01) instead of checks by hand: opened without the NAS, a login refused, a NAS that has
+    lost its songs, a preload that waits for Wi-Fi, and whole songs copied with Android's Files in airplane mode, under their names and in
+    their folders. Fourth finding, corrected the same day (`Runs`): a preload asked for just as the app connects could stop for good.
+  - The marks on the covers were looked at once, in pictures of both themes, over eight covers from white to black: all can be read. The
+    dotted ring of a song that waits is the faintest. No test is kept for it.
 - **Without Android:** `NasDocumentsTest`, under Robolectric.
 - **Real players:** Auxio, Symphony, mpv, VLC and Fermata, by hand on GitHub (workflow "Players"). What each one does is in
   `apps/android/players/README.md`. They confirm "Refuse to open it" as the default. None uses Android's own reader of tags: the first finding

@@ -114,7 +114,7 @@ jobs:
           (
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$IMAGE" > sdk.log 2>&1
             mkdir -p "$ANDROID_AVD_HOME"
-            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tests -k "$IMAGE" >> sdk.log 2>&1
+            echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n tests -d pixel_5 -k "$IMAGE" >> sdk.log 2>&1
             # The app leaves 2 GB of the phone free.
             echo "disk.dataPartition.size=6G" >> "$ANDROID_AVD_HOME/tests.avd/config.ini"
             nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot \

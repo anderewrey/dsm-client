@@ -78,7 +78,8 @@ it, that code is not compiled. The log masks the addresses of the NAS and the se
   players, are not in it.
 - `emulator/test.sh`: the whole app in an emulator, as the players see it. A test player (`testplayer`, another app) lists, scans, shows covers
   and plays songs of `mock-nas`, through Android, with airplane mode, a NAS that fails, and the change from Wi-Fi
-  to mobile data and back, where the address at home says nothing. Needs an emulator without Google Play; how
+  to mobile data and back, where the address at home says nothing. It also touches the screens as a person does, and copies songs with
+  Android's Files. Needs an emulator without Google Play; how
   to build for it is at the top of the script. The CI runs it at each push.
 - `players/run.sh`: real open source players (Auxio, Symphony, mpv, VLC, Fermata) on the app in an emulator, each through the same scenario.
   What each one does is in `players/README.md`. Not run at each push.
