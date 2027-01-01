@@ -55,13 +55,14 @@ def launch(package):
 # -- How each player is given the folder. It ends on its list of songs.
 
 def pick():
-    """In Android's file picker: DSM Audio, its folder Songs."""
+    """In Android's file picker: DSM Audio, its folder Songs. Or all of it for the covers: folder.jpg of Songs is then within what is given."""
     p.wait("show roots|use this folder", 10)
     if not p.find("^Songs$"):
         p.tap("show roots")
         p.tap("^DSM Audio$")
-    p.tap("^Songs$")
-    p.wait("^Song 01", 15)
+    if PART != "cover":
+        p.tap("^Songs$")
+        p.wait("^Song 01", 15)
     p.describe("the folder in the picker")
     p.tap("use this folder")
     p.tap("^allow$")
@@ -472,24 +473,25 @@ def cover():
     mark = look("song 8 after a new start", mark)
     if PLAYERS[PKG] is not musicolet:
         return
-    for kind in ("quick|normal|new", "full|deep|complete"):
+    for kind, button in (("normal", "#b_scanNow"), ("advanced", "#tv_advancedScan")):
         command("pause")
-        for wanted in ("#iv_more|more options|^more$|^menu$", "scan", kind, "^(ok|yes|start|scan|rescan)"):
-            nodes = p.screen()
-            node = p.find(wanted.lstrip("#"), nodes) or (wanted[0] == "#" and p.find("#iv_more", nodes))
-            print(f"  {wanted}: {node}")
-            if node:
-                p.touch(node, 1)
-            elif wanted[0] == "#":
-                p.sh("input tap 1012 2196")
-                time.sleep(1)
-            p.describe(f"{kind} {wanted}")
+        # Its three dots have no name.
+        p.sh("input tap 1012 2196")
+        time.sleep(1)
+        p.tap("^Scan$")
+        p.tap(button)
+        time.sleep(3)
+        p.describe(f"{kind} scan")
+        if kind == "advanced":
+            p.tap("full|all songs|everything|again", 3)
+            p.describe("its choices")
+            p.tap("^(start|scan|ok|continue)", 3)
         time.sleep(15)
-        mark = look(f"after a scan, {kind}", mark)
+        mark = look(f"after a {kind} scan", mark)
         start_player()
         song(1)
         time.sleep(6)
-        mark = look(f"song 1 after a scan, {kind}", mark)
+        mark = look(f"song 1 after a {kind} scan", mark)
 
 
 def main():
