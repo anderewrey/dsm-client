@@ -104,7 +104,8 @@ them: they had read enough ahead. Silences of the two others:
 
 - After about 27 s, or 45 s when the NAS does not answer, DSM Audio tells the player that the song ends there ("answers END OF FILE" in its log),
   whatever the choice in Settings but the read error. The player ends the song, or stays on it; the network that comes back later changes nothing.
-- A request sent while the NAS did not answer is waited for 30 s more, although the NAS answers again: this is why the song was lost after 25 s only.
+- After a failure, the app first asks the NAS whether its session is still good, and waits up to 30 s for that answer, although the NAS
+  answers again meanwhile; then it gives up without asking for the song once more. This is why the song was lost after 25 s only.
 - Musicolet: with the network, the next song starts. Without, it is refused, and Musicolet stays silent.
 
 What it says for DSM Audio:
