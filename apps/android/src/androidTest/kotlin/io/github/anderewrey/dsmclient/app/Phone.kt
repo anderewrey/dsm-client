@@ -59,15 +59,19 @@ object Phone {
 
     /**
      * A new login, with nothing kept and the settings of a new installation. With [twoAddresses], the NAS has a QuickConnect ID, and
-     * its addresses are known from before: nobody is asked for them.
+     * its addresses are known from before: nobody is asked for them. [meanwhile] comes before the NAS is asked.
      */
-    fun logsIn(twoAddresses: Boolean = false) {
+    fun logsIn(twoAddresses: Boolean = false, meanwhile: () -> Unit = {}) {
         NasLibrary.forget(app)
         app.getSharedPreferences("sync", 0).edit().clear().commit()
         val nas = if (twoAddresses) "nas-of-the-tests" else Nas.url
         if (twoAddresses) KeystoreSecretStore(app, SharedNas.keyOf(nas)).set("quickconnect/addresses", "lan ${Nas.home}\ndirect ${Nas.away}")
-        val dsm = SharedNas.connect(app, nas)
-        runBlocking { dsm.login("user1", "p&ss=w+rd %é", "test-phone", "123456", true) }
+        runBlocking {
+            SharedNas.login(app, nas) {
+                meanwhile()
+                it.login("user1", "p&ss=w+rd %é", "test-phone", "123456", true)
+            }
+        }
         Login(app).keep(nas, "user1")
         // On disk now: the instrumentation may end before Android writes them, and another player be tried after it.
         for (kept in listOf("login", "dsm_client_secrets")) app.getSharedPreferences(kept, 0).edit().putLong("written", System.nanoTime()).commit()

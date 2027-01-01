@@ -71,6 +71,7 @@ class PhoneRule(private val nas: () -> FakeNas) : ExternalResource() {
         SharedNas.blocks.clear()
         // What SharedNas.connect does, but for the client: the real one needs the native library.
         set("client", nas().client)
+        set("ready", nas().client)
         set("refusal", null)
         set("watching", false)
         SharedNas::class.java.getDeclaredMethod("watchNetwork", android.content.Context::class.java).apply { isAccessible = true }.invoke(SharedNas, app)

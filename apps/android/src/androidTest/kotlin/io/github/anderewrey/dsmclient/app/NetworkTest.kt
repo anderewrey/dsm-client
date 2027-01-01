@@ -76,6 +76,16 @@ class NetworkTest {
         }
     }
 
+    @Test fun a_login_is_not_taken_for_refused_when_the_network_changes_or_a_player_asks_before_its_end() {
+        Phone.logsIn(twoAddresses = true) {
+            Phone.wifi(false)
+            assertTrue("no session yet", runCatching { SharedNas.answers(app) }.isFailure)
+            Thread.sleep(1000) // What the change of network starts is over.
+        }
+        assertEquals(null, SharedNas.refusal)
+        TestPlayer.reads(1, 0L to 300_000)
+    }
+
     @Test fun preload_stops_on_mobile_data_and_goes_on_at_home() {
         Nas.works(delayMs = 8000) // Four songs at once, each in one request: still at it when the network changes.
         PreloadJob.add(app, (1..12).map(Phone::item))

@@ -206,13 +206,7 @@ class MainActivity : Activity() {
         val code = otp.text.toString().trim().ifEmpty { null }
         if (typed.isEmpty() || name.isEmpty() || secret.isEmpty()) return
         start("login") {
-            val dsm = SharedNas.connect(this, typed)
-            try {
-                dsm.login(name, secret, "${getString(R.string.app_name)} ${Build.MODEL}", code, true)
-            } catch (e: Exception) {
-                SharedNas.forget(dsm)
-                throw e
-            }
+            val dsm = SharedNas.login(this, typed) { it.login(name, secret, "${getString(R.string.app_name)} ${Build.MODEL}", code, true) }
             // Another account may see other songs.
             if (Login(this).run { nas != typed || account != name }) NasLibrary.forget(this)
             Login(this).keep(typed, name)

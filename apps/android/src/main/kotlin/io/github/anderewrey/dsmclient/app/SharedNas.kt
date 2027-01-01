@@ -69,6 +69,9 @@ object SharedNas {
     @Volatile var refusal: DsmException? = null
         private set
 
+    /** The client once its login is done. Before that, it has no session: nothing can be told from its answers. */
+    @Volatile private var ready: DsmClient? = null
+
     /** The client is there, and not being opened. */
     val connected get() = client != null && !opening.isLocked
 
@@ -96,14 +99,27 @@ object SharedNas {
         if (nas.isBlank()) throw IOException(context.getString(R.string.log_in_first))
         val dsm = connect(context, nas)
         try {
-            if (dsm.resume()) return dsm
+            if (dsm.resume()) return dsm.also { ready = it }
         } catch (e: Exception) {
-            note(dsm, e)
+            if (isRefusal(e)) refuse(e)
             forget(dsm)
             throw e
         }
         forget(dsm)
         throw IOException(context.getString(R.string.log_in_first))
+    }
+
+    /** A new login, done by [work]. Players and changes of network may meet the client before it is over. */
+    suspend fun login(context: Context, nas: String, work: suspend (DsmClient) -> Unit): DsmClient {
+        val dsm = connect(context, nas)
+        try {
+            work(dsm)
+        } catch (e: Exception) {
+            forget(dsm)
+            throw e
+        }
+        ready = dsm
+        return dsm
     }
 
     /** Calls the NAS, and keeps in mind a login that it refuses. */
@@ -118,7 +134,10 @@ object SharedNas {
     }
 
     private fun note(dsm: DsmClient, e: Exception) {
-        if (!isRefusal(e) || client !== dsm) return
+        if (isRefusal(e) && client === dsm && ready === dsm) refuse(e)
+    }
+
+    private fun refuse(e: Exception) {
         refusal = e as DsmException
         AppLog.add("login: refused, ${e::class.simpleName}")
     }
@@ -157,11 +176,11 @@ object SharedNas {
 
     /**
      * The address at home says nothing elsewhere, and the one for elsewhere still answers at home: looks for the right one now, not when
-     * a song waits for it. Nothing to do when no client is open, as opening one looks for it.
+     * a song waits for it. Nothing to do when no client is open yet, as opening one looks for it.
      */
     private fun findAgain(network: Network) = finder.execute {
         val dsm = client
-        if (dsm == null || refusal != null || network != this.network) return@execute
+        if (dsm == null || dsm !== ready || refusal != null || network != this.network) return@execute
         try {
             runBlocking { dsm.checkSession() }
             AppLog.add("network: the NAS answers by ${dsm.route()}")
