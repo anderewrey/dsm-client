@@ -135,7 +135,9 @@ object Phone {
     fun airplaneMode(on: Boolean) {
         shell("cmd connectivity airplane-mode ${if (on) "enable" else "disable"}")
         val network = app.getSystemService(android.net.ConnectivityManager::class.java)
-        if (on) until("no network", 30) { SharedNas.cutOff(app) } else until("a network", 60) { network.activeNetwork != null }
+        if (!on) return until("a network", 60) { network.activeNetwork != null }
+        // Android may take the network away a moment before it tells the app, which only then counts its 10 s.
+        repeat(2) { until("no network", 30) { SharedNas.cutOff(app) }; Thread.sleep(1000) }
     }
 }
 
