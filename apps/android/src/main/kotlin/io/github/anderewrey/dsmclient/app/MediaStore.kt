@@ -26,8 +26,8 @@ class MediaStore(
     // By name of file. Guarded by this. This lock is taken before the one of a [Media], never after.
     private val entries = HashMap<String, Entry>()
 
-    /** Bytes of the blocks here. */
-    @get:Synchronized
+    /** Bytes of the blocks here. Read without a lock: [ScanStore] reads it under its own, and is called under the one of this. */
+    @Volatile
     var used = 0L
         private set
 

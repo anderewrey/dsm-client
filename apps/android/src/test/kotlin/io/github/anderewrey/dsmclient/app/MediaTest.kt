@@ -23,7 +23,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.random.Random
 
 /** Songs played through [RangeReader], kept by [MediaKeeper] in a [MediaStore]. */
@@ -318,6 +320,26 @@ class MediaTest {
         limit = cache.used
         assertTrue(cache.roomToPlay(item(4), 1000))
         assertTrue(cache.scan.has(item(1)) != cache.scan.has(item(2)))
+    }
+
+    @Test fun `a song becomes whole while another makes room, and nobody waits for the other`() {
+        cache.scan.add(item(1), 1_000_000, listOf(Piece(0, ByteArray(131_072)), Piece(300_000, ByteArray(200_000))))
+        cache.scan.scanned(item(1))
+        val last = store.keep(item(2), 1000)!!
+        val whole = CountDownLatch(1)
+        store.whole = { name -> whole.countDown(); cache.scan.hold(name) }
+        val writes = thread(start = false, isDaemon = true) { last.write(0, Block(ByteArray(1000), 1000)) }
+        // As SongCache makes room: it looks at what both take, while the places of a scan leave.
+        val makesRoom = thread(isDaemon = true) {
+            cache.scan.trim(Long.MAX_VALUE) {
+                writes.start()
+                whole.await()
+                cache.used > 0
+            }
+        }
+        for (one in listOf(makesRoom, writes)) one.join(5000)
+        assertFalse("they wait for each other", makesRoom.isAlive || writes.isAlive)
+        assertTrue(whole(2))
     }
 
     @Test fun `cleared while it plays, the song goes on`() {
