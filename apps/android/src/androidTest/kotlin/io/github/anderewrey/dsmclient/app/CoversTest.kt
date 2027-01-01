@@ -40,11 +40,11 @@ class CoversTest {
         Nas.works()
         Phone.logsIn()
         NasLibrary.chosen(app)!!.remove(long)
-        NasLibrary.bare(app)!!.remove(listOf(long))
         NasCovers.web = WebCovers(web, "test")
     }
 
     @After fun end() {
+        Nas.works()
         NasLibrary.chosen(app)?.remove(long)
         NasCovers.web = TestRunner.noWeb
         Phone.shell("input keyevent HOME")
@@ -77,17 +77,21 @@ class CoversTest {
     }
 
     @Test fun a_song_that_plays_has_a_cover_looked_for_and_the_user_decides() {
-        TestPlayer.tags(11)
+        // Neither its folder nor its first song has an image. A new login forgets what was known.
+        Nas.losesItsCovers()
+        Phone.logsIn()
+        TestPlayer.tags(1)
         Thread.sleep(2000)
         assertEquals("nothing for a scan", emptyList<Any>(), NasLibrary.bare(app)!!.all)
-        TestPlayer.plays(11)
+        TestPlayer.plays(1)
         try {
             until("a cover is found", 30) { NasLibrary.bare(app)!!.all.singleOrNull()?.state == BareFolders.State.FOUND }
+            assertEquals("/Songs", NasLibrary.bare(app)!!.all.single().folder)
             TestPlayer.until("the music goes on") { it.plays && it.position > 6000 }
         } finally {
             TestPlayer.stops()
         }
-        assertEquals(null, TestPlayer.cover(long))
+        assertEquals(null, TestPlayer.cover("/Songs"))
     }
 
     @Test fun an_image_shared_by_another_app_reaches_the_player() {
