@@ -237,8 +237,8 @@ def main():
     for choice in CHOICES:
         p.sh(f"am force-stop {PKG}")
         settings(choice)
-        if choice == CHOICES[1] and PKG not in ("is.xyz.mpv", "org.videolan.vlc"):
-            # Only for a song that the player has scanned: a new installation scans again. Those two never scan.
+        if choice == CHOICES[1] and PLAYERS[PKG] in (auxio, symphony):
+            # Only for a song that the player has scanned: a new installation scans again. The others never scan.
             p.sh(f"pm clear {PKG}; for right in POST_NOTIFICATIONS READ_MEDIA_AUDIO; do pm grant {PKG} android.permission.$right; done")
             PLAYERS[PKG]()
             time.sleep(10)
@@ -252,9 +252,16 @@ def main():
                 mpv()
         to_list()
         _, mark = app_log(0)
+        # Whole on the phone first: how soon it is depends on how the player reads. Then from its beginning.
+        song(1)
+        end = time.time() + 28
+        while time.time() < end and not any("music_1 is whole" in l for l in app_log(mark)[0]):
+            time.sleep(1)
+        print("  song 1 is whole:", time.time() < end)
+        command("pause")
+        to_list()
         song(1)
         watch(10, lambda now: now[0] == "PLAYING" and now[1] > 1500)
-        time.sleep(3)
         before = p.playing(PKG)
         kept = asked()
         network(False)
