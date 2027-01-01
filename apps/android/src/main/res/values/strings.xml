@@ -180,7 +180,7 @@
     <string name="preload_channel">Preloading songs</string>
     <string name="preload_running">Preloading: %1$d of %2$d songs done</string>
     <string name="preload_offline">%1$d to preload, waiting for the NAS</string>
-    <string name="preload_wifi">%1$d to preload, on Wi-Fi</string>
+    <string name="preload_wifi">%1$d to preload, waiting for Wi-Fi. To use mobile data, see Settings.</string>
     <string name="preload_later">%1$d to preload, starts by itself</string>
     <string name="preload_full">Preloading stopped: the cache is full. Raise “Clean up above” in Settings, or clear some songs.</string>
     <string name="preload_failed">Preloading done, except for %1$d songs that the NAS did not give.</string>

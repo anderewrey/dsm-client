@@ -237,6 +237,7 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
     box in the place of the dots. Clearing a group is confirmed.
   - Preloading: on Wi-Fi unless chosen otherwise, four songs at once by parts of 4 MB, one at a time while a player plays, with the screen off too, after a restart too. A player that
     waits goes first. It removes the songs played least recently, never those of the same preload, nor tags and covers: it stops when full.
+  - On mobile data, a preload waits for Wi-Fi unless Settings allows more, and Explore says so. A button to preload there anyway was turned down by the author (2027-01-01).
   - Clearing takes the sound and keeps the start and the end, so tags and covers still show.
   - Without the NAS, Explore shows the list kept on the phone, except playlists.
   - Explore keeps the order of Audio Station, which leaves punctuation out. Sorting in the app was turned down by the author: code to support for little (2027-01-01).
