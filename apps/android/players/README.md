@@ -98,15 +98,20 @@ them: they had read enough ahead. Silences of the two others:
 | 25 s | 10 s, then goes on by itself 1 s after the network, nothing lost | 15 s, the same 3 s after |
 | 60 s | 28 s, then 4 s of sound, then nothing more, though the network came back; pause then play does not help | the same: 27 s, a few seconds, nothing more |
 | The NAS does not answer, 10 s | 1 s, then goes on, nothing lost | 5 s, the same |
-| 25 s | 31 s, 21 s of them with a good network, 4 s of sound, then **the next song, while the screen still shows the first one**, its clock running (two passes of two) | 34 s, 7 s of sound, then nothing more |
+| 25 s | 27 s, 18 s of them with a good network, then goes on, nothing lost (before 2027-01-01 19:00: the song was lost) | the same |
 | 60 KB/s for 60 s (the song needs 40) | none | none |
 | 36 KB/s for 60 s | 1 to 2 s every 13 s or so, nothing lost | 1 to 3 s, the same |
 
-- After about 27 s, or 45 s when the NAS does not answer, DSM Audio tells the player that the song ends there ("answers END OF FILE" in its log),
-  whatever the choice in Settings but the read error. The player ends the song, or stays on it; the network that comes back later changes nothing.
-- After a failure, the app first asks the NAS whether its session is still good, and waits up to 30 s for that answer, although the NAS
-  answers again meanwhile; then it gives up without asking for the song once more. This is why the song was lost after 25 s only.
+- After about 27 s without a network, DSM Audio tells the player that the song ends there ("answers END OF FILE" in its log), whatever the
+  choice in Settings but the read error. The player ends the song, or stays on it; the network that comes back later changes nothing.
+- It used to do so after 45 s when the NAS did not answer, even if it answered again meanwhile: it waited up to 30 s to know whether its session
+  was still good, and did not ask for the song once more. Musicolet then played the next song while its screen showed the first. Now the
+  question takes 8 s at most, and a song is only given up after a try begun at the end of the wait.
 - Musicolet: with the network, the next song starts. Without, it is refused, and Musicolet stays silent.
+
+Pressed 21 s after the network went, while the player waits for DSM Audio: pause, then play, are obeyed at once by all six. Next is too by Auxio,
+Symphony and Fermata; mpv and VLC had one song only. **Musicolet only obeys to next once its read has ended**, 23 s later: a longer wait in DSM
+Audio would block it for as long. No player was reported as frozen by Android; whether the screen of Musicolet answers meanwhile was not tried.
 
 What it says for DSM Audio:
 
