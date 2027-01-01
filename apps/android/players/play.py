@@ -259,6 +259,7 @@ def cut(n, after):
     _, mark = app_log(0)
     if not song(n) and n > 10:
         # In a folder of its own, for a player that shows folders.
+        p.sh("input swipe 540 900 540 1900 200; sleep 0.5; input swipe 540 900 540 1900 200")
         for _ in range(3):
             if p.find("Long$"):
                 break
@@ -268,15 +269,18 @@ def cut(n, after):
     watch(20, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
     before, at = p.playing(PKG), p.sh("date +%T.%N")[:12]
     network(False, pause=False)
-    told = watch(50, lambda now: now[0] in ("STOPPED", "no session"))[0]
+    # Until DSM Audio tells how far the player went: it kept the song whole, or has nothing more to give.
+    verdict = re.compile(rf"music_{n} is whole|music_{n} read: block (\d+), attempt|music_{n}, no network at (\d+) of")
+    told = watch(50, lambda now: now[0] in ("STOPPED", "no session") or any(verdict.search(l) for l in app_log(mark)[0]))[0]
     p.describe(f"cut after {after} s, song {n}", nodes=False)
     # It closes the song: the app then tells how much was read.
     p.sh(f"am force-stop {PKG}")
     time.sleep(3)
-    lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! (read|waited))|network:", l)]
+    lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! waited)|network:", l)]
     whole = any(f"music_{n} is whole" in l for l in lines)
     read = [int(m[1]) for l in lines for m in [re.search(rf"close music_{n}, (\d+) bytes read", l)] if m]
-    got = "whole song kept" if whole else f"{max(read) / 40000:.0f} s of sound read" if read else "never closed"
+    read += [int(m[1]) * 131072 if m[1] else int(m[2]) for l in lines for m in [verdict.search(l)] if m and (m[1] or m[2])]
+    got = "whole song kept" if whole else f"{max(read) / 40000:.0f} s of sound read" if read else "not known"
     result(f"network cut {after} s after the start of song {n}", f"{got}; cut at {at}, was {before}, had {asked()}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
     print("\n".join("APP " + l[:220] for l in lines[-25:]))
     network(True)

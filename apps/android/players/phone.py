@@ -41,9 +41,9 @@ class Node:
 def screen():
     """The nodes of the screen, from the top. An animation may refuse the reading for a while."""
     for _ in range(5):
-        sh("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml")
+        xml = sh("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml > /dev/null; cat /sdcard/w.xml")
         try:
-            nodes = [Node(n) for n in ET.fromstring(sh("cat /sdcard/w.xml")).iter("node")]
+            nodes = [Node(n) for n in ET.fromstring(xml).iter("node")]
             if nodes:
                 return nodes
         except ET.ParseError:
@@ -71,7 +71,8 @@ def wait(wanted, seconds=10):
             return node
 
 
-def touch(node, pause=1.5):
+def touch(node, pause=0.4):
+    """The next reading of the screen takes 2 s, enough for it to change: animations are off."""
     sh("input tap %d %d" % node.middle)
     time.sleep(pause)
 
@@ -86,7 +87,7 @@ def tap(wanted, seconds=10):
 
 def back():
     sh("input keyevent BACK")
-    time.sleep(1.5)
+    time.sleep(0.4)
 
 
 def describe(title, nodes=True):
