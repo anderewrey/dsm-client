@@ -17,8 +17,8 @@ import phone as p
 
 APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
-# Without it, everything in turn. "minimal": does it show the songs, and play one? "basics": and the next. "cuts", or 0 to 3 for one choice: only that, so that
-# several phones can share the work.
+# Without it, everything in turn. Or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
+# one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song), 0 to 3 (one of the choices).
 PART = os.environ.get("PART", "")
 CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, then end of file", "Play its start, then read error"]
 
@@ -239,25 +239,53 @@ def told_by_app(lines):
     return sorted({m[0] for l in lines for m in [re.search(r"REFUSED|WITHOUT SOUND|answers END OF FILE|answers an ERROR", l)] if m})
 
 
-def cut_early():
-    """The network goes in the first seconds of a song of 30 s: does it play to its end?"""
-    for n, after in ((2, 1), (6, 4), (9, 8)):
-        p.sh(f"am force-stop {PKG}")
-        settings(CHOICES[0])
-        asked()
+def start_player():
+    """The player on its list of songs."""
+    if BY_FILES:
+        files()
+    else:
         launch(PKG)
-        to_list()
-        _, mark = app_log(0)
+        if PKG == "is.xyz.mpv":
+            mpv()
+    to_list()
+
+
+def cut(n, after):
+    """The network goes in the first seconds of song n: how much of it does the player get?"""
+    p.sh(f"am force-stop {PKG}")
+    settings(CHOICES[0])
+    asked()
+    start_player()
+    _, mark = app_log(0)
+    if not song(n) and n > 10:
+        # In a folder of its own, for a player that shows folders.
+        for _ in range(3):
+            if p.find("Long$"):
+                break
+            p.back()
+        p.tap("Long$")
         song(n)
-        watch(15, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
-        before = p.playing(PKG)
-        network(False, pause=False)
-        told = watch(50, lambda now: now[0] in ("STOPPED", "no session"))[0]
-        lines, _ = app_log(mark)
-        result(f"network cut {after} s after the start of song {n}", f"was {before}, had {asked()}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
-        print("\n".join("APP " + l[:220] for l in lines[-25:]))
-        command("pause")
-        network(True)
+    watch(20, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
+    before, at = p.playing(PKG), p.sh("date +%T.%N")[:12]
+    network(False, pause=False)
+    told = watch(50, lambda now: now[0] in ("STOPPED", "no session"))[0]
+    p.describe(f"cut after {after} s, song {n}", nodes=False)
+    # It closes the song: the app then tells how much was read.
+    p.sh(f"am force-stop {PKG}")
+    time.sleep(3)
+    lines = [l for l in app_log(mark)[0] if re.search(rf"music_{n}\b(?! (read|waited))|network:", l)]
+    whole = any(f"music_{n} is whole" in l for l in lines)
+    read = [int(m[1]) for l in lines for m in [re.search(rf"close music_{n}, (\d+) bytes read", l)] if m]
+    got = "whole song kept" if whole else f"{max(read) / 40000:.0f} s of sound read" if read else "never closed"
+    result(f"network cut {after} s after the start of song {n}", f"{got}; cut at {at}, was {before}, had {asked()}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
+    print("\n".join("APP " + l[:220] for l in lines[-25:]))
+    network(True)
+
+
+def cuts():
+    # Songs of 30 s without a cover, all of the same size.
+    for n, after in ((1, 1), (5, 4), (8, 5), (10, 8)):
+        cut(n, after)
 
 
 def offline(choice):
@@ -271,13 +299,7 @@ def offline(choice):
         time.sleep(10)
         p.sh(f"am force-stop {PKG}")
     asked()
-    if BY_FILES:
-        files()
-    else:
-        launch(PKG)
-        if PKG == "is.xyz.mpv":
-            mpv()
-    to_list()
+    start_player()
     _, mark = app_log(0)
     song(1)
     if PLAYERS[PKG] in (symphony, files, musicolet):
@@ -352,7 +374,9 @@ def main():
     if PART == "minimal":
         return
     if PART == "cuts":
-        return cut_early()
+        return cuts()
+    if PART == "long":
+        return cut(11, 5)
     if PART in ("0", "1", "2", "3"):
         return offline(CHOICES[int(PART)])
     command("next")
@@ -366,7 +390,8 @@ def main():
 
     if PART == "basics":
         return
-    cut_early()
+    cuts()
+    cut(11, 5)
     for choice in CHOICES:
         offline(choice)
 
