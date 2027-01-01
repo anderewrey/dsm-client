@@ -57,6 +57,11 @@ export ANDROID_NDK_HOME=...            # and ANDROID_HOME, or sdk.dir in local.p
 ./gradlew testReleaseUnitTest assembleDebug
 ```
 
+The tests run on the computer, without a phone. `NasDocumentsTest` is a player in front of the real `NasDocuments`, under
+[Robolectric](https://robolectric.org): it replays the reads of Musicolet seen in the logs, and cuts the network before and during a song.
+The NAS is `FakeNas`, in the test itself, and the clock of the phone jumps, so the long waits take seconds. Android's own reading
+ahead, and real players, are not in it.
+
 `-PtracePlayers=true` makes the log tell every call of the players, **with the real names of folders and files**. Without
 it, that code is not compiled. The log masks the addresses of the NAS and the session in every build.
 
