@@ -299,7 +299,7 @@ class MainActivity : Activity() {
         if (!choice.on) return
         SyncJob.cancel(this)
         scope.launch {
-            while (NasLibrary.sync != null) delay(100)
+            while (SyncJob.active) delay(100)
             if (choice.on) SyncJob.start(this@MainActivity, shown = true)
         }
     }
@@ -326,7 +326,7 @@ class MainActivity : Activity() {
                 SyncJob.cancel(this)
                 PreloadJob.cancel(this)
                 scope.launch {
-                    while (NasLibrary.sync != null || PreloadJob.running != null) delay(100)
+                    while (SyncJob.active || PreloadJob.active) delay(100)
                     withContext(Dispatchers.Default) { NasLibrary.cache(this@MainActivity)?.clear() }
                     SharedNas.blocks.clear()
                     AppLog.add("cache: cleared")

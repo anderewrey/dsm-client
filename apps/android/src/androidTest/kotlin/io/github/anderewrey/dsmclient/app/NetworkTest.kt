@@ -103,6 +103,19 @@ class NetworkTest {
         until("all are whole", 90, { PreloadJob.status(app) }) { (1..12).all(Phone::keepsWhole) }
     }
 
+    /** As when songs are chosen just as the app connects: each start may meet the one before at any moment. */
+    @Test fun a_preload_asked_for_again_while_it_starts_comes_to_its_end() {
+        for (song in 1..8) {
+            PreloadJob.add(app, listOf(Phone.item(song)))
+            repeat(5) {
+                Thread.sleep(song * 7L)
+                PreloadJob.start(app)
+            }
+        }
+        until("all are whole", 40, { PreloadJob.status(app) }) { (1..8).all(Phone::keepsWhole) }
+        until("none runs", 10, { PreloadJob.status(app) }) { !PreloadJob.active }
+    }
+
     @Test fun preload_goes_on_over_mobile_data_if_the_user_allows_it() {
         NasLibrary.Sync(app).wifiOnly = false
         Nas.works(delayMs = 8000) // Four songs at once, each in one request: still at it when the network changes.
