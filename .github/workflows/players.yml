@@ -70,11 +70,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        package: [org.oxycblt.auxio, io.github.zyrouge.symphony, org.videolan.vlc, is.xyz.mpv, me.aap.fermata.auto.dear.google.why, in.krosbits.musicolet]
+        part: [basics, cuts, long]
         include:
-          - package: in.krosbits.musicolet
-            part: cuts
-          - package: in.krosbits.musicolet
-            part: long
+          - package: org.oxycblt.auxio
+            code: 75
+          - package: io.github.zyrouge.symphony
+            code: 115
+          - package: org.videolan.vlc
+            code: 13070208
+          - package: is.xyz.mpv
+            code: 48
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
