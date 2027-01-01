@@ -11,7 +11,7 @@ play, next song, end of a song, then airplane mode with each choice of "When a s
   A new version of a player may move its buttons: the log has the texts of each screen, and a small picture in base64 (`PICTURE`).
 
 Songs are silent: that a player sounds is read from Android (an audio player that is started, a position that moves), not heard.
-Musicolet is not open source and is not here.
+Musicolet is not open source: its copy is read from a draft release that only the owner of the repository sees.
 
 ## What they did (2027-01-01)
 
