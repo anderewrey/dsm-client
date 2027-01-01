@@ -473,6 +473,26 @@ def cover():
     mark = look("song 8 after a new start", mark)
     if PLAYERS[PKG] is not musicolet:
         return
+    # TEMPORARY: what its settings say of images.
+    p.sh("input tap 1012 2196")
+    time.sleep(1)
+    p.tap("^Settings$")
+    seen = set()
+    def pages(title, n):
+        for i in range(n):
+            p.describe(f"{title} {i}")
+            p.sh("input swipe 540 1800 540 600 400")
+            time.sleep(1)
+    pages("settings", 3)
+    p.sh("input swipe 540 600 540 2100 100; sleep 1; input swipe 540 600 540 2100 100")
+    for _ in range(4):
+        if p.find("album art|artwork|image|cover"):
+            break
+        p.sh("input swipe 540 1500 540 900 400")
+        time.sleep(1)
+    p.tap("album art|artwork|image|cover")
+    pages("art", 3)
+    return
     for kind, button in (("normal", "#b_scanNow"), ("advanced", "#tv_advancedScan")):
         command("pause")
         # Its three dots have no name.
