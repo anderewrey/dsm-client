@@ -244,8 +244,8 @@ Decided with it: ADR-0009, proposed, and ADR-0010: the app that holds the provid
   - Checked with `mock-nas` and made-up songs, not on a phone.
 
 - **4l, faster downloads: done, seen on the phone** (asked by the author, 2027-01-01). The preparation runs four requests at once, and a
-  player gets as many. Preload took one song at a time by parts of 1 MB, the rest of a song being played one block of 128 KB at a time. Debug measures the speed
-  (`SpeedActivity`). On the author's phone by the LAN, 5 GHz Wi-Fi, MB/s for 1, 2, 4, 6 and 8 songs at once:
+  player gets as many. Preload took one song at a time by parts of 1 MB, the rest of a song being played one block of 128 KB at a time. Debug measured the speed
+  (`SpeedActivity`, last in bb77bd2; removed at the author's request once the choices below were made). On the author's phone by the LAN, 5 GHz Wi-Fi, MB/s for 1, 2, 4, 6 and 8 songs at once:
   - 128 KB: 2.0, 3.9, 4.8, 4.8, 4.7. 1 MB: 10.4, 15.2, 21.1, 21.7, 23.3. 4 MB: 17.1, 22.5, 26.8, 28.5, 28.1. Whole songs: 20.0, 20.8, 25.8, 22.3, 23.0.
   - The first byte comes after 54 to 62 ms with one at a time, whatever the size but for whole songs (80), and after 100 to 120 ms with four. So what counts first is the size of the requests.
   - Nothing is written to disk in this test, and the fast steps lasted 2 to 3 s: real downloads will be slower.
@@ -313,15 +313,19 @@ Musicolet scan):
   the Sillon fork, which is a sandbox to develop dsm-client, not an app to finish: replacing all of its
   `SynoClient.kt` is not a goal.
 - Listening offline: folders that are kept and followed. Turned down by the author for now (2026-12-31), in favour of 4k.
-- Following the changes of the NAS in the app (asked by the author, 2027-01-01). Only the first point is approved and done. Read in the code and tried with its cache classes:
+- Following the changes of the NAS in the app (asked by the author, 2027-01-01). The first and third points are done. Read in the code and tried with its cache classes:
   - Done: when the list of the NAS is empty or lost more than 100 songs, the old list and the files stay, and the user accepts the new one on Home. An
     index being rebuilt would else empty the cache. Not covered: new ids for the same songs, as many as before.
   - A file replaced with the same size, title, artist and album goes unseen: its old and new blocks mix, and Clear keeps the old start and end.
-    Proposed: keep the `Last-Modified` of `stream.cgi` with the parts, and drop them when it differs. To capture first: that it changes after a retag.
-  - The list is asked again when it is 15 min old (24 h on a metered network), as a folder is listed or the app connects, and that first listing
-    still gives the old one. Proposed: opening the app on Wi-Fi asks at once.
+    Later, as it is the slow way (one request for each song): keep the `Last-Modified` of `stream.cgi` with the parts, and drop them when it differs. To capture first: that it changes after a retag.
+  - Done: opening the app on Wi-Fi asks for the whole list at once, in the background; else it is asked when 15 min old (24 h on a metered network), as a
+    folder is listed, and that first listing still gives the old one. The author wants what detects a change fastest. In the logs of the phone the whole
+    list of 7642 songs takes 6.5 to 13 s, and finds every change that Audio Station shows. Asking only how many songs there are would take one short request, but miss a new
+    tag, a new name, or as many songs added as removed; and the whole list would still have to follow. Not worth its code.
   - A song deleted on the NAS leaves the phone, preloaded by hand or not, as it does today (author's choice, 2027-01-01).
-- "Clean up above" in the app: to clarify with the author before any code (2027-01-01).
+- "Clean up above" in the app: no code before the author has chosen from sketches (2027-01-01).
+  - The author's answer, the same day, to what a Preload does when it would pass the threshold: "il sait d'avance que la limite sera dépassée et qu'une action
+    manuelle doit être prise". So: the size is added up before it starts, with the songs already waiting, and the user decides. No cleaning by itself, no stop midway.
   - What the author means: "un minimum avant nettoyage des unused", and albums seldom played leave "SI la taille de la cache déborde". It is a threshold
     that starts a cleanup, not a limit of the cache.
   - What 0.1.194 does: a ceiling. Room is made before the threshold is passed, down to 90% of it, the songs used least recently first. When that is
