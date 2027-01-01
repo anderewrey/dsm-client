@@ -44,6 +44,8 @@ enum Failure {
 struct State {
     failure: Failure,
     delay: Duration,
+    /// How fast each answer comes, in kB/s: 0 for as fast as it can.
+    speed: u64,
     /// As while the NAS indexes its songs again.
     empty: bool,
     /// The parts of songs asked for: id, first byte, last byte.
@@ -80,6 +82,7 @@ impl Music {
             state: Mutex::new(State {
                 failure: Failure::None,
                 delay: Duration::ZERO,
+                speed: 0,
                 empty: false,
                 streams: Vec::new(),
             }),
@@ -118,7 +121,10 @@ impl Music {
         let state = self.state.lock().unwrap();
         match state.failure {
             Failure::None => {
-                let delay = reply.delay + state.delay;
+                // All at the end: the app asks for parts that are small beside the delay.
+                let transfer = (reply.body.len() as u64).checked_div(state.speed);
+                let transfer = Duration::from_millis(transfer.unwrap_or(0));
+                let delay = reply.delay + state.delay + transfer;
                 reply.after(delay)
             }
             Failure::Down => Reply { cut: true, ..reply },
@@ -126,8 +132,8 @@ impl Music {
         }
     }
 
-    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&songs=all|none`, `/control/streams`
-    /// (what was asked since the last time), `/control/file?id=…`.
+    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&kb_s=…&songs=all|none`,
+    /// `/control/streams` (what was asked since the last time), `/control/file?id=…`.
     pub(crate) fn control(&self, request: &Request) -> Option<Reply> {
         let mut state = self.state.lock().unwrap();
         let answer = match request.path.strip_prefix("/control/")? {
@@ -140,6 +146,9 @@ impl Music {
                 }
                 if let Ok(ms) = request.param("delay_ms").parse() {
                     state.delay = Duration::from_millis(ms);
+                }
+                if let Ok(speed) = request.param("kb_s").parse() {
+                    state.speed = speed;
                 }
                 match request.param("songs") {
                     "all" => state.empty = false,
@@ -436,6 +445,11 @@ mod tests {
         assert_eq!(
             music.failing(Reply::status(200)).delay,
             Duration::from_millis(70)
+        );
+        order("set", &[("kb_s", "100")]);
+        assert_eq!(
+            music.failing(ask(Some((0, 9_999)))).delay,
+            Duration::from_millis(170)
         );
     }
 }

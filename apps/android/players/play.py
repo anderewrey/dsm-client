@@ -250,12 +250,17 @@ def start_player():
     to_list()
 
 
+# As the mobile data of the author's phone, measured 2027-01-01 (docs/plan.md, 4l): one part of 128 KB takes 0.12 s, 1.1 MB/s.
+MOBILE, FAST = "delay_ms=80&kb_s=3500", "delay_ms=0&kb_s=0"
+
+
 def cut(n, after):
-    """The network goes in the first seconds of song n: how much of it does the player get?"""
+    """The network, as slow as mobile data, goes in the first seconds of song n: how much of it does the player get?"""
     p.sh(f"am force-stop {PKG}")
     settings(CHOICES[0])
-    asked()
     start_player()
+    nas(f"set?{MOBILE}")
+    asked()
     _, mark = app_log(0)
     if not song(n) and n > 10:
         # In a folder of its own, for a player that shows folders.
@@ -281,8 +286,17 @@ def cut(n, after):
     read = [int(m[1]) for l in lines for m in [re.search(rf"close music_{n}, (\d+) bytes read", l)] if m]
     read += [int(m[1]) * 131072 if m[1] else int(m[2]) for l in lines for m in [verdict.search(l)] if m and (m[1] or m[2])]
     got = "whole song kept" if whole else f"{max(read) / 40000:.0f} s of sound read" if read else "not known"
+    def when(what):
+        """Seconds of the day of the last line that says it."""
+        times = [l[:12].split(":") for l in lines if what in l]
+        return int(times[-1][0]) * 3600 + int(times[-1][1]) * 60 + float(times[-1][2]) if times else None
+
+    lost, kept = when("network: lost"), when(f"music_{n} is whole")
+    if kept and lost:
+        got += f", {lost - kept:.1f} s before the network went"
     result(f"network cut {after} s after the start of song {n}", f"{got}; cut at {at}, was {before}, had {asked()}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
     print("\n".join("APP " + l[:220] for l in lines[-25:]))
+    nas(f"set?{FAST}")
     network(True)
 
 
@@ -380,7 +394,8 @@ def main():
     if PART == "cuts":
         return cuts()
     if PART == "long":
-        return cut(11, 5)
+        cut(11, 5)
+        return cut(12, 12)
     if PART in ("0", "1", "2", "3"):
         return offline(CHOICES[int(PART)])
     command("next")
@@ -396,6 +411,7 @@ def main():
         return
     cuts()
     cut(11, 5)
+    cut(12, 12)
     for choice in CHOICES:
         offline(choice)
 
