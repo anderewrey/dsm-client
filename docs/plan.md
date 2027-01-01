@@ -321,6 +321,16 @@ Musicolet scan):
   - The list is asked again when it is 15 min old (24 h on a metered network), as a folder is listed or the app connects, and that first listing
     still gives the old one. Proposed: opening the app on Wi-Fi asks at once.
   - A song deleted on the NAS leaves the phone, preloaded by hand or not, as it does today (author's choice, 2027-01-01).
+- "Clean up above" in the app: to clarify with the author before any code (2027-01-01).
+  - What the author means: "un minimum avant nettoyage des unused", and albums seldom played leave "SI la taille de la cache déborde". It is a threshold
+    that starts a cleanup, not a limit of the cache.
+  - What 0.1.194 does: a ceiling. Room is made before the threshold is passed, down to 90% of it, the songs used least recently first. When that is
+    not enough, Preload stops with "the cache is full" and drops the rest of its list, and the preparation stops too. Playing is never refused or
+    cut: the song is then not kept. With less than 2 GB free on the phone, the threshold is lower.
+  - Proposed, not approved: the cache may pass the threshold, and the cleanup comes after. Only a phone with less than 2 GB free stops a download. No more
+    "cache is full".
+  - Open: whether songs just preloaded stay when they alone pass the threshold (proposed: yes, until they are the ones used least recently); when the
+    cleanup runs, and how far down; whether preloading counts as use; whether the preparation follows the same rule.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 
