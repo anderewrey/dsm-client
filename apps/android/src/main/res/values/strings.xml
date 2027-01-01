@@ -56,7 +56,7 @@
     <string name="sync_login">The NAS asks for a new login: log in again on the Home screen. What is on this phone stays.</string>
     <string name="sync_battery">This phone stops the app in the background: allow it in Battery</string>
     <string name="sync_done">Everything is ready, and stays on this phone.</string>
-    <string name="sync_full">The cache is full: %1$s. Raise “Clean up above” in Settings, or scan the first folders in your player, then go on.</string>
+    <string name="sync_full">The preparation stopped at “Clean up above”: %1$s. Raise it in Settings, or scan the first folders in your player, then go on.</string>
     <string name="sync_later">Goes on by itself, once the network allows it.</string>
     <string name="sync_needs">Songs to prepare: %1$d. They take about %2$s, %3$s are free.</string>
     <string name="sync_start">Prepare the songs</string>
@@ -152,10 +152,15 @@
     <string name="from_phone">No answer from the NAS. This list is the one kept on this phone.</string>
     <string name="preload_one">Preload, %1$s</string>
     <string name="preload_some">Preload %1$d missing songs, %2$s</string>
-    <string name="preload_leave">To make room, the songs played least recently leave this phone.</string>
-    <string name="preload_over">%1$s is more than the cache can hold: %2$s, beside the tags and covers. It stops once it is full.</string>
-    <string name="preload_fits">Preload what fits, %1$s</string>
-    <string name="preload_limit">Change “Clean up above”: %1$d GB</string>
+    <string name="above">This would bring what is on this phone to %1$s, above the %2$s where you clean up.</string>
+    <string name="above_phone">This takes %1$s, more than this phone can spare.</string>
+    <string name="above_here">%1$s here now</string>
+    <string name="above_adds">%1$s to preload</string>
+    <string name="above_raise">Raise it to %1$d GB, then preload</string>
+    <string name="above_clear">Clear %1$d unused songs, %2$s, then preload</string>
+    <string name="above_unused">The unused songs are those not played or preloaded since %1$s.</string>
+    <string name="above_not_enough">Clearing the other songs would not be enough.</string>
+    <string name="above_no_room">2 GB of this phone stay free for the rest.</string>
     <string name="preload_left">%1$s to go</string>
     <string name="unwait_one">Stop preloading</string>
     <string name="unwait_some">Stop preloading %1$d songs</string>
@@ -168,7 +173,7 @@
     <string name="preload_offline">%1$d to preload, waiting for the NAS</string>
     <string name="preload_wifi">%1$d to preload, waiting for Wi-Fi. To use mobile data, see Settings.</string>
     <string name="preload_later">%1$d to preload, starts by itself</string>
-    <string name="preload_full">Preloading stopped: the cache is full. Raise “Clean up above” in Settings, or clear some songs.</string>
+    <string name="preload_full">Preloading stopped at “Clean up above”, or for lack of room on this phone. Preload the songs again to decide.</string>
     <string name="preload_failed">Preloading done, except for %1$d songs that the NAS did not give.</string>
 
     <string name="report_fact">%1$s: %2$s</string>

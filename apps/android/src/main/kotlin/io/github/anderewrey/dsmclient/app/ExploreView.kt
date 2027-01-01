@@ -51,7 +51,7 @@ import java.io.IOException
  * chooses, or removes them. Changes nothing on the NAS and plays nothing.
  */
 @SuppressLint("ViewConstructor")
-class ExploreView(activity: Activity, private val scope: CoroutineScope, private val chooseLimit: () -> Unit) : LinearLayout(activity) {
+class ExploreView(activity: Activity, private val scope: CoroutineScope) : LinearLayout(activity) {
     private class Page(val of: Told, val compares: Boolean) {
         /** What it showed, and where the list was: to find both again on the way back. */
         var answer: Timed? = null
@@ -640,13 +640,11 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope, private
         val one = songs.size == 1
         val missing = state.songs - state.whole - state.waiting
         if (missing > 0) {
-            val room = room(cache)
             val text = when {
-                state.bytes + state.missing > room -> getString(R.string.preload_fits, size(room))
                 missing == 1 -> getString(R.string.preload_one, size(state.toAsk))
                 else -> getString(R.string.preload_some, missing, size(state.toAsk))
             }
-            add(Choice(text, first = true) { change { PreloadJob.add(context, songs) } })
+            add(Choice(text, first = true) { if (NasLibrary.above(context, songs) == null) preload(songs) else offer(name, songs) })
         }
         if (state.waiting > 0) {
             add(Choice(if (state.waiting == 1) getString(R.string.unwait_one) else getString(R.string.unwait_some, state.waiting), first = false) { change { list.remove(songs.map(NasItem::key)) } })
@@ -658,8 +656,30 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope, private
         }
     }
 
-    /** What songs could take: tags and covers do not leave for them. */
-    private fun room(cache: SongCache) = (cache.limit - cache.scan.used).coerceAtLeast(0)
+    private fun preload(songs: List<NasItem>, before: () -> Unit = {}) = change {
+        before()
+        PreloadJob.add(context, songs)
+    }
+
+    /** What the user can do for a preload that would pass what is set in "Clean up above". */
+    private fun decisions(above: Above, songs: List<NasItem>): List<Choice> = listOfNotNull(
+        above.raise?.let { gb ->
+            Choice(getString(R.string.above_raise, gb), first = true) {
+                preload(songs) {
+                    NasLibrary.Sync(context).limitGb = gb
+                    AppLog.add("settings: cleans up above $gb GB, for a preload")
+                }
+            }
+        },
+        above.unused?.let { unused ->
+            Choice(getString(R.string.above_clear, unused.names.size, size(unused.bytes)), first = above.raise == null) {
+                preload(songs) {
+                    NasLibrary.cache(context)?.clear(unused)
+                    AppLog.add("cache: ${unused.names.size} unused songs cleared for a preload, ${unused.bytes / 1_000_000} MB")
+                }
+            }
+        },
+    )
 
     private fun button(choice: Choice, before: () -> Unit) = Button(context).apply {
         text = choice.text
@@ -697,14 +717,29 @@ class ExploreView(activity: Activity, private val scope: CoroutineScope, private
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             addView(ring().apply { this.state = state; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
         })
-        val room = room(cache)
-        val over = state.bytes + state.missing > room
-        if (over) content.addView(text(getString(R.string.preload_over, size(state.bytes + state.missing), size(room)), 15f, strong = true).apply { setPadding(0, dp(12), 0, 0) })
-        if (state.missing > 0 && cache.media.used + state.missing > room) content.addView(text(getString(R.string.preload_leave), 15f).apply { setPadding(0, dp(8), 0, 0) })
-        val choices = choices(name, songs) + listOfNotNull(
-            if (over) Choice(getString(R.string.preload_limit, NasLibrary.Sync(context).limitGb), first = false, chooseLimit) else null,
-        )
-        for (choice in choices) content.addView(button(choice, sheet::dismiss), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        fun show(choices: List<Choice>) {
+            for (choice in choices) content.addView(button(choice, sheet::dismiss), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+        fun tell(text: String, size: Float, strong: Boolean = false) = content.addView(text(text, size, strong).apply { setPadding(0, dp(12), 0, 0) })
+        val above = if (state.toAsk > 0) NasLibrary.above(context, songs) else null
+        if (above == null) show(choices(name, songs)) else {
+            val limit = getString(R.string.sync_limit, (above.threshold / Above.GB).toInt())
+            tell(if (above.total > above.threshold) getString(R.string.above, size(above.total), size(above.threshold)) else getString(R.string.above_phone, size(above.adds)), 15f, strong = true)
+            content.addView(GaugeView(context, above, limit, themed(android.R.attr.colorAccent), themed(android.R.attr.textColorPrimary)), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+            content.addView(LinearLayout(context).apply {
+                addView(text(getString(R.string.above_here, size(above.used)), 14f), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                addView(text(getString(R.string.above_adds, size(above.adds)), 14f))
+            })
+            show(decisions(above, songs))
+            tell(
+                listOfNotNull(
+                    above.unused?.let { getString(R.string.above_unused, English.day(it.usedAt)) } ?: getString(R.string.above_not_enough),
+                    if (above.raise == null) getString(R.string.above_no_room) else null,
+                ).joinToString(" "), 14f,
+            )
+            // Not to preload, but to clear these songs or to take them off the list.
+            show(choices(name, songs).filterNot(Choice::first) + Choice(getString(R.string.cancel), first = false) {})
+        }
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
         sheet.setContentView(ScrollView(context).apply { addView(content) })
         sheet.window?.run {

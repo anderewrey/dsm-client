@@ -323,18 +323,15 @@ Musicolet scan):
     list of 7642 songs takes 6.5 to 13 s, and finds every change that Audio Station shows. Asking only how many songs there are would take one short request, but miss a new
     tag, a new name, or as many songs added as removed; and the whole list would still have to follow. Not worth its code.
   - A song deleted on the NAS leaves the phone, preloaded by hand or not, as it does today (author's choice, 2027-01-01).
-- "Clean up above" in the app: no code before the author has chosen from sketches (2027-01-01).
-  - The author's answer, the same day, to what a Preload does when it would pass the threshold: "il sait d'avance que la limite sera dépassée et qu'une action
-    manuelle doit être prise". So: the size is added up before it starts, with the songs already waiting, and the user decides. No cleaning by itself, no stop midway.
+- "Clean up above" in the app: the preload part is done (2027-01-01), the rest is to clarify with the author.
   - What the author means: "un minimum avant nettoyage des unused", and albums seldom played leave "SI la taille de la cache déborde". It is a threshold
     that starts a cleanup, not a limit of the cache.
-  - What 0.1.194 does: a ceiling. Room is made before the threshold is passed, down to 90% of it, the songs used least recently first. When that is
-    not enough, Preload stops with "the cache is full" and drops the rest of its list, and the preparation stops too. Playing is never refused or
-    cut: the song is then not kept. With less than 2 GB free on the phone, the threshold is lower.
-  - Proposed, not approved: the cache may pass the threshold, and the cleanup comes after. Only a phone with less than 2 GB free stops a download. No more
-    "cache is full".
-  - Open: whether songs just preloaded stay when they alone pass the threshold (proposed: yes, until they are the ones used least recently); when the
-    cleanup runs, and how far down; whether preloading counts as use; whether the preparation follows the same rule.
+  - Done, chosen by the author from sketches: a preload that would pass the threshold, with the songs already waiting, is known before it starts. The user raises
+    the threshold, or clears just enough of the songs used least recently (their number, size and last use are told), or gives up. Preloading counts as use.
+  - Still a ceiling elsewhere: room is made before the threshold is passed, down to 90% of it, the songs used least recently first. The preparation stops
+    there. A song played is always heard, but not kept if no room can be made. With less than 2 GB free on the phone, the threshold is lower. A preload can
+    still stop midway if other songs or other files fill the room meanwhile.
+  - Open: when the cleanup runs, and how far down; whether the preparation follows the same rule.
 - Hardening: stable FFI surface, CHANGELOG, release process, automatic Android init.
 - Python bindings if a consumer needs them; File Station only if needed.
 

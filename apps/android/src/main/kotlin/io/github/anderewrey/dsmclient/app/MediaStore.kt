@@ -121,10 +121,33 @@ class MediaStore(
     @Synchronized
     fun drop(song: NasItem) = delete(song.version)
 
-    /** The user does not want its sound on the phone any more: it leaves as if it made room. */
+    /** Songs that can leave, by name of file. They take [bytes], and none was used after [usedAt]. */
+    class Unused(val names: List<String>, val bytes: Long, val usedAt: Long)
+
+    /** The songs used least recently, [but] some, and but those in use: as few as give [bytes]. Null when all of them do not. */
     @Synchronized
-    fun remove(song: NasItem) {
-        val name = song.version
+    fun unused(bytes: Long, but: Set<String>): Unused? {
+        var sum = 0L
+        val names = mutableListOf<String>()
+        for ((name, entry) in entries.filter { it.value.bytes > 0 && it.value.media == null && it.key !in but }.toList().sortedBy { it.second.usedAt }) {
+            names += name
+            sum += entry.bytes
+            if (sum >= bytes) return Unused(names, sum, entry.usedAt)
+        }
+        return null
+    }
+
+    /** They leave, except those in use by now. */
+    @Synchronized
+    fun remove(unused: Unused) {
+        for (name in unused.names) if (entries[name]?.media == null) remove(name)
+    }
+
+    /** The user does not want its sound on the phone any more: it leaves as if it made room. */
+    fun remove(song: NasItem) = remove(song.version)
+
+    @Synchronized
+    private fun remove(name: String) {
         val entry = entries[name] ?: return
         val ends = if (entry.whole) ends(name) else null
         delete(name)

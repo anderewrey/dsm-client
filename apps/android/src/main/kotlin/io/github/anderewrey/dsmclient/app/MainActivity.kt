@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         val usable = loggedIn || listed
         if (usable && explore.getChildAt(0) is ExploreView) return
         explore.removeAllViews()
-        if (usable) explore.addView(ExploreView(this, scope, ::chooseLimit)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
+        if (usable) explore.addView(ExploreView(this, scope)) else layoutInflater.inflate(R.layout.explore_logged_out, explore)
     }
 
     /** Takes up the remembered login. A client already in use by a player is kept. */

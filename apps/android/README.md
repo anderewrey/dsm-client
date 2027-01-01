@@ -39,6 +39,7 @@ see `players/README.md`.
   those preloaded in Explore, song by song or by folder, album, artist or playlist. A song left before its end is kept in part, and goes on the
   next time. A preloaded song follows the same clean-up as the others; it is not protected, and a folder is not followed: what is added to it later is not
   preloaded by itself.
+- A preload that would pass "Clean up above" asks first: raise it, or clear the songs used least recently. Nothing is cleaned for it unasked when it starts.
 - In Explore, the songs of an artist or of an album come from the list kept on the phone, by their tags. Where Audio Station groups them otherwise, the
   NAS is asked, one row at a time. Playlists always take the NAS.
 - A song is kept once the player reads on for more than 3 seconds. The next song of the player is not downloaded before its turn.

@@ -200,6 +200,13 @@ object NasLibrary {
         }
     }
 
+    /** What is to be decided before [songs] are preloaded, with those already waiting. Null when nothing is. */
+    fun above(context: Context, songs: Collection<NasItem>): Above? {
+        val now = kept(context) ?: return null
+        val waiting = now.preloads.songs().mapNotNull { now.catalog?.song(it) }
+        return Above.of(now.cache, (songs + waiting).distinctBy(NasItem::key), Sync(context).limitGb * GB, home(context).usableSpace - LEFT_FREE, limits)
+    }
+
     /** What the songs kept may take on disk: the user's limit, or less when the phone is short of room. */
     private fun limit(context: Context, used: Long) =
         minOf(Sync(context).limitGb * GB, used + home(context).usableSpace - LEFT_FREE).coerceAtLeast(0)
