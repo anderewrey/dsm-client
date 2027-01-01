@@ -189,11 +189,12 @@ def command(key):
     p.sh(f"cmd media_session dispatch {key}")
 
 
-def network(on):
+def network(on, pause=True):
     nas("set?failure=" + ("none" if on else "down"))
     p.sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
     # DSM Audio believes it after 10 s.
-    time.sleep(8 if on else 13)
+    if pause:
+        time.sleep(8 if on else 13)
 
 
 def settings(choice):
@@ -224,6 +225,27 @@ def app_log(since):
 
 def told_by_app(lines):
     return sorted({m[0] for l in lines for m in [re.search(r"REFUSED|WITHOUT SOUND|answers END OF FILE|answers an ERROR", l)] if m})
+
+
+def cut_early():
+    """The network goes in the first seconds of a song of 30 s: does it play to its end?"""
+    for n, after in ((2, 1), (6, 4), (9, 8)):
+        p.sh(f"am force-stop {PKG}")
+        settings(CHOICES[0])
+        asked()
+        launch(PKG)
+        to_list()
+        _, mark = app_log(0)
+        song(n)
+        watch(15, lambda now: now[0] == "PLAYING" and now[1] > after * 1000)
+        before = p.playing(PKG)
+        network(False, pause=False)
+        told = watch(50, lambda now: now[0] in ("STOPPED", "no session"))[0]
+        lines, _ = app_log(mark)
+        result(f"network cut {after} s after the start of song {n}", f"was {before}, had {asked()}; " + "; ".join(told) + f"; then {p.playing(PKG)}")
+        print("\n".join("APP " + l[:220] for l in lines[-25:]))
+        command("pause")
+        network(True)
 
 
 def main():
@@ -266,6 +288,8 @@ def main():
     print("AFTER", p.playing(PKG))
     result("whole songs", asked())
 
+    if PLAYERS[PKG] is musicolet:
+        cut_early()
     for choice in CHOICES:
         p.sh(f"am force-stop {PKG}")
         settings(choice)

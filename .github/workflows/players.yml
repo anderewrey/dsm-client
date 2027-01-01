@@ -56,6 +56,9 @@ jobs:
 
   player:
     name: ${{ matrix.package }}
+    # Reading a draft release asks for it. The token is only given to the step that does.
+    permissions:
+      contents: write
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -63,22 +66,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - package: org.oxycblt.auxio
-            code: 75
-          - package: io.github.zyrouge.symphony
-            code: 115
-          - package: org.videolan.vlc
-            code: 13070208
-          - package: is.xyz.mpv
-            code: 48
-          - package: me.aap.fermata.auto.dear.google.why
+          - package: in.krosbits.musicolet
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: built
+      # Closed source and free: its author gives it to a person only, so the copy is put by hand in a draft release, seen by the
+      # owner of the repository alone. Never in an artifact: anyone can take those.
+      - name: Get Musicolet
+        if: matrix.package == 'in.krosbits.musicolet'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[] | select(.draft) | .assets[] | select(.name | test("musicolet.*apk$"; "i"))][0].url')"
+          [ -n "$asset" ] && gh api "$asset" -H "Accept: application/octet-stream" > player.apk
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs player.apk | grep -q 8a4d4121f541e3644c1fd1e5c3502eb4bea49792cafd26e600d413cd1f10851f
       - name: Get the emulator and the player
         timeout-minutes: 6
         run: |
@@ -86,14 +93,17 @@ jobs:
           sudo chmod 666 /dev/kvm
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sudo apt-get install -y -qq ffmpeg > apt.log 2>&1
-          if [ -n "${{ matrix.code }}" ]; then
+          if [ "${{ matrix.package }}" = in.krosbits.musicolet ]; then
+            url="file://$PWD/player.apk"
+          elif [ -n "${{ matrix.code }}" ]; then
             url="https://f-droid.org/repo/${{ matrix.package }}_${{ matrix.code }}.apk"
           else
             # Not the latest: since 3.0.0 it is another application, with other screens.
             url="https://github.com/AndreyPavlenko/Fermata/releases/download/v2.0.4/fermata-auto-2.0.4-arm64.apk"
           fi
           echo "$url"
-          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o player.apk "$url"
+          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 20000 --speed-time 20 -o got.apk "$url"
+          mv got.apk player.apk
           sha256sum player.apk
           image="system-images;android-34;google_apis;x86_64"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image" > sdk.log 2>&1 || tail sdk.log
