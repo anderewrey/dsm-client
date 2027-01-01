@@ -18,6 +18,11 @@ object Ear {
     /** Returns after [seconds], or when asked again: whoever asked holds this app awake meanwhile. */
     fun hear(seconds: Long) {
         val mine = ++turn
+        // The phone has one for everybody: not before the other has let it go.
+        synchronized(this) { listen(mine, seconds) }
+    }
+
+    private fun listen(mine: Int, seconds: Long) {
         val ear = Visualizer(0)
         try {
             ear.captureSize = Visualizer.getCaptureSizeRange()[1]
@@ -32,7 +37,7 @@ object Ear {
             while (turn == mine && SystemClock.elapsedRealtime() < end) {
                 ear.getMeasurementPeakRms(level)
                 ear.getWaveForm(wave)
-                val now = if (level.mRms < -6000) "silence" else "tone ${tone(wave, ear.samplingRate / 1000.0)}"
+                val now = if (level.mRms < -4000) "silence" else "tone ${tone(wave, ear.samplingRate / 1000.0)}"
                 // Twice the same: a wave may hold the end of one tone and the start of the next.
                 if (now == before && now != told) {
                     Log.i("Ear", "$now (${level.mRms / 100} dB)")

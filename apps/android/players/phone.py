@@ -150,11 +150,17 @@ def listen(seconds):
 def changes(since):
     """What was heard: (seconds since then, tone or None for silence). The last one goes on."""
     told = []
-    for line in sh("logcat -d -v epoch -s Ear:I AndroidRuntime:E").splitlines():
+    for line in sh("logcat -d -v epoch -s Ear:I").splitlines():
         m = re.match(r"\s*([\d.]+) .*Ear\s*: (?:tone (\d+)|(silence))", line)
         if m and float(m[1]) >= since:
             told.append((float(m[1]) - since, int(m[2]) if m[2] else None))
     return told
+
+
+def deaf(since):
+    """Whether the listening has ended, or never began."""
+    last = sh("logcat -d -v epoch -s Ear:I").splitlines()[-1].split()
+    return last[-1] == "stops" or float(last[0]) < since
 
 
 def quiet(since):
@@ -188,5 +194,5 @@ def heard(since):
                 last[2], last[4] = second, end
             else:
                 stretches.append([song or "a song", second, second, at, end])
-    return ", ".join(f"{at:.1f}s {what}" + ("" if a is None else f" second {a} to {b}") + f" ({end - at:.1f} s)"
+    return ("LISTENING HAD STOPPED: " if deaf(since) else "") + ", ".join(f"{at:.1f}s {what}" + ("" if a is None else f" second {a} to {b}") + f" ({end - at:.1f} s)"
                      for what, a, b, at, end in stretches) or "NOTHING HEARD"

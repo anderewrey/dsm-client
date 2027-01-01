@@ -416,6 +416,7 @@ def main():
         return cut(12, 12)
     if PART in ("0", "1", "2", "3"):
         return offline(CHOICES[int(PART)])
+    since = p.listen(90)
     command("next")
     result("next", "; ".join(watch(8)[0]))
     here = p.playing(PKG)
@@ -423,6 +424,7 @@ def main():
     result("end of the song", "; ".join(watch(45, lambda now: now[2] not in ("", title) or now[0] in ("STOPPED", "no session"))[0]))
     time.sleep(2)
     print("AFTER", p.playing(PKG))
+    result("next, then the end of the song, heard", p.heard(since))
     result("whole songs", asked())
 
     if PART == "basics":
