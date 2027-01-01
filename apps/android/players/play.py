@@ -286,7 +286,7 @@ def cut(n, after):
     read = [int(m[1]) for l in lines for m in [re.search(rf"close music_{n}, (\d+) bytes read", l)] if m]
     # Several parts are asked for at once: the first one that is missing counts.
     missing = [int(m[1]) * 131072 if m[1] else int(m[2]) for l in lines for m in [verdict.search(l)] if m and (m[1] or m[2])]
-    got = ("whole song kept" if whole else f"{min(missing) / 40000:.0f} s of sound there" if missing
+    got = ("whole song kept" if whole else f"{max(read + [min(missing)]) / 40000:.0f} s of sound there" if missing
            else f"{max(read) / 40000:.0f} s of sound read" if read else "not known")
     def when(what):
         """Seconds of the day of the last line that says it."""

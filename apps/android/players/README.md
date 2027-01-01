@@ -54,18 +54,22 @@ last two play the start of two songs, then nothing. Its tab of folders stays emp
 ## When the network goes early in a song
 
 Seconds of sound the player could get, from what the app gave it. Each song has only its start on the phone, as after a scan; "all" is the
-whole song. 30 s songs have 320 kb/s and no cover. The network of the emulator is fast: with a slower one, "all" comes later.
+whole song. 30 s songs have 320 kb/s and no cover. In each cell: with the network as fast as the
+emulator has it / with that of the author's phone on mobile data, 0.12 s for each part of 128 KB, which `mock-nas` imitates. One pass each,
+two for Musicolet; `play.py` now only plays the second.
 
 | Network gone after | Auxio | Symphony | mpv | VLC | Fermata | Musicolet |
 |---|---|---|---|---|---|---|
-| 1 s, song of 30 s | all | 10 s | all | 8 s | all | 7 s |
-| 4 s | all | 19 s | all | 10 s | all | 9 s |
-| 5 s | all | 19 s | all | all | all | all, or 9 s in another pass |
-| 8 s | all | all | all | all | all | all |
-| 5 s, song of 3 min | 85 s | 27 to 39 s | all | all | all | 29 s |
+| 1 s, song of 30 s | all / all | 10 / 10 s | all / all | 8 / 10 s | all / all | 7 / 7 s |
+| 4 s | all / all | 19 s / all | all / all | 10 / 10 s | all / all | 9 / 10 s |
+| 5 s | all / all | 19 s / all | all / all | all / all | all / all | 9 s or all / 23 s |
+| 8 s | all / all | all / all | all / all | all / all | all / all | all / all |
+| 5 s, song of 3 min | 85 / 85 s | 27 to 39 / 29 s | all / all | all / 141 s | all / all | 29 / 29 s |
+| 12 s, song of 3 min | not tried / 85 s | not tried / 170 s | not tried / all | not tried / all | not tried / all | not tried / 180 s, or all |
 
 mpv and Fermata read the whole file at once. The others read some way ahead, then pause; DSM Audio downloads the rest only when they read again
-after 3 s. Until then the song is cut when the network goes.
+after 3 s. Until then the song is cut when the network goes. Auxio reads 85 s at once, then
+nothing more for at least 12 s. What changes between passes is when the player happens to read again, more than the speed.
 
 What it says for DSM Audio:
 
