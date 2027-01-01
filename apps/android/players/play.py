@@ -450,6 +450,33 @@ def cover():
         return app_log(0)[1]
 
     mark = look("in the first scan", 0)
+    # TEMPORARY: what its settings say of images.
+    p.sh("input tap 1012 2196")
+    time.sleep(1)
+    p.tap("^Settings$")
+    art = "album.?art|artwork|image|cover"
+    for section in ("Song library and tags", "Interface"):
+        p.tap(section)
+        hit = None
+        for i in range(4):
+            p.describe(f"{section} {i}")
+            hit = hit or p.find(art)
+            if section != "Interface" and p.find("folder.*(image|art|cover)|(image|art|cover).*folder"):
+                p.tap("folder.*(image|art|cover)|(image|art|cover).*folder")
+                p.describe("its folder images")
+                box = p.find("folder|enable|yes|ok")
+                break
+            p.sh("input swipe 540 1700 540 800 400")
+            time.sleep(1)
+        if hit and not p.find("its folder images"):
+            p.tap(art, 2)
+            p.describe(f"{section}: {hit.label}")
+            p.back()
+        for _ in range(3):
+            if p.find("^Musicolet lock-screen$"):
+                break
+            p.back()
+    start_player()
     to_list()
     song(1)
     time.sleep(6)
@@ -473,26 +500,6 @@ def cover():
     mark = look("song 8 after a new start", mark)
     if PLAYERS[PKG] is not musicolet:
         return
-    # TEMPORARY: what its settings say of images.
-    p.sh("input tap 1012 2196")
-    time.sleep(1)
-    p.tap("^Settings$")
-    seen = set()
-    def pages(title, n):
-        for i in range(n):
-            p.describe(f"{title} {i}")
-            p.sh("input swipe 540 1800 540 600 400")
-            time.sleep(1)
-    pages("settings", 3)
-    p.sh("input swipe 540 600 540 2100 100; sleep 1; input swipe 540 600 540 2100 100")
-    for _ in range(4):
-        if p.find("album art|artwork|image|cover"):
-            break
-        p.sh("input swipe 540 1500 540 900 400")
-        time.sleep(1)
-    p.tap("album art|artwork|image|cover")
-    pages("art", 3)
-    return
     for kind, button in (("normal", "#b_scanNow"), ("advanced", "#tv_advancedScan")):
         command("pause")
         # Its three dots have no name.
