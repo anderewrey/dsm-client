@@ -323,10 +323,9 @@ def cuts():
         cut(n, after)
 
 
-def trouble(what, start, end, seconds, after=45):
+def trouble(n, what, start, end, seconds, after=45):
     """The network has a trouble for some seconds, 5 s after the start of a long song: does the sound come back by itself? If not,
     does it after pause then play, as a person would try?"""
-    n = 11
     mark = begin(n, 5)
     since = p.listen(300)
     before, at = p.playing(PKG), p.sh("date +%T")[:8]
@@ -353,16 +352,18 @@ def trouble(what, start, end, seconds, after=45):
     time.sleep(3)
 
 
+# The two long songs in turn: a player opens its last one again when it starts, and would have it on the phone already.
 def returns():
-    for seconds in (10, 25, 60):
-        trouble(f"no network for {seconds} s", lambda: network(False, pause=False), lambda: network(True, pause=False), seconds)
+    for n, seconds in ((11, 25), (12, 10), (11, 60)):
+        trouble(n, f"no network for {seconds} s", lambda: network(False, pause=False), lambda: network(True, pause=False), seconds)
 
 
 def slow():
     """Without Android knowing: the NAS does not answer, or the parts come slowly, four at once. The song needs 40 KB each second."""
-    trouble("no answer for 25 s", lambda: nas("set?failure=silent"), lambda: nas("set?failure=none"), 25)
-    for speed in (15, 9):
-        trouble(f"{4 * speed} KB/s for 60 s", lambda: nas(f"set?kb_s={speed}"), lambda: nas(f"set?{MOBILE}"), 60, 30)
+    for n, seconds in ((11, 25), (12, 10)):
+        trouble(n, f"no answer for {seconds} s", lambda: nas("set?failure=silent"), lambda: nas("set?failure=none"), seconds)
+    for n, speed in ((11, 15), (12, 9)):
+        trouble(n, f"{4 * speed} KB/s for 60 s", lambda: nas(f"set?kb_s={speed}"), lambda: nas(f"set?{MOBILE}"), 60, 30)
 
 
 def offline(choice):
