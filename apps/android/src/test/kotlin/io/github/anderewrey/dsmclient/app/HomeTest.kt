@@ -86,7 +86,7 @@ class HomeTest {
         assertEquals(3, NasLibrary.catalog(phone.app)!!.files.size)
         screen.start().resume()
         until("the new list") { NasLibrary.catalog(phone.app)!!.files.size == 2 }
-        assertEquals(2, kept)
+        until("the song gone leaves the phone") { kept == 2 }
     }
 
     @Test fun `a new list is used though a full phone cannot keep it`() {

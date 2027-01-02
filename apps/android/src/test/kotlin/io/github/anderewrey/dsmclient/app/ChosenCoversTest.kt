@@ -263,8 +263,10 @@ class ChosenCoversTest {
         // A new day, a restart: still there.
         NasLibrary.bare(phone.app)!!.remove(listOf("/Rock/Other"))
         phone.restart()
-        NasLibrary.lookForBare(phone.app)
-        until("looked for again") { NasLibrary.bare(phone.app)!!.all.map { it.folder } == listOf("/Rock/Other") }
+        until("looked for again") {
+            NasLibrary.lookForBare(phone.app) // Nothing if the look before the restart still runs.
+            NasLibrary.bare(phone.app)!!.all.map { it.folder } == listOf("/Rock/Other")
+        }
         NasLibrary.chosen(phone.app)!!.remove("/Rock/Other")
         assertNull(offered("Other"))
         assertFalse(NasLibrary.chosen(phone.app)!!.wants("/Rock/Other"))
