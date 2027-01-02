@@ -90,9 +90,9 @@ impl Keeper {
             self.vault.remove(&device_token(&used.account)).await;
         }
         // A remembered password that DSM refused must not be offered again by `resume`.
-        let refused = matches!(error, DsmError::InvalidCredentials);
-        let stored = self.vault.get(PASSWORD).await;
-        if refused && stored.as_ref() == Some(&used.password) {
+        if matches!(error, DsmError::InvalidCredentials)
+            && self.vault.get(PASSWORD).await.as_ref() == Some(&used.password)
+        {
             self.forget_login().await;
         }
     }
