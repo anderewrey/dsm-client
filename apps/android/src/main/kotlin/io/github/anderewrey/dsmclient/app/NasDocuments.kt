@@ -362,7 +362,7 @@ class NasDocuments : DocumentsProvider() {
     // there is none: Musicolet tries again each time it shows the folder, and a cover that comes while the music plays is seen.
 
     private fun cover(id: String): NasItem? {
-        val folder = tree.parentOf(id)
+        val folder = parentOf(id)
         if (id.substringAfterLast('/') != FolderCovers.NAME || folder == ROOT || !tree.contains(ROOT, id)) return null
         try {
             if (!tree.find(folder).folder) return null

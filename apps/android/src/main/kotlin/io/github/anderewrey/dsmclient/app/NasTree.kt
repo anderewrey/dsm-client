@@ -22,6 +22,9 @@ data class NasItem(
     }
 }
 
+/** The id of the folder that holds [id]. */
+fun parentOf(id: String) = id.substringBeforeLast('/').ifEmpty { "/" }
+
 /**
  * Names what the NAS holds by its path: `/Artist/song.mp3`. A player may show this id, look for the extension
  * in it, or keep it, whatever number Audio Station gives the song later. Finding an id again after a restart lists the
@@ -54,9 +57,6 @@ class NasTree(
         return children(find(parentOf(id))).find { it.id == id }
             ?: throw FileNotFoundException("not on the NAS any more")
     }
-
-    /** The id of the folder that holds [id]. */
-    fun parentOf(id: String) = id.substringBeforeLast('/').ifEmpty { "/" }
 
     /** If [id] is [parent] itself, or in it at any depth. Told by the path alone. */
     fun contains(parent: String, id: String) = id == parent || id.startsWith("${parent.removeSuffix("/")}/")

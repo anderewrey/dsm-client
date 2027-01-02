@@ -23,6 +23,6 @@ object PlayerCalls {
     /** About a song or a folder, and what is directly in the folder. Newest first: the last of each kind for each name. */
     @Synchronized
     fun about(id: String): List<Call> = calls.asReversed()
-        .filter { it.id == id || it.id != "/" && it.id.substringBeforeLast('/').ifEmpty { "/" } == id }
+        .filter { it.id == id || it.id != "/" && parentOf(it.id) == id }
         .distinctBy { Triple(it.player, it.id, it.what) }
 }
