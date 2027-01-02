@@ -62,7 +62,7 @@ class MediaStore(
     }
 
     @Synchronized
-    fun wholeNames(): Set<String> = entries.filterValues { it.whole }.keys.toSet()
+    fun wholeNames(): Set<String> = entries.filterValues { it.whole }.keys
 
     @Synchronized
     fun hasWhole(song: NasItem) = entries[song.version]?.whole == true
@@ -89,7 +89,7 @@ class MediaStore(
 
     /** How much is missing of a song of [total] bytes. */
     @Synchronized
-    fun lacks(song: NasItem, total: Long) = total - (entries[song.version]?.bytes ?: 0)
+    fun lacks(song: NasItem, total: Long) = total - bytesOf(song)
 
     /** The song, of [total] bytes, to be completed: it is being played. */
     @Synchronized
@@ -124,12 +124,16 @@ class MediaStore(
     /** Songs that can leave, by name of file. They take [bytes], and none was used after [usedAt]. */
     class Unused(val names: List<String>, val bytes: Long, val usedAt: Long)
 
+    /** The songs not in use, by name of file: the ones used least recently first. */
+    private fun idle() = entries.filterValues { it.media == null }.toList().sortedBy { it.second.usedAt }
+
     /** The songs used least recently, [but] some, and but those in use: as few as give [bytes]. Null when all of them do not. */
     @Synchronized
     fun unused(bytes: Long, but: Set<String>): Unused? {
         var sum = 0L
         val names = mutableListOf<String>()
-        for ((name, entry) in entries.filter { it.value.bytes > 0 && it.value.media == null && it.key !in but }.toList().sortedBy { it.second.usedAt }) {
+        for ((name, entry) in idle()) {
+            if (entry.bytes == 0L || name in but) continue
             names += name
             sum += entry.bytes
             if (sum >= bytes) return Unused(names, sum, entry.usedAt)
@@ -168,11 +172,10 @@ class MediaStore(
     /** Songs leave while [missing] tells so, the ones played least recently first, if [before] that time. Those in use stay, and [but]. */
     @Synchronized
     fun leave(but: NasItem?, before: Long, missing: () -> Boolean) {
-        for ((name, _) in entries.filter { it.value.media == null && it.key != but?.version && it.value.usedAt < before }.toList().sortedBy { it.second.usedAt }) {
+        for ((name, entry) in idle()) {
+            if (name == but?.version || entry.usedAt >= before) continue
             if (!missing()) return
-            val ends = if (entries.getValue(name).whole) ends(name) else null
-            delete(name)
-            leaves(name, ends)
+            remove(name)
         }
     }
 
