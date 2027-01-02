@@ -375,7 +375,7 @@ class NasDocuments : DocumentsProvider() {
             AppLog.add("covers: ${e::class.simpleName}")
             null
         }
-        val cover = known() ?: (if (NasLibrary.useFound(context!!, folder)) known() else null) ?: return NO_COVER.copy(id = id)
+        val cover = known() ?: return NO_COVER.copy(id = id)
         return NasItem(cover.file.path, FolderCovers.NAME, cover.mime, size = cover.file.length(), id = id)
     }
 
