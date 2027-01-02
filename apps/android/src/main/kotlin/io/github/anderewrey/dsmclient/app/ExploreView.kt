@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -77,7 +78,8 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
 
     private var job: Job? = null
     private val pages = ArrayDeque<Page>()
-    private val covers = HashMap<CoverOf, Bitmap?>()
+    /** Null for none. Those seen first leave when there are many. */
+    private val covers = LinkedHashMap<CoverOf, Bitmap?>()
     private val asking = HashSet<CoverOf>()
     private val turns = Semaphore(4)
     private val rows = Rows()
@@ -502,12 +504,14 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             try {
                 val songs = turns.withPermit { ask(catalog, of) }
                 if (page.songsOf === catalog) page.songs[of] = songs
-                tick()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Its mark stays away.
+                delay(RETRY_MS) // Its mark stays away until then.
             }
+            finding.remove(of)
+            tick()
+            if (of !in page.songs) rows.refresh() // Asks again if it is still on the screen.
         }
     }
 
@@ -661,9 +665,13 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                null
+                // Not known, which is not the same as none.
+                delay(RETRY_MS)
+                asking.remove(cover)
+                return@launch redraw()
             }
             covers[cover] = result
+            if (covers.size > MOST_COVERS) covers.keys.first().let { covers.remove(it); asking.remove(it) }
             redraw()
         }
     }
@@ -944,5 +952,9 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
     private companion object {
         const val FOLDERS = "/"
         const val MAX_CALLS = 40
+        const val RETRY_MS = 10_000L
+
+        /** About 80 KB each. */
+        const val MOST_COVERS = 1000
     }
 }

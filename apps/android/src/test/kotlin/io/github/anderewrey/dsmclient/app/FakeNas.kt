@@ -9,6 +9,8 @@ import io.github.anderewrey.dsmclient.DsmException
 import io.github.anderewrey.dsmclient.Folder
 import io.github.anderewrey.dsmclient.FolderPage
 import io.github.anderewrey.dsmclient.NoHandle
+import io.github.anderewrey.dsmclient.Playlist
+import io.github.anderewrey.dsmclient.PlaylistPage
 import io.github.anderewrey.dsmclient.Route
 import io.github.anderewrey.dsmclient.Song
 import io.github.anderewrey.dsmclient.SongPage
@@ -47,8 +49,15 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
     /** No request gets an answer. */
     @Volatile var down = false
 
+    /** A request for a cover gets no answer. */
+    @Volatile var coversFail = false
+
     /** The NAS wants a new login. */
     @Volatile var refuses = false
+
+    /** The songs of a playlist do not come. */
+    @Volatile var playlistFails = false
+    @Volatile var playlistsAsked = 0
 
     /** What the NAS lists: fewer while it indexes. */
     @Volatile var listed = files
@@ -66,6 +75,7 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
                 val (kind, id) = url.pathSegments
                 if (kind == "cover") {
                     coversAsked += id
+                    if (coversFail) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
                     val cover = covers[id] ?: return MockResponse().setResponseCode(404).setBody("<html>")
                     return MockResponse().setHeader("Content-Type", "image/jpeg").setBody(Buffer().write(cover))
                 }
@@ -104,6 +114,14 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
 
         override suspend fun listAllSongs(offset: UInt, limit: UInt) = answer {
             SongPage(listed.size.toUInt(), offset, listed.map { it.song }.drop(offset.toInt()).take(limit.toInt()))
+        }
+
+        override suspend fun listPlaylists(offset: UInt, limit: UInt) = answer { PlaylistPage(1u, offset, listOf(Playlist("all", "All of them"))) }
+
+        override suspend fun listPlaylistSongs(playlistId: String, offset: UInt, limit: UInt) = answer {
+            playlistsAsked++
+            if (playlistFails) throw DsmException.Network("no answer")
+            SongPage(files.size.toUInt(), offset, files.map { it.song }.drop(offset.toInt()))
         }
 
         private fun <T> answer(work: () -> T): T = when {
