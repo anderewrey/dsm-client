@@ -226,8 +226,7 @@ object NasLibrary {
                 AppLog.add("list: ${new.files.size} songs from the NAS instead of ${old.files.size}, the old list stays until the user decides")
                 return@withLock
             }
-            val same = new.sameAs(old)
-            take(target, new)
+            val same = take(target, new)
             AppLog.add(
                 "list: ${new.songs.size} songs from the NAS in ${SystemClock.elapsedRealtime() - start} ms, " +
                     (if (same) "no change" else "changed") + if (new.astray > 0) ", ${new.astray} in no folder" else "",
@@ -236,12 +235,14 @@ object NasLibrary {
         tidy(context)
     }
 
-    private fun take(target: Kept, new: Catalog) {
+    /** True if nothing changed. */
+    private fun take(target: Kept, new: Catalog): Boolean {
         val same = new.sameAs(target.catalog)
         new.save(File(target.dir, "songs"))
         target.catalog = new
         target.doubtful = null
         if (!same) versions.incrementAndGet()
+        return same
     }
 
     /** How many songs the NAS has, when they are so few that the user must decide. */
@@ -303,7 +304,7 @@ object NasLibrary {
     private fun limit(context: Context, used: Long) =
         minOf(Sync(context).limitGb * GB, used + home(context).usableSpace - LEFT_FREE).coerceAtLeast(0)
 
-    /** [prepared] songs are on the phone, [left] are not and no player has [scanned] them. */
+    /** [prepared] songs are on the phone, [left] are not and no player has scanned them. */
     class State(
         val title: String, val text: String, val running: Boolean = false,
         val prepared: Int = 0, val left: Int = 0, val songs: Int = 0, val percent: Int = 0, val used: Long = 0, val known: Boolean = false,
@@ -314,12 +315,12 @@ object NasLibrary {
     /** For the screen. Looks at every song: not for the main thread. */
     fun state(context: Context): State {
         val catalog = catalog(context) ?: return State(context.getString(R.string.sync_title_new), context.getString(R.string.sync_listing))
-        val store = store(context) ?: return State("", "")
+        val cache = cache(context) ?: return State("", "")
+        val store = cache.scan
         val left = catalog.files.count(store::wants)
         val scanned = catalog.files.count(store::wasScanned)
         val songs = catalog.files.size
         val prepared = catalog.files.count(store::has)
-        val cache = cache(context) ?: return State("", "")
         val limit = cache.limit
         val now = sync
         val on = now != null || Sync(context).on
