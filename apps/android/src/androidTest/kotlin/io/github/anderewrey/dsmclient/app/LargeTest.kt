@@ -17,9 +17,11 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/** A collection of 7600 songs, as large as the one of the author. What is measured goes to the log, as RESULT. */
+/** A collection of 7600 songs, as large as the one of the author. What is measured is told in the report, and the screen must never freeze. */
 class LargeTest {
     private var activity: MainActivity? = null
 
@@ -36,15 +38,15 @@ class LargeTest {
         Nas.works()
     }
 
-    /** Runs [work], and tells how long it took, and the longest time that the screen was frozen meanwhile, in ms. */
-    private fun measured(what: String, work: () -> Unit): Pair<Long, Long> {
+    /** Runs [work], and tells how long it took, and the longest time that the screen was frozen meanwhile, in ms: not more than [mostFrozen]. */
+    private fun measured(what: String, mostFrozen: Long = MOST_FROZEN, work: () -> Unit) {
         val main = Handler(Looper.getMainLooper())
         var frozen = 0L
-        var over = false
+        val over = AtomicBoolean()
         val watch = thread {
-            while (!over) {
+            while (!over.get()) {
                 val asked = SystemClock.elapsedRealtime()
-                val answered = java.util.concurrent.CountDownLatch(1)
+                val answered = CountDownLatch(1)
                 main.post(answered::countDown)
                 answered.await()
                 frozen = maxOf(frozen, SystemClock.elapsedRealtime() - asked)
@@ -56,18 +58,18 @@ class LargeTest {
             work()
         } finally {
             val took = SystemClock.elapsedRealtime() - start
-            over = true
+            over.set(true)
             watch.join()
             TestRunner.tells("$what: $took ms, screen frozen $frozen ms at most")
-            return took to frozen
         }
+        assertTrue("$what: screen frozen $frozen ms", frozen <= mostFrozen)
     }
 
     /** What the app costs while nothing happens. */
     private fun idles(what: String) {
-        Thread.sleep(3000)
+        Thread.sleep(500)
         val (cpu, start) = Process.getElapsedCpuTime() to SystemClock.elapsedRealtime()
-        measured("idle, $what") { Thread.sleep(8000) }
+        measured("idle, $what") { Thread.sleep(2000) }
         TestRunner.tells("idle, $what: ${(Process.getElapsedCpuTime() - cpu) * 100 / (SystemClock.elapsedRealtime() - start)} % of a processor")
     }
 
@@ -112,6 +114,10 @@ class LargeTest {
         idles(what)
     }
 
+    /** Why a job does not run: what the app and Android know of it. */
+    private fun explains() = (listOf(NasLibrary.state(app).text, PreloadJob.status(app)) + Phone.log().filterNot { "documents:" in it }.takeLast(40)).joinToString("\n") + "\n" +
+        Phone.shell("dumpsys jobscheduler ${app.packageName} | head -250; dumpsys connectivity | grep -A3 'Current Networks'")
+
     private fun goesBack() = onMain { explore.back() }
 
     @Test fun seven_thousand_songs_are_listed_shown_and_prepared() {
@@ -121,7 +127,7 @@ class LargeTest {
         measured("the list read from the phone") { NasLibrary.catalog(app) }
         measured("a player lists a folder") { TestPlayer.list("/Songs") }
         tellsMemory("the list")
-        measured("the app opens") { opens(); until("the state of the songs") { NasLibrary.state(app).known } }
+        measured("the app opens", mostFrozen = 10_000) { opens(); until("the state of the songs") { NasLibrary.state(app).known } }
         idles("Home, nothing prepared")
         taps(R.id.tab_explore)
         Thread.sleep(1000)
@@ -135,7 +141,7 @@ class LargeTest {
         measured("the preparation") {
             NasLibrary.Sync(app).on = true
             SyncJob.start(app, shown = false)
-            until("the songs are prepared", 240, { NasLibrary.state(app).text }) { NasLibrary.lastEnd == ScanSync.End.DONE }
+            until("the songs are prepared", 120, ::explains) { NasLibrary.lastEnd == ScanSync.End.DONE }
         }
         idles("Home, all prepared")
         measured("the state of the songs, worked out") { NasLibrary.state(app) }
@@ -146,10 +152,15 @@ class LargeTest {
         val some = NasLibrary.catalog(app)!!.files.take(1000)
         measured("1000 songs preloaded") {
             PreloadJob.add(app, some)
-            until("they are whole", 240, { PreloadJob.status(app) }) { some.all { NasLibrary.media(app)!!.hasWhole(it) } }
+            until("they are whole", 120, ::explains) { some.all { NasLibrary.media(app)!!.hasWhole(it) } }
         }
         taps(R.id.tab_explore)
         opensRow("Folders, all prepared", 1, 2)
         assertTrue(NasLibrary.catalog(app)!!.files.size > 7600)
+    }
+
+    private companion object {
+        /** In ms. Seen: 140 at most. The emulator of the CI has bad moments. */
+        const val MOST_FROZEN = 1500L
     }
 }

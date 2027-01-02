@@ -133,7 +133,7 @@ jobs:
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
       - name: Test
-        run: timeout 900 apps/android/emulator/test.sh
+        run: timeout 1200 apps/android/emulator/test.sh
       - name: What the app and Android wrote
         if: failure()
         run: |
