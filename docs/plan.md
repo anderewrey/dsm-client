@@ -334,17 +334,18 @@ Musicolet scan):
   - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
 
 - **4n, hardening: done, to use on the phone** (asked by the author, 2027-01-02). The app and the library were searched for what breaks when the network
-  drops, the phone is full, Android or the battery stops the app, or the NAS answers wrongly. 24 faults were reproduced by a test, 19 of them corrected, each
+  drops, the phone is full, Android or the battery stops the app, or the NAS answers wrongly. 28 faults were reproduced by a test, 21 of them corrected, each
   with its test (`git log`). Without a correction, as too rare or too risky for the gain:
   - A song whose tags are changed on the NAS during its own preload leaves the list without being downloaded.
   - "From the phone" and "From the browser", for a cover, stop the app if the phone cannot take a file of 50 bytes.
   - A small cover found by itself stays small after one write that failed.
   - "Clear the cache" is not done if the app is closed while a download ends; a logout deletes the cache on the main thread: 2.3 s for 15,000 files on a computer.
+  - A `null` in the answer of QuickConnect hides every address. Never seen.
   - Two changes of network during one call of the library: this call fails after 30 s. The songs do not go through it.
   - Read only: a cover just chosen can be lost by a cut of power; a transfer from phone to phone may take the data of the app, without the key that opens the
     secrets (`dataExtractionRules` would forbid it); the secrets of a NAS typed in two forms are kept under two names, and a logout erases one.
   - Measured with 7600 songs in the emulator of the CI (`LargeTest`): the list of the NAS in 4 s, read from the phone in 0.4 s; a page of Explore, 760 albums
-    included, in 0.2 to 0.5 s with the screen never frozen more than 0.14 s; 10 MB of Java memory; 2 to 7 % of a processor while a screen just stays open. Once
+    included, in 0.2 to 0.5 s with the screen never frozen more than 0.14 s; 40 MB of Java memory at most, 90 MB in all; 2 to 15 % of a processor while a screen just stays open. Once
     all is prepared, the list and the cache open in 1.7 s, in the background. Nothing slow enough to correct.
   - To see in the log of the phone: "list: N songs from the NAS". "not updated, IOException" would mean that the total of `Song.list` changes from one page to the
     next on a NAS at rest: the list is then refused since this step.
