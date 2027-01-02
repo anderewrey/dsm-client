@@ -78,12 +78,14 @@ impl DsmError {
         matches!(self, Self::Unreachable(_) | Self::Network(_))
     }
 
-    /// True when DSM received the login and said no, whatever the reason.
+    /// True when DSM received the login and said no, whatever the reason. An unknown error or a busy
+    /// system says nothing of the login.
     pub(crate) fn is_login_refusal(&self) -> bool {
-        matches!(
-            self,
-            Self::InvalidCredentials | Self::OtpRequired | Self::OtpRejected | Self::Api { .. }
-        )
+        match self {
+            Self::InvalidCredentials | Self::OtpRequired | Self::OtpRejected => true,
+            Self::Api { code, .. } => ![100, 109, 110, 111, 117, 118].contains(code),
+            _ => false,
+        }
     }
 }
 

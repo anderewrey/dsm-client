@@ -158,6 +158,8 @@ Community libraries also report 405 (app portal incorrect), 411 (account locked)
 application privilege) and 112/113 (compound-request errors, go-synology). py-synologydsm-api reads
 407 as "max tries", contradicting the official "blocked IP".
 
+- A login may also get the common codes of an unknown error or a busy system, 100, 109 to 111, 117 and 118 (*hypothesis*): they say nothing
+  of the password, so it is kept. Every other code is a refusal.
 - **Codes are per API namespace**: 400–418 mean other things for File Station. Errors must carry the
   API name with the code; per-package tables apply only to their package (*reported*).
 - The envelope's `errors` is optional and may be an array or an **object**: DSM 7 answers a login

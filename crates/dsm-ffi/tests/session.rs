@@ -4,10 +4,11 @@
 //! Login, device token and playback URL through the facade.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dsm_ffi::{DsmClient, DsmError, SecretStore, SecretStoreError};
-use mock_nas::FakeDsm;
+use mock_nas::{Cert, FakeDsm, MockNas, Reply};
 
 /// An app's store; `broken` makes every operation fail.
 #[derive(Default)]
@@ -298,4 +299,34 @@ async fn a_logout_during_the_end_of_a_login_wins() {
     client.logout().await.unwrap();
     login.await.unwrap().unwrap();
     assert_eq!(kept(&store.0), [KEY]);
+}
+
+#[tokio::test]
+async fn a_nas_too_busy_to_log_in_does_not_log_the_user_out() {
+    // Unknown error, system busy, and a refusal: the application may not be used.
+    let mut kept_with = Vec::new();
+    for code in [100, 117, 160] {
+        let dsm = FakeDsm::new();
+        let (served, busy) = (dsm.clone(), Arc::new(AtomicBool::new(false)));
+        let is_busy = busy.clone();
+        let nas = MockNas::start(Cert::Trusted, move |request| {
+            match request.param("method") == "login" && is_busy.load(Ordering::SeqCst) {
+                true => Reply::json(&format!(r#"{{"error":{{"code":{code}}},"success":false}}"#)),
+                false => served.reply(request),
+            }
+        })
+        .await;
+        let store = Arc::new(Store::default());
+        let client = DsmClient::new(nas.url(), Some(store.clone()), None).unwrap();
+        login_remembered(&client).await.unwrap();
+        dsm.end_sessions(105);
+        busy.store(true, Ordering::SeqCst);
+        client.list_albums(0, 1).await.unwrap_err();
+        kept_with.push((code, kept(&store).len()));
+    }
+    assert_eq!(
+        kept_with,
+        [(100, 5), (117, 5), (160, 1)],
+        "what the store keeps"
+    );
 }
