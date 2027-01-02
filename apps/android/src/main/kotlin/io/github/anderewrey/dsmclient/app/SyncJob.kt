@@ -61,8 +61,8 @@ class SyncJob : JobService() {
         val songs = NasLibrary.catalog(app)?.files ?: return ScanSync.End.STOPPED
         val sync = ScanSync(
             store, room = { song, bytes -> NasLibrary.cache(app)?.roomToScan(song, bytes) == true }, log = AppLog::add,
-            busy = { SystemClock.elapsedRealtime() - SharedNas.waitedAt < QUIET_MS },
-            gentle = { SystemClock.elapsedRealtime() - SharedNas.readAt < LISTENING_MS },
+            busy = { SharedNas.waitedLately },
+            gentle = { SharedNas.listening },
             answers = { SharedNas.answers(app) },
         ) { song, from, to -> fetchRange(SharedNas.http, runBlocking { SharedNas.open(app) }.streamUrl(song), from, to) }
         NasLibrary.sync = sync
@@ -120,8 +120,6 @@ class SyncJob : JobService() {
         private const val NOTIFICATION = 1002
         private const val CHANNEL = "nas_sync"
         private const val SHOW_MS = 5000L
-        private const val QUIET_MS = 3000L
-        private const val LISTENING_MS = 15_000L
 
         private val runs = Runs()
 

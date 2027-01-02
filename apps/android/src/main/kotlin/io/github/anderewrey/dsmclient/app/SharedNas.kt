@@ -48,6 +48,14 @@ object SharedNas {
     /** When a player last had to wait for the NAS, or a scan was helped: nothing else may take its place then. */
     @Volatile var waitedAt = -3_600_000L
 
+    /** A player is listening, or was a moment ago. */
+    val listening get() = SystemClock.elapsedRealtime() - readAt < LISTENING_MS
+
+    val waitedLately get() = SystemClock.elapsedRealtime() - waitedAt < QUIET_MS
+
+    private const val LISTENING_MS = 15_000L
+    private const val QUIET_MS = 3000L
+
     /** How many reads of players are under way. */
     val reading = AtomicInteger()
 
