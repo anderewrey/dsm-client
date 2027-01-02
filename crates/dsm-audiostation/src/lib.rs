@@ -7,8 +7,8 @@
 //! clients (see `spec/sources.md`).
 
 use dsm_core::{Client, DsmError};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 
 const ALBUM: &str = "SYNO.AudioStation.Album";
 const ARTIST: &str = "SYNO.AudioStation.Artist";
@@ -62,24 +62,31 @@ pub struct Song {
     /// On the NAS, from the shared folder: `/music/…/name.mp3`.
     #[serde(default)]
     pub path: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_is_missing")]
     additional: Additional,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 struct Additional {
+    #[serde(deserialize_with = "null_is_missing")]
     song_tag: SongTag,
+    #[serde(deserialize_with = "null_is_missing")]
     song_audio: SongAudio,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct SongTag {
+    #[serde(deserialize_with = "null_is_missing")]
     pub artist: String,
+    #[serde(deserialize_with = "null_is_missing")]
     pub album: String,
+    #[serde(deserialize_with = "null_is_missing")]
     pub album_artist: String,
+    #[serde(deserialize_with = "null_is_missing")]
     pub disc: u32,
+    #[serde(deserialize_with = "null_is_missing")]
     pub track: u32,
 }
 
@@ -87,10 +94,22 @@ pub struct SongTag {
 #[serde(default)]
 pub struct SongAudio {
     /// Seconds.
+    #[serde(deserialize_with = "null_is_missing")]
     pub duration: u32,
+    #[serde(deserialize_with = "null_is_missing")]
     pub codec: String,
     /// Bytes.
+    #[serde(deserialize_with = "null_is_missing")]
     pub filesize: u64,
+}
+
+/// One song with a `null` must not hide the whole page it is in.
+fn null_is_missing<'de, D, T>(from: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::deserialize(from)?.unwrap_or_default())
 }
 
 impl Song {

@@ -452,6 +452,7 @@ Sources: AvMusic captures (DSM 7.2), StreamMusic, client code (*reported* unless
   capture `artist` is `""` and `display_artist == album_artist`; with an empty `album_artist` all
   three are `""`: no fallback to the track artist.
 - Album identity used by every client: (`name`, `album_artist`). Names alone are not unique.
+- A tag of a song may be `null` (*hypothesis*, in no fixture): read as a missing one.
 - `Artist.list` returns `name` only and appears to list album artists (*hypothesis*).
 - No setting switches between artist and album artist; no compilation flag.
 - Design rule: keep both fields separate in the models. Grouping and artist browsing go by album

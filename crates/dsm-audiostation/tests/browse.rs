@@ -8,7 +8,7 @@ use dsm_audiostation::{
     list_folder, list_playlist_songs, list_playlists, list_songs, stream_url,
 };
 use dsm_core::{Client, Credentials, DsmError, SecondFactor, Secret};
-use mock_nas::{Cert, FakeDsm, MockNas, Request};
+use mock_nas::{Cert, FakeDsm, MockNas, Reply, Request};
 use std::sync::{Arc, Mutex};
 
 async fn logged_in() -> (MockNas, Client, Arc<Mutex<Vec<Request>>>) {
@@ -20,14 +20,17 @@ async fn logged_in() -> (MockNas, Client, Arc<Mutex<Vec<Request>>>) {
     })
     .await;
     let client = Client::new(&nas.url(), dsm_audiostation::APIS, None, None).unwrap();
-    let credentials = Credentials {
+    client.login(&credentials()).await.unwrap();
+    (nas, client, requests)
+}
+
+fn credentials() -> Credentials {
+    Credentials {
         account: FakeDsm::ACCOUNT.to_owned(),
         password: Secret::new(FakeDsm::PASSWORD),
         device_name: FakeDsm::DEVICE_NAME.to_owned(),
         second_factor: SecondFactor::Otp(Secret::new(FakeDsm::OTP)),
-    };
-    client.login(&credentials).await.unwrap();
-    (nas, client, requests)
+    }
 }
 
 #[tokio::test]
@@ -216,4 +219,38 @@ async fn every_song() {
     let requests = requests.lock().unwrap();
     let sent = requests.last().unwrap();
     assert_eq!((sent.param("album"), sent.param("library")), ("", "all"));
+}
+
+/// What `list_all_songs` gives for an ordinary song and an `odd` one.
+async fn songs_with(odd: &'static str) -> Result<Vec<String>, DsmError> {
+    let dsm = FakeDsm::new();
+    let nas = MockNas::start(Cert::Trusted, move |request| {
+        match request.path.ends_with("song.cgi") {
+            true => Reply::json(&format!(
+                r#"{{"data":{{"offset":0,"total":2,"songs":[{{"id":"music_1","title":"One","path":"/music/1.mp3"}},{odd}]}},"success":true}}"#
+            )),
+            false => dsm.reply(request),
+        }
+    })
+    .await;
+    let client = Client::new(&nas.url(), dsm_audiostation::APIS, None, None).unwrap();
+    client.login(&credentials()).await.unwrap();
+    let page = list_all_songs(&client, 0, 1000).await?;
+    Ok(page.items.into_iter().map(|song| song.id).collect())
+}
+
+#[tokio::test]
+async fn a_song_with_a_null_tag_does_not_hide_the_others() {
+    let mut failed = Vec::new();
+    for odd in [
+        r#"{"id":"music_2","title":"Two","path":"/music/2.mp3","additional":{"song_tag":{"artist":null}}}"#,
+        r#"{"id":"music_2","title":"Two","path":"/music/2.mp3","additional":{"song_tag":{"track":null}}}"#,
+        r#"{"id":"music_2","title":"Two","path":"/music/2.mp3","additional":{"song_audio":null}}"#,
+    ] {
+        match songs_with(odd).await {
+            Ok(songs) => assert_eq!(songs, ["music_1", "music_2"]),
+            Err(e) => failed.push(e.to_string()),
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
 }
