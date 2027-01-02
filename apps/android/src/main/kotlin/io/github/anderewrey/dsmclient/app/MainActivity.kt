@@ -211,7 +211,10 @@ class MainActivity : Activity() {
             // Before the library is forgotten: whoever asks for it just after opens the one of the login kept.
             Login(this).keep(typed, name)
             // Another account may see other songs.
-            if (other) NasLibrary.forget(this)
+            if (other) {
+                NasLibrary.forget(this)
+                explore.removeAllViews()
+            }
             password.text.clear()
             otp.text.clear()
             otp.shown = false

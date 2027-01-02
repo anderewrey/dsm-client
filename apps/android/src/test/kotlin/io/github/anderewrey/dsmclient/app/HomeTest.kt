@@ -6,7 +6,9 @@ package io.github.anderewrey.dsmclient.app
 import android.app.Application
 import android.net.ConnectivityManager
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ListView
 import android.widget.TextView
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -23,6 +25,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** What Home tells of the NAS, and what stays on the phone. Opened without the NAS, it is tested in an emulator. */
 @RunWith(RobolectricTestRunner::class)
@@ -134,6 +137,27 @@ class HomeTest {
         nas.refuses = true
         runCatching { SharedNas.answers(phone.app) }
         until("the form") { shown(R.id.form) }
+    }
+
+    private val explore get() = view<ViewGroup>(R.id.explore).getChildAt(0)
+    private fun views(of: View): List<View> = listOf(of) + ((of as? ViewGroup)?.let { group -> (0 until group.childCount).flatMap { views(group.getChildAt(it)) } }.orEmpty())
+    private fun explored() = views(explore).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
+
+    @Test fun `after a login to another NAS, Explore shows nothing of the one before`() {
+        view<Button>(R.id.tab_explore).performClick()
+        val list = views(explore).filterIsInstance<ListView>().first()
+        list.performItemClick(null, 1, 1)
+        until("the folders") { "Rock" in explored() }
+        view<Button>(R.id.tab_home).performClick()
+        refuse()
+        FakeNas(listOf(FakeNas.File("music_1", "Jazz", "1.mp3", 1000, 100))).use { other ->
+            LoginNas.nas = other
+            logIn("https://other.example")
+            view<Button>(R.id.tab_explore).performClick()
+            until("the other list") { NasLibrary.catalog(phone.app)?.children("")?.map { it.name } == listOf("Jazz") }
+            until("a second more") { ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS); true }
+            assertFalse("${explored()}", "Rock" in explored())
+        }
     }
 
     @Test fun `what belongs to another NAS is still there after a restart, though a player asked during the login`() {
