@@ -32,11 +32,18 @@ class BareFoldersTest {
 
     private fun open() = BareFolders(temp.root.resolve("bare")) { time }
     private fun folders(vararg names: String) = names.associate { "/$it" to Sought(it, "x") }
-    private suspend fun BareFolders.look(vararg names: String) = look(
-        folders(*names),
-        { seen += it; nas(it); it !in covered },
-        { searched += it.name; web(it.name); if (it.name == "none") null else WebCovers.Proposal(Found("id-${it.name}", it.name, "x", ""), it.name.toByteArray(), it.name != "b") },
-    )
+    private suspend fun isBare(folder: String): Boolean {
+        seen += folder
+        nas(folder)
+        return folder !in covered
+    }
+    private suspend fun propose(sought: Sought): WebCovers.Proposal? = sought.name.let {
+        searched += it
+        web(it)
+        if (it == "none") null else WebCovers.Proposal(Found("id-$it", it, "x", ""), it.toByteArray(), it != "b")
+    }
+    private suspend fun BareFolders.look(vararg names: String) = look(folders(*names), ::isBare, ::propose)
+    private suspend fun BareFolders.seek(name: String) = seek("/$name", Sought(name, "x"), ::isBare, ::propose)
     private fun BareFolders.states() = all.associate { it.folder to it.state }
 
     @Test fun `stopped anywhere, it goes on from there, with what the user ticked`() = runBlocking {
@@ -90,8 +97,6 @@ class BareFoldersTest {
     }
 
     @Test fun `for a song that plays, its folder alone is looked for, once`() = runBlocking {
-        suspend fun BareFolders.seek(name: String) =
-            seek("/$name", Sought(name, "x"), { seen += it; nas(it); it !in covered }, { searched += it.name; web(it.name); if (it.name == "none") null else WebCovers.Proposal(Found("id", it.name, "x", ""), ByteArray(1), true) })
         val bare = open()
         assertEquals(listOf(State.FOUND, State.NOTHING, null), listOf("a", "none", "c").map { bare.seek(it) })
         assertEquals(listOf(State.FOUND, State.NOTHING, null), listOf("a", "none", "c").map { bare.seek(it) })

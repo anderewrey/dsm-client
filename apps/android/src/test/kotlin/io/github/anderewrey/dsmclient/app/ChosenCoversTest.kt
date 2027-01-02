@@ -267,7 +267,6 @@ class ChosenCoversTest {
     }
 
     @Test fun `no proposal is ticked without the same names, and a silent web is told`() {
-        NasCovers.web = null
         val unsure = FakeWeb(mapOf("wrong" to Color.RED)) { listOf(wrong) }
         open()
         NasCovers.web = unsure.covers
