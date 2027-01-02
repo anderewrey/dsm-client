@@ -8,6 +8,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.channels.Channels
 import java.security.MessageDigest
 
 /** A part of a song, from [at]. */
@@ -101,7 +102,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
                 return
             }
             // An end from before would be of another size.
-            for (kind in listOf(START, GONE) + ENDS) File(dir, "${song.version}.$kind").delete()
+            erase(song.version, START, GONE)
             put(song.version) { it.copy(size = file.length(), usedAt = now(), end = End.NONE, full = true, gone = false) }
         }
     }
@@ -115,18 +116,17 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     }
 
     /** Adds the [pieces] that were [missing]. */
+    @Synchronized
     fun complete(song: NasItem, total: Long, pieces: List<Piece>) {
         val name = song.version
-        synchronized(this) {
-            // Its other parts may have left meanwhile.
-            if (!has(name) || !lacks(song)) return
-            val old = entries.getValue(name).end.kind
-            if (pieces.isEmpty() && old != null) {
-                if (!File(dir, "$name.$old").renameTo(File(dir, "$name.$TAIL"))) throw IOException("not saved")
-                put(name) { it.copy(end = End.ALL) }
-            } else {
-                addRest(name, total, pieces, End.ALL)
-            }
+        // Its other parts may have left meanwhile.
+        if (!has(name) || !lacks(song)) return
+        val old = entries.getValue(name).end.kind
+        if (pieces.isEmpty() && old != null) {
+            if (!file(name, old).renameTo(file(name, TAIL))) throw IOException("not saved")
+            put(name) { it.copy(end = End.ALL) }
+        } else {
+            addRest(name, total, pieces, End.ALL)
         }
     }
 
@@ -159,7 +159,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
 
     private fun addRest(name: String, total: Long, pieces: List<Piece>, end: End) {
         val entry = entries.getValue(name)
-        val old = entry.end.kind?.let { File(dir, "$name.$it") }
+        val old = entry.end.kind?.let { file(name, it) }
         val before = old?.length() ?: 0
         val rest = old?.let { Parts(it).use(Parts::pieces) }.orEmpty()
         val file = write(name, end.kind!!, total, ScanSync.join((pieces + rest).sortedBy(Piece::at)))
@@ -168,7 +168,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     }
 
     private fun write(name: String, kind: String, total: Long, pieces: List<Piece>): File {
-        val new = File(dir, "$name.$kind.new")
+        val new = file(name, "$kind.new")
         DataOutputStream(new.outputStream().buffered()).use { out ->
             out.writeLong(total)
             out.writeInt(pieces.size)
@@ -178,23 +178,21 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             }
             for (piece in pieces) out.write(piece.bytes)
         }
-        return File(dir, "$name.$kind").also {
+        return file(name, kind).also {
             if (!new.renameTo(it)) throw IOException("not saved")
             it.setLastModified(now())
         }
     }
 
     /** The parts of a song, to read from; null if there are none. */
+    @Synchronized
     fun open(song: NasItem): Kept? {
         val name = song.version
-        return synchronized(this) {
-            if (!has(name)) return null
-            val entry = entries.getValue(name)
-            try {
-                Kept(File(dir, "$name.${entry.data}"), entry.end.kind?.let { File(dir, "$name.$it") })
-            } catch (e: IOException) {
-                null
-            }
+        val entry = entries[name]?.takeIf { it.size > 0 } ?: return null
+        return try {
+            Kept(file(name, entry.data), entry.end.kind?.let { file(name, it) })
+        } catch (e: IOException) {
+            null
         }
     }
 
@@ -205,18 +203,15 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
         val entry = entries[name] ?: return
         if (entry.gone) back(name)
         if (name !in entries) return
-        for (kind in listOf(FULL, START, SCANNED, HELD)) File(dir, "$name.$kind").setLastModified(now())
+        for (kind in listOf(FULL, START, SCANNED, HELD)) file(name, kind).setLastModified(now())
         put(name) { it.copy(usedAt = now()) }
     }
 
     @Synchronized
     fun scanned(song: NasItem) {
-        val name = song.version
-        if (entries[name]?.scannedAt?.let { it != 0L } == true) return // A second scan does not make it a song in use.
-        val mark = File(dir, "$name.$SCANNED")
-        mark.createNewFile()
-        mark.setLastModified(now())
-        put(name) { it.copy(scannedAt = now(), usedAt = maxOf(it.usedAt, now())) }
+        if (wasScanned(song)) return // A second scan does not make it a song in use.
+        mark(song.version, SCANNED)
+        put(song.version) { it.copy(scannedAt = now(), usedAt = maxOf(it.usedAt, now())) }
     }
 
     /** The song changed on the NAS under the same name. */
@@ -226,11 +221,9 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     /** The whole song is kept elsewhere: its parts leave. */
     @Synchronized
     fun hold(name: String) {
-        for (kind in listOf(FULL, START, GONE) + ENDS) File(dir, "$name.$kind").delete()
-        val mark = File(dir, "$name.$HELD")
-        mark.createNewFile()
+        erase(name, FULL, START, GONE)
+        mark(name, HELD)
         put(name) { Entry(scannedAt = it.scannedAt, usedAt = now(), held = true) }
-        mark.setLastModified(now())
     }
 
     /** The whole song is not kept elsewhere any more: here are its [ends]. */
@@ -246,7 +239,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             start.setLastModified(entry.usedAt)
             put(name) { Entry(start.length() + end.length(), entry.scannedAt, entry.usedAt, end = End.ALL) }
         } catch (e: IOException) {
-            for (kind in listOf(START) + ENDS) File(dir, "$name.$kind").delete()
+            erase(name, START)
         }
     }
 
@@ -258,7 +251,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     }
 
     private fun release(name: String) {
-        File(dir, "$name.$HELD").delete()
+        file(name, HELD).delete()
         if (entries.getValue(name).scannedAt == 0L) entries.remove(name) else put(name) { it.copy(held = false) }
     }
 
@@ -272,10 +265,10 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             if (!entry.full || entry.scannedAt == 0L || entry.scannedAt > scannedBefore) continue
             if (!missing()) return
             try {
-                val file = File(dir, "$name.$FULL")
+                val file = file(name, FULL)
                 val before = file.length()
                 RandomAccessFile(file, "rw").use { it.setLength(minOf(before, startEnd(it))) }
-                val left = File(dir, "$name.$START")
+                val left = file(name, START)
                 if (!file.renameTo(left)) continue
                 left.setLastModified(entry.usedAt)
                 put(name) { it.copy(size = it.size - before + left.length(), full = false) }
@@ -305,7 +298,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     }
 
     private fun back(name: String) {
-        File(dir, "$name.$GONE").delete()
+        file(name, GONE).delete()
         if (entries.getValue(name).scannedAt == 0L) entries.remove(name) else put(name) { it.copy(gone = false) }
     }
 
@@ -357,12 +350,16 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
         return used + bytes <= limit
     }
 
-    @Synchronized
-    fun clear() {
-        dir.deleteRecursively()
-        entries.clear()
-        used = 0
-        dir.mkdirs()
+    private fun file(name: String, kind: String) = File(dir, "$name.$kind")
+
+    /** Deletes the files of these [kinds], and the end, whatever its kind. */
+    private fun erase(name: String, vararg kinds: String) {
+        for (kind in kinds.asList() + ENDS) file(name, kind).delete()
+    }
+
+    private fun mark(name: String, kind: String) = file(name, kind).run {
+        createNewFile()
+        setLastModified(now())
     }
 
     private fun put(name: String, change: (Entry) -> Entry) {
@@ -373,13 +370,13 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     }
 
     private fun free(name: String) {
-        for (kind in listOf(FULL, START, HELD) + ENDS) File(dir, "$name.$kind").delete()
-        File(dir, "$name.$GONE").createNewFile()
+        erase(name, FULL, START, HELD)
+        file(name, GONE).createNewFile()
         put(name) { Entry(scannedAt = it.scannedAt, usedAt = it.usedAt, gone = true) }
     }
 
     private fun delete(name: String) {
-        for (kind in listOf(FULL, START, SCANNED, GONE, HELD) + ENDS) File(dir, "$name.$kind").delete()
+        erase(name, FULL, START, SCANNED, GONE, HELD)
         used -= entries.remove(name)?.size ?: 0
     }
 
@@ -451,7 +448,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
 
         init {
             try {
-                val head = DataInputStream(from.channel.let { java.nio.channels.Channels.newInputStream(it) }.buffered())
+                val head = DataInputStream(Channels.newInputStream(from.channel).buffered())
                 total = head.readLong()
                 val sizes = List(head.readInt()) { head.readLong() to head.readInt() }
                 var place = 12L + sizes.size * 12
@@ -464,13 +461,15 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             }
         }
 
-        fun here(position: Long) = parts.find { position >= it.at && position < it.at + it.size }?.let { it.at + it.size } ?: position
+        fun here(position: Long) = part(position)?.let { it.at + it.size } ?: position
+
+        private fun part(position: Long) = parts.find { position >= it.at && position < it.at + it.size }
 
         fun pieces() = parts.map { part -> Piece(part.at, ByteArray(part.size).also { read(part.at, part.size, it, 0) }) }
 
         /** Puts up to [count] bytes in [data], and tells how many are here in a row. */
         fun read(position: Long, count: Int, data: ByteArray, to: Int): Int {
-            val part = parts.find { position >= it.at && position < it.at + it.size } ?: return 0
+            val part = part(position) ?: return 0
             val here = minOf(count.toLong(), part.at + part.size - position).toInt()
             from.seek(part.place + position - part.at)
             return try {
