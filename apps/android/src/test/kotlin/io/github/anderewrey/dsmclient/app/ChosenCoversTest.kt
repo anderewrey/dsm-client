@@ -35,7 +35,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.nio.file.StandardWatchEventKinds
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The covers that the user chooses: the screens, and what a player gets. */
 @RunWith(RobolectricTestRunner::class)
@@ -122,6 +124,20 @@ class ChosenCoversTest {
         Login(phone.app).keep("https://another.example", "user")
         NasLibrary.forget(phone.app)
         assertNull(NasLibrary.chosen(phone.app)!!.of("/Rock/Bare"))
+    }
+
+    @Test fun `a cover removed is marked so before it leaves, in case Android stops the app there`() {
+        val covers = NasLibrary.chosen(phone.app)!!
+        covers.keep("/Rock/Bare", image)
+        val dir = covers.of("/Rock/Bare")!!.parentFile!!.toPath()
+        dir.fileSystem.newWatchService().use { watch ->
+            dir.register(watch, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_DELETE)
+            covers.remove("/Rock/Bare")
+            val seen = mutableListOf<String>()
+            while (seen.size < 2) seen += watch.poll(5, TimeUnit.SECONDS)!!.run { pollEvents().map { "${it.context()}".substringAfter('.') }.also { reset() } }
+            assertEquals(listOf("removed", "jpg"), seen)
+        }
+        assertFalse(covers.wants("/Rock/Bare"))
     }
 
     @Test fun `from a folder, the user chooses an image, then removes it`() {

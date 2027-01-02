@@ -123,9 +123,11 @@ class ChosenCovers(private val dir: File) {
 
     @Synchronized
     fun remove(folder: String) {
+        // First: stopped after it, none comes back by itself.
+        if (file(folder).exists()) refusal(folder).createNewFile()
         waiting(folder).delete()
         wanted(ScanStore.hash(folder)).delete()
-        if (file(folder).delete()) refusal(folder).createNewFile()
+        file(folder).delete()
         changes.incrementAndGet()
     }
 
