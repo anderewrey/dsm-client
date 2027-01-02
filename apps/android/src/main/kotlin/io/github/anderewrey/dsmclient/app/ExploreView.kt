@@ -640,11 +640,16 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         chosenArts[folder] = null
         val file = chosen.of(folder) ?: return null
         scope.launch {
-            val art = withContext(Dispatchers.IO) { runCatching { Pictures.decode(file.readBytes(), 250) }.getOrNull() } ?: return@launch
-            chosenArts[folder] = Bitmap.createScaledBitmap(art, dp(48), dp(48), true)
+            val bytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() } ?: return@launch
+            chosenArts[folder] = small(bytes) ?: return@launch
             redraw()
         }
         return null
+    }
+
+    /** For a row. A large image is decoded to more than half of 500, so to more than 48 dp on any screen. */
+    private suspend fun small(bytes: ByteArray): Bitmap? = withContext(Dispatchers.Default) {
+        Pictures.decode(bytes, 500)?.let { Bitmap.createScaledBitmap(it, dp(48), dp(48), true) }
     }
 
     private fun fetch(cover: CoverOf) {
@@ -652,8 +657,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         scope.launch {
             val result = try {
                 val reply = turns.withPermit { cover(cover) }
-                val bitmap = if (reply.mime == null) null else withContext(Dispatchers.Default) { Pictures.decode(reply.bytes) }
-                bitmap?.let { Bitmap.createScaledBitmap(it, dp(48), dp(48), true) }
+                if (reply.mime == null) null else small(reply.bytes)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
