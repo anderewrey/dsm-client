@@ -107,12 +107,14 @@ object AppLog {
 
 private val SESSION_ID = Regex("""(_sid=)[^&\s"]+""")
 private val URL_HOST = Regex("""(https?://)[^/\s"]+""")
+/** The names that an error quotes from a certificate. */
+private val CERTIFICATE_NAME = Regex("""((?:DnsName\(|for name )")[^"]+""")
 private val HOST = Regex("""(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:quickconnect\.(?:to|cn)|synology\.me|synology\.com|myds\.me|local|lan)\b""")
 private val IPV4 = Regex("""\b\d{1,3}(?:\.\d{1,3}){3}\b""")
 private val IPV6 = Regex("""(?i)\b(?:[0-9a-f]{1,4}:){3,7}(?::?[0-9a-f]{1,4})+\b""")
 
 /** [line] without what opens the NAS, or tells where it is. [nas] is its name as the user typed it. */
 internal fun mask(line: String, nas: String): String {
-    val masked = line.replace(SESSION_ID, "$1***").replace(URL_HOST, "$1***").replace(HOST, "***").replace(IPV4, "***").replace(IPV6, "***")
+    val masked = line.replace(SESSION_ID, "$1***").replace(URL_HOST, "$1***").replace(CERTIFICATE_NAME, "$1***").replace(HOST, "***").replace(IPV4, "***").replace(IPV6, "***")
     return if (nas.length < 3) masked else masked.replace(nas, "***", ignoreCase = true)
 }
