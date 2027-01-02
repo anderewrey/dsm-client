@@ -259,7 +259,8 @@ class MainActivity : Activity() {
         val few = NasLibrary.doubtful(this)
         doubt.visibility = if (few != null) View.VISIBLE else View.GONE
         if (few != null) doubtText.text = getString(R.string.doubt, few, now.songs)
-        showCache()
+        cacheSpace.text = getString(R.string.cache_space, English.size(this, now.used))
+        cacheClear.isEnabled = now.used > 0
         if (syncPercent.text.toString() != now.title) syncPercent.text = now.title
         syncBar.progress = now.percent
         syncBar.isIndeterminate = !now.known
@@ -302,11 +303,6 @@ class MainActivity : Activity() {
             while (SyncJob.active) delay(100)
             if (choice.on) SyncJob.start(this@MainActivity, shown = true)
         }
-    }
-
-    private fun showCache() {
-        cacheSpace.text = getString(R.string.cache_space, English.size(this, state?.used ?: 0))
-        cacheClear.isEnabled = (state?.used ?: 0) > 0
     }
 
     /** A smaller choice applies at once. */

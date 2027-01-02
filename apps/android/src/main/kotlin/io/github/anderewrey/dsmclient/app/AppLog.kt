@@ -81,21 +81,15 @@ object AppLog {
     @TargetApi(Build.VERSION_CODES.Q)
     fun saveToDownloads(context: Context): String {
         val name = "nas-log-${LocalDateTime.now().format(STAMP)}.zip"
-        download(context, name, "application/zip") { writeZip(it) }
-        return name
-    }
-
-    @TargetApi(Build.VERSION_CODES.Q)
-    private fun download(context: Context, name: String, type: String, write: (OutputStream) -> Unit) {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, type)
+            put(MediaStore.Downloads.MIME_TYPE, "application/zip")
         }
         val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: throw IOException("Downloads refused the file")
-        val output = resolver.openOutputStream(uri) ?: throw IOException("Downloads cannot be written")
-        output.use(write)
+        writeZip(resolver.openOutputStream(uri) ?: throw IOException("Downloads cannot be written"))
+        return name
     }
 
     @Synchronized
