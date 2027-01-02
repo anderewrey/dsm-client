@@ -107,6 +107,8 @@ pub(crate) struct Connection {
     pub route: Route,
     pub webapi: Url,
     pub registry: RwLock<Option<Arc<ApiRegistry>>>,
+    /// An API was not in `registry`: it may have started since.
+    pub api_missing: AtomicBool,
     /// The network changed since: the NAS may be somewhere else.
     pub doubtful: AtomicBool,
     /// When the direct addresses were last tried. Only matters on the relay.
@@ -130,6 +132,7 @@ impl Connection {
             route: address.route,
             webapi: base.join("webapi/").map_err(invalid)?,
             registry: RwLock::new(None),
+            api_missing: AtomicBool::new(false),
             doubtful: AtomicBool::new(false),
             direct_tried: Mutex::new(Instant::now()),
         })

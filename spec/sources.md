@@ -351,6 +351,8 @@ any cookie or header. Times are those of dsm-client, one address at a time: new 
 - `smartdns.host` is empty and there is no IPv6 name here, unlike the capture, however the question is asked. Not
   explained, and not needed.
 - An app sent to the background lost its network at once (`Software caused connection abort`, then no DNS).
+- After a restart of the NAS or an update of a package, `query.cgi` may answer before the APIs of the packages are listed (*hypothesis*): a list
+  that lacks an API is asked for again.
 
 ### 3.4 Audio Station (`dsm-audiostation`)
 

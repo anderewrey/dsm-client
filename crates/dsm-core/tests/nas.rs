@@ -525,3 +525,35 @@ async fn a_nas_that_does_not_understand_the_short_question() {
         client.call("SYNO.AudioStation.Album", 3, "list", &[]).await;
     album.unwrap();
 }
+
+#[tokio::test]
+async fn audio_station_that_starts_after_dsm_is_found() {
+    let dsm = FakeDsm::new();
+    let home = door(&dsm).await;
+    let book = remembering([at(Route::Lan, home.url())]);
+    let client = client(&book);
+    client.login(&known_device()).await.unwrap();
+    drop(home);
+
+    // The NAS starts again: DSM answers before its packages are there.
+    let (served, started) = (dsm.clone(), Arc::new(AtomicBool::new(false)));
+    let is_started = started.clone();
+    let back = MockNas::start(Cert::Trusted, move |request| {
+        if request.param("method") == "query" && !is_started.load(Ordering::SeqCst) {
+            return Reply::json(
+                r#"{"data":{"SYNO.API.Auth":{"path":"entry.cgi","minVersion":1,"maxVersion":7}},"success":true}"#,
+            );
+        }
+        served.reply(request)
+    })
+    .await;
+    *book.remembered.lock().unwrap() = vec![at(Route::Lan, back.url())];
+    let early = info(&client).await;
+    assert!(
+        matches!(early, Err(DsmError::ApiNotFound { .. })),
+        "{early:?}"
+    );
+
+    started.store(true, Ordering::SeqCst);
+    info(&client).await.unwrap();
+}

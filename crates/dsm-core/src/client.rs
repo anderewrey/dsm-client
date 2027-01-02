@@ -115,9 +115,11 @@ impl Client {
         }
     }
 
-    /// The APIs found at `nas`, asked for once per address.
+    /// The APIs found at `nas`, asked for once per address, and again after one was missing.
     pub(crate) async fn registry(&self, nas: &Connection) -> Result<Arc<ApiRegistry>, DsmError> {
-        if let Some(registry) = nas.known_registry() {
+        if !nas.api_missing.swap(false, Ordering::SeqCst)
+            && let Some(registry) = nas.known_registry()
+        {
             return Ok(registry);
         }
         if !self.0.apis.is_empty() {
@@ -189,6 +191,9 @@ pub(crate) fn call_url(
     method: &str,
     params: &[(&str, &str)],
 ) -> Result<Url, DsmError> {
+    if registry.get(api).is_none() {
+        nas.api_missing.store(true, Ordering::SeqCst);
+    }
     let version = registry.version_for(api, supported)?.to_string();
     let mut url = nas.endpoint(&registry.require(api)?.path)?;
     let common = [("api", api), ("version", &version), ("method", method)];
