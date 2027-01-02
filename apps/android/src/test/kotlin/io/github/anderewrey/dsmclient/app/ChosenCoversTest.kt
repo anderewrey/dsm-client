@@ -35,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CountDownLatch
 
 /** The covers that the user chooses: the screens, and what a player gets. */
 @RunWith(RobolectricTestRunner::class)
@@ -215,7 +216,6 @@ class ChosenCoversTest {
         assertTrue("the small one, at once", isNear(Color.BLUE, offered("Bare")))
         assertEquals("nothing asked of the web", asked, web.asked.size)
         assertEquals("not approved", 2, NasLibrary.bare(phone.app)!!.all.size)
-        assertFalse(NasLibrary.chosen(phone.app)!!.approve("/Rock/Bare", right))
         for (folder in listOf("/Rock/Bare", "/Rock/Other")) NasLibrary.seekCover(phone.app, folder)
         until("the large one, once it plays") { given().width > small }
         NasLibrary.seekCover(phone.app, "/Rock/Bare")
@@ -252,6 +252,53 @@ class ChosenCoversTest {
         NasLibrary.chosen(phone.app)!!.remove("/Rock/Other")
         assertNull(offered("Other"))
         assertFalse(NasLibrary.chosen(phone.app)!!.wants("/Rock/Other"))
+    }
+
+    private fun width(folder: String) = NasCovers.of(phone.app, "/Rock/$folder")?.let { BitmapFactory.decodeFile(it.file.path)?.width }
+
+    @Test fun `covers are saved at once, and their large images come after, without the screen`() {
+        open()
+        taps(text(R.string.bare))
+        until("the whole count") { texts(root()).any { it.startsWith("2 folders. ") } }
+        // The author's phone took 4.5 s for each, one after the other: 8 minutes for 101.
+        val large = CountDownLatch(1)
+        web.large = large
+        try {
+            taps("Use 2 covers")
+            until("saved, though no large image came") { find("Bare") == null && find("Other") == null }
+            val covers = NasLibrary.chosen(phone.app)!!
+            for (folder in listOf("Bare", "Other")) {
+                assertTrue(covers.isApproved("/Rock/$folder"))
+                assertEquals(250, width(folder))
+            }
+            screen!!.pause().stop().destroy()
+            screen = null
+        } finally {
+            large.countDown()
+        }
+        until("the large ones") { width("Bare") == 1200 && width("Other") == 1200 }
+    }
+
+    @Test fun `a large image that did not come is asked for again after a restart, and never takes the place of another choice`() {
+        NasCovers.web = web.covers
+        val small = Pictures.jpeg(FakeWeb.image(Color.BLUE, 250))
+        for (folder in listOf("/Rock/Bare", "/Rock/Other")) NasLibrary.chosen(phone.app)!!.keepSmall(folder, small, right)
+        web.statuses += listOf(500, 500)
+        NasLibrary.enlargeCovers(phone.app)
+        until("both failed") { web.asked.size == 2 }
+        phone.restart()
+        val covers = NasLibrary.chosen(phone.app)!!
+        assertEquals(2, covers.small().size)
+        assertEquals(250, width("Bare"))
+
+        covers.keep("/Rock/Other", Pictures.jpeg(FakeWeb.image(Color.GREEN, 300)))
+        covers.enlarge(ScanStore.hash("/Rock/Other"), right.id, small)
+        assertTrue(isNear(Color.GREEN, offered("Other")))
+        val at = covers.approvedAt("/Rock/Bare")
+        until("the large one") { NasLibrary.enlargeCovers(phone.app); width("Bare") == 1200 }
+        assertEquals("the same choice", at, covers.approvedAt("/Rock/Bare"))
+        until("nothing left") { covers.small().isEmpty() }
+        assertEquals(300, width("Other"))
     }
 
     @Test fun `those that build 262 used by itself go back to the list, not those that the user chose`() {

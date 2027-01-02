@@ -42,6 +42,8 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
     private val none = context.choice(getString(R.string.cover_none), first = false) { elsewhere(getString(R.string.cover_or)) }
     private val others = LinearLayout(context).apply { orientation = VERTICAL }
     private val cells = HashMap<Found, View>()
+    /** As they came from the web. */
+    private val images = HashMap<Found, ByteArray>()
     private var chosen: Found? = null
     private var job: Job? = null
     private val before = NasLibrary.chosen(context)?.approvedAt(folder)
@@ -94,12 +96,13 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
                 val found = withContext(Dispatchers.IO) { web.search(sought, first = true) }
                 // Only those with an image, in their order.
                 val images = coroutineScope {
-                    found.map { async(Dispatchers.IO) { web.image(it, 250)?.let { bytes -> Pictures.decode(bytes, 500) } } }.awaitAll()
+                    found.map { async(Dispatchers.IO) { web.image(it, 250)?.let { bytes -> Pictures.decode(bytes, 500)?.let { image -> bytes to image } } } }.awaitAll()
                 }
-                val shown = found.zip(images).filter { it.second != null }
+                val shown = found.zip(images).mapNotNull { (one, got) -> got?.let { one to it } }
+                for ((one, got) in shown) this@CoverView.images[one] = got.first
                 if (shown.isEmpty()) return@launch elsewhere(getString(R.string.cover_nothing))
                 for (pair in shown.chunked(2)) grid.addView(LinearLayout(context).apply {
-                    for ((one, image) in pair) addView(cell(one, image!!), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                    for ((one, image) in pair) addView(cell(one, image.second), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
                     if (pair.size == 1) addView(View(context), LayoutParams(0, 1, 1f))
                 })
                 show("", found = true, elsewhere = false)
@@ -144,7 +147,8 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
         show(getString(R.string.cover_saving), found = false, elsewhere = false)
         job = scope.launch {
             try {
-                withContext(Dispatchers.IO) { covers.keep(folder, Pictures.jpeg(NasCovers.web(context).large(one))) }
+                withContext(Dispatchers.IO) { covers.keepSmall(folder, Pictures.jpeg(images.getValue(one)), one) }
+                NasLibrary.enlargeCovers(context)
                 AppLog.add("covers: folder #${ScanStore.hash(folder)}: chosen on the web")
                 tick()
             } catch (e: CancellationException) {

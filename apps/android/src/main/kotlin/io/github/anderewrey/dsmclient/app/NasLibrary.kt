@@ -11,12 +11,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
+import java.util.Queue
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What the phone keeps of the NAS of the last login: the list of its songs, and the parts that a scan reads. */
@@ -84,6 +87,7 @@ object NasLibrary {
                 kept.chosen.correct262 { File(app.filesDir, "logs").listFiles().orEmpty().sorted().asSequence().flatMap { it.readLines() } }
                 val start = SystemClock.elapsedRealtime()
                 val folders = catalog.holders.filterNot(kept.chosen::isApproved).associateWith { Sought.of(it.substringAfterLast('/'), catalog.songsIn(it)) }
+                enlargeCovers(app)
                 kept.bare.look(folders, { NasCovers.isBare(app, catalog, it) }, { NasCovers.web(app).propose(it) })
                 AppLog.add("covers: ${kept.bare.all.size} folders without one, ${kept.bare.progress}, in ${(SystemClock.elapsedRealtime() - start) / 1000} s")
             } catch (e: IOException) {
@@ -98,6 +102,7 @@ object NasLibrary {
      */
     fun seekCover(context: Context, folder: String) {
         val app = context.applicationContext
+        enlargeCovers(app)
         scope.launch {
             val kept = kept(app) ?: return@launch
             val catalog = kept.catalog ?: return@launch
@@ -110,7 +115,7 @@ object NasLibrary {
             val found = kept.bare.one(folder)?.found ?: return@launch
             try {
                 val image = try {
-                    NasCovers.web(app).large(found)
+                    NasCovers.web(app).large(found) ?: throw IOException("no large image")
                 } catch (e: IOException) {
                     useFound(app, folder)
                     return@launch
@@ -122,6 +127,48 @@ object NasLibrary {
             }
         }
     }
+
+    private var enlarging: Job? = null
+
+    /**
+     * Downloads the large images of the covers that were saved small, a few at once, while the app lives. What does not come is asked for
+     * again the next time a song plays or the list is opened.
+     */
+    @Synchronized
+    fun enlargeCovers(context: Context) {
+        val app = context.applicationContext
+        val chosen = kept(app)?.chosen ?: return
+        if (enlarging?.isActive == true) return
+        enlarging = scope.launch {
+            val failures = AtomicInteger()
+            val tried = HashSet<String>()
+            while (failures.get() < MOST_FAILURES) {
+                // More may be saved meanwhile.
+                val left = ConcurrentLinkedQueue(chosen.small().filterKeys(tried::add).toList())
+                if (left.isEmpty()) break
+                coroutineScope { repeat(LARGE_AT_ONCE) { launch { enlarge(app, chosen, left, failures) } } }
+            }
+        }
+    }
+
+    private suspend fun enlarge(app: Context, chosen: ChosenCovers, left: Queue<Pair<String, String>>, failures: AtomicInteger) {
+        while (failures.get() < MOST_FAILURES) {
+            val (hash, album) = left.poll() ?: return
+            while (SharedNas.playerWaits) delay(500)
+            if (SharedNas.cutOff(app)) return
+            try {
+                val image = NasCovers.web(app).large(Found(album, "", "", ""))
+                chosen.enlarge(hash, album, image?.let(Pictures::jpeg))
+                failures.set(0)
+                AppLog.add("covers: folder #$hash: ${if (image == null) "no large image" else "the large image is here"}")
+            } catch (e: IOException) {
+                failures.incrementAndGet()
+            }
+        }
+    }
+
+    private const val LARGE_AT_ONCE = 4
+    private const val MOST_FAILURES = 3
 
     /**
      * A player asks for the cover of [folder], and there is none but the one found on the web: used from now on, in the small size that

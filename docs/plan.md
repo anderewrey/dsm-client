@@ -328,6 +328,8 @@ Musicolet scan):
     refusal, as its `Retry-After` says, instead of 2, 4 then 8. Against a web made up in a test (0.45 s for a search, 1.5 s for an image), 15 folders: 35 s before, 17 s after; with half
     of the requests refused, 126 s and 33 s. The real one refused 4 requests out of 5 to our cloud machine. The log now has each answer and its time.
     If it stays slow: several albums in one request.
+  - Saving was slow for the author (0.1.275, 2027-01-02): 101 covers took 8 minutes, 4.5 s each for the large image, one after the other. Saved now at once in the
+    small size, the large ones after, without the screen.
   - Seen with Musicolet in the emulator (2027-01-01, `players/README.md`): a cover that comes shows from the next song of the folder on, as the app says from the start that `folder.jpg` is there; no scan needed.
   - To see on the phone: that Musicolet shows a cover chosen after it scanned the folder; a shared image from the browser; how many albums are found.
 

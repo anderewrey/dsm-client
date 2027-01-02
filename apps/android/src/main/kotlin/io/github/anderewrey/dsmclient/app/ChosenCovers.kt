@@ -34,14 +34,45 @@ class ChosenCovers(private val dir: File) {
         write(folder, jpeg)
         waiting(folder).delete()
         refusal(folder).delete()
+        wanted(ScanStore.hash(folder)).delete()
         changes.incrementAndGet()
     }
 
-    private fun write(folder: String, jpeg: ByteArray) {
+    /** The user said yes to [found], of which only the small image is here: used at once, until [enlarge]. */
+    @Synchronized
+    fun keepSmall(folder: String, jpeg: ByteArray, found: Found) {
+        dir.mkdirs()
+        keep(folder, jpeg)
+        wanted(ScanStore.hash(folder)).writeText(found.id)
+    }
+
+    /** The album of each cover with a yes whose large image is still to come, by the hash of its folder. */
+    fun small(): Map<String, String> = dir.listFiles { file -> file.extension == WANTED }.orEmpty().associate { it.nameWithoutExtension to it.readText() }
+
+    /** The large image of [album] came, or there is none: null. Nothing if the user chose another cover meanwhile, or none. */
+    @Synchronized
+    fun enlarge(hash: String, album: String, jpeg: ByteArray?) {
+        val wanted = wanted(hash).takeIf { it.exists() && it.readText() == album } ?: return
+        if (jpeg != null) {
+            val cover = File(dir, "$hash.jpg")
+            // The same cover for the user: see [approvedAt].
+            val at = cover.lastModified()
+            write(cover, jpeg)
+            cover.setLastModified(at)
+            changes.incrementAndGet()
+        }
+        wanted.delete()
+    }
+
+    private fun wanted(hash: String) = File(dir, "$hash.$WANTED")
+
+    private fun write(folder: String, jpeg: ByteArray) = write(file(folder), jpeg)
+
+    private fun write(cover: File, jpeg: ByteArray) {
         dir.mkdirs()
         val new = File(dir, "new")
         new.writeBytes(jpeg)
-        if (!new.renameTo(file(folder))) throw IOException("not saved")
+        if (!new.renameTo(cover)) throw IOException("not saved")
     }
 
     /**
@@ -57,10 +88,11 @@ class ChosenCovers(private val dir: File) {
         return true
     }
 
-    /** True if it is the one in use already, in its full size: nothing to download. */
+    /** True if it is the one in use already. A small one stays so until [enlarge]. */
     @Synchronized
     fun approve(folder: String, found: Found): Boolean {
-        if (of(folder) == null || !waiting(folder).exists() || waiting(folder).readText() != found.id) return false
+        if (of(folder) == null || !waiting(folder).exists() || waiting(folder).readText().removeSuffix(SMALL) != found.id) return false
+        if (isSmall(folder)) wanted(ScanStore.hash(folder)).writeText(found.id)
         waiting(folder).delete()
         changes.incrementAndGet()
         return true
@@ -92,6 +124,7 @@ class ChosenCovers(private val dir: File) {
     @Synchronized
     fun remove(folder: String) {
         waiting(folder).delete()
+        wanted(ScanStore.hash(folder)).delete()
         if (file(folder).delete()) refusal(folder).createNewFile()
         changes.incrementAndGet()
     }
@@ -99,6 +132,7 @@ class ChosenCovers(private val dir: File) {
     private companion object {
         const val WAITING = "waiting"
         const val SMALL = " small"
+        const val WANTED = "large-wanted"
         val TOLD = Regex("covers: folder #([0-9a-f]{16}): (.*)")
     }
 }

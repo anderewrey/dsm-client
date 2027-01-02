@@ -16,11 +16,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /** Shows [BareFolders], each with a cover from the web to accept. [open] shows more for one of them. */
 @SuppressLint("ViewConstructor")
@@ -60,24 +60,26 @@ class BareView(activity: Activity, private val scope: CoroutineScope, private va
         saving = true
         refresh()
         scope.launch {
-            for (one in wanted) {
-                try {
-                    withContext(Dispatchers.IO) {
-                        if (!chosen.approve(one.folder, one.found!!)) chosen.keep(one.folder, Pictures.jpeg(NasCovers.web(context).large(one.found)))
-                    }
-                    AppLog.add("covers: folder #${ScanStore.hash(one.folder)}: chosen on the web")
-                    folders.remove(listOf(one.folder))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    folders.failed(one.folder)
-                    AppLog.add("covers: web, ${e::class.simpleName}")
-                }
-                refresh()
-            }
+            val saved = withContext(Dispatchers.IO) { wanted.filter { save(it, chosen, folders) }.map { it.folder } }
+            folders.remove(saved)
+            NasLibrary.enlargeCovers(context)
             saving = false
             refresh()
         }
+    }
+
+    /** The image that is here is enough: a large one takes seconds to come. */
+    private fun save(one: BareFolders.One, chosen: ChosenCovers, folders: BareFolders): Boolean = try {
+        val found = one.found!!
+        if (!chosen.approve(one.folder, found)) {
+            chosen.keepSmall(one.folder, Pictures.jpeg(folders.image(one.folder) ?: throw IOException("its image is gone")), found)
+        }
+        AppLog.add("covers: folder #${ScanStore.hash(one.folder)}: chosen on the web")
+        true
+    } catch (e: IOException) {
+        folders.failed(one.folder)
+        AppLog.add("covers: not saved, ${e::class.simpleName}")
+        false
     }
 
     private fun refresh() {

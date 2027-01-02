@@ -63,6 +63,8 @@ see `players/README.md`.
 - The likeliest cover found, by that list or by a song that plays, goes to the players without a word of the user: it may be one of another album. Its folder stays in
   "Folders without a cover" until the user approves it there. It can be changed in Explore, or removed, and then none comes by itself for this folder.
   It never replaces one that the user chose. Musicolet keeps its own image for the song that was playing when a first search found one, until it is closed for good.
+- A cover is saved at once in the small size (250 pixels) that the app already has. The large one (1200) comes after, four at a time, while the app runs: what is left
+  goes on the next time a song plays or the list is opened.
 - Instead of one found, an image of the phone, or one shared from the browser, where a search goes to DuckDuckGo.
 - The covers chosen are only on the phone, and go to the players as `folder.jpg`: the NAS and the songs do not change. They stay when the cache is
   cleared and after a logout, until they are removed in Explore or the app is uninstalled. A folder that gets another path on the NAS loses its own.

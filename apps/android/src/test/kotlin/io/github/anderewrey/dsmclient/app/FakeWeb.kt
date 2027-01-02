@@ -12,6 +12,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 
 /** MusicBrainz and the Cover Art Archive, in the test itself. [found] gives the albums for a query, [images] the color of the image of each. */
 class FakeWeb(private val images: Map<String, Int> = emptyMap(), private val found: (query: String) -> List<Found> = { emptyList() }) {
@@ -21,8 +22,12 @@ class FakeWeb(private val images: Map<String, Int> = emptyMap(), private val fou
     /** The statuses of the next answers, before the right ones. */
     val statuses = ArrayDeque<Int>()
 
+    /** The large images come once it is open. */
+    @Volatile var large: CountDownLatch? = null
+
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request().also { asked += it }
+        if (request.url.encodedPath.endsWith("-1200")) large?.await()
         val status = synchronized(statuses) { statuses.removeFirstOrNull() }
         val body: ByteArray? = when {
             status != null -> null

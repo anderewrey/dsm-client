@@ -69,6 +69,7 @@ class CoversTest {
         Screen.taps("Test album, Test artist, 1999")
         taps(R.string.cover_use)
         until("the cover is kept") { kept != null }
+        until("the large one takes its place", 20) { NasLibrary.chosen(app)!!.small().isEmpty() }
         Screen.shows("Song 01")
         assertEquals(kept!!.size, TestPlayer.cover(long))
         Phone.airplaneMode(true)

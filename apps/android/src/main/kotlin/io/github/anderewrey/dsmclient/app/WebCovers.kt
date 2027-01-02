@@ -95,8 +95,8 @@ class WebCovers(
 
     class Proposal(val of: Found, val image: ByteArray, val sure: Boolean)
 
-    /** The image to keep. Not every album has the largest. */
-    fun large(of: Found): ByteArray = image(of, 1200) ?: image(of, 500) ?: throw IOException("Cover Art Archive: no image any more")
+    /** The image to keep. Not every album has the largest. Null if it has none of the two. */
+    fun large(of: Found): ByteArray? = image(of, 1200) ?: image(of, 500)
 
     private fun ask(query: String, first: Boolean): List<Found> {
         val url = "https://musicbrainz.org/ws/2/release-group".toHttpUrl().newBuilder()
