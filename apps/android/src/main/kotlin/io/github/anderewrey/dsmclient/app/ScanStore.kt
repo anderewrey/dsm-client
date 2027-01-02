@@ -5,11 +5,18 @@ package io.github.anderewrey.dsmclient.app
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.channels.Channels
 import java.security.MessageDigest
+
+/** What a file tells cannot be. */
+class DamagedException : IOException("damaged")
+
+/** The file is worth nothing. After another failure it may be read again. */
+val IOException.isDamage get() = this is DamagedException || this is EOFException
 
 /** A part of a song, from [at]. */
 class Piece(val at: Long, val bytes: ByteArray)

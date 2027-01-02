@@ -82,7 +82,7 @@ class MediaStore(
                 entry.whole = map.bytes() == map.total
             }
         } catch (e: IOException) {
-            delete(song.version)
+            if (e.isDamage) delete(song.version)
             null
         }
     }
@@ -341,7 +341,7 @@ class MediaStore(
                 val total = it.readLong()
                 val blockSize = it.readInt()
                 val map = Map(total, blockSize, BitSet.valueOf(it.readBytes()))
-                if (total <= 0 || blockSize <= 0 || map.here.length() > map.blocks) throw IOException("damaged")
+                if (total <= 0 || blockSize <= 0 || map.here.length() > map.blocks) throw DamagedException()
                 map
             }
         }

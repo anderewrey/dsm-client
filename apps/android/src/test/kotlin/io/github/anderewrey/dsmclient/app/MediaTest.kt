@@ -367,6 +367,19 @@ class MediaTest {
         assertTrue(files().isEmpty())
     }
 
+    @Test fun `a song that cannot be opened for a moment stays`() {
+        store.keep(item(1), 1000)!!.run { write(0, Block(ByteArray(1000), 1000)); release() }
+        val map = files().single { it.extension == "map" }
+        val away = temp.root.resolve("away")
+        map.renameTo(away)
+        map.mkdir() // Cannot be opened.
+        assertNull(store.open(item(1)))
+        map.delete()
+        away.renameTo(map)
+        assertTrue(whole(1))
+        store.open(item(1))!!.run { assertTrue(read(0, 1000, ByteArray(1000))); release() }
+    }
+
     @Test fun `another size on the NAS is another song`() {
         val media = store.keep(item(1), 40_500)!!
         try {
