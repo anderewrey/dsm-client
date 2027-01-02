@@ -694,7 +694,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         if (!state.empty) {
             val present = state.whole.takeIf { it > 0 } ?: songs.count { cache.here(it) != SongCache.Here.NOT }
             val text = if (present == 1) getString(R.string.clear_one, size(state.bytes)) else getString(R.string.clear_some, present, size(state.bytes))
-            add(Choice(text, first = false) { if (one) clear(songs) else ask("$name: $text", getString(R.string.clear_ask)) { clear(songs) } })
+            add(Choice(text, first = false) { if (one) clear(songs) else confirm("$name: $text", getString(R.string.clear_ask)) { clear(songs) } })
         }
     }
 
@@ -816,7 +816,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         }
     }
 
-    private fun ask(title: String, text: String, go: () -> Unit) {
+    private fun confirm(title: String, text: String, go: () -> Unit) {
         AlertDialog.Builder(context).setTitle(title).setMessage(text).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.clear) { _, _ -> go() }.show()
     }
 
