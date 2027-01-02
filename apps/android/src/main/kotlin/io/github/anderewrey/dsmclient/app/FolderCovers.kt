@@ -126,8 +126,9 @@ class FolderCovers(
         failedAt = null
         // No cover: 404, with a page.
         log("covers: folder #$name: ${answer ?: "no id"}")
-        for (extension in KINDS.values) File(home, "$name.$extension").delete()
+        // Not listed, maybe while the NAS indexes: what is here stays.
         if (answer == null) return null
+        for (extension in KINDS.values) File(home, "$name.$extension").delete()
         home.mkdirs()
         val none = File(home, "$name.$NONE")
         val mime = answer.mime

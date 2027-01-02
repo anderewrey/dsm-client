@@ -66,6 +66,15 @@ class FolderCoversTest {
         assertEquals(3, asked.size)
     }
 
+    @Test fun `a cover stays when the NAS does not list its folder, as while it indexes`() {
+        covers().look()
+        time += 25 * 3_600_000
+        repeat(2) {
+            assertTrue("still on the phone", covers().of("D/x") { null } != null)
+            later()
+        }
+    }
+
     @Test fun `nothing asked for a folder without an id`() {
         assertNull(covers().of("D/x") { null })
         assertTrue(asked.isEmpty())
