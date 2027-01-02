@@ -107,14 +107,14 @@ object SharedNas {
         if (nas.isBlank()) throw IOException(context.getString(R.string.log_in_first))
         val dsm = connect(context, nas)
         try {
-            if (dsm.resume()) return dsm.also { ready = it }
+            if (!dsm.resume()) throw IOException(context.getString(R.string.log_in_first))
         } catch (e: Exception) {
             if (isRefusal(e)) refuse(e)
             forget(dsm)
             throw e
         }
-        forget(dsm)
-        throw IOException(context.getString(R.string.log_in_first))
+        ready = dsm
+        return dsm
     }
 
     /** A new login, done by [work]. Players and changes of network may meet the client before it is over. */
@@ -217,8 +217,7 @@ object SharedNas {
                     runCatching { client?.networkChanged() }
                     findAgain(network)
                 }
-                NasLibrary.sync?.nudge()
-                PreloadJob.running?.nudge()
+                nudge()
                 known = true
             }
 
@@ -233,10 +232,15 @@ object SharedNas {
                 this.blocked = blocked
                 AppLog.add(if (blocked) "network: blocked by Android, ${Power.describe(app)}" else "network: allowed again")
                 if (blocked) return
-                NasLibrary.sync?.nudge()
-                PreloadJob.running?.nudge()
+                nudge()
             }
         })
+    }
+
+    /** The downloads that wait for the NAS need not wait longer. */
+    private fun nudge() {
+        NasLibrary.sync?.nudge()
+        PreloadJob.running?.nudge()
     }
 
     private fun describe(now: NetworkCapabilities?) = listOfNotNull(
