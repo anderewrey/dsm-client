@@ -14,7 +14,7 @@ object Pictures {
     private const val SIDE = 1200
     private const val MOST_BYTES = 30_000_000
 
-    /** At most [side] pixels, or a little more: up to twice. Null if it is not an image. */
+    /** At most [side] pixels, and more than half of it for a larger image. Null if it is not an image. */
     fun decode(bytes: ByteArray, side: Int = 1024): Bitmap? {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)

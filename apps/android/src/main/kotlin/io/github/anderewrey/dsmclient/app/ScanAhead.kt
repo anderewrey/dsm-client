@@ -84,7 +84,7 @@ class ScanAhead(
     fun opened(item: NasItem): Opening {
         val opening = Opening(item.key, now())
         open += opening
-        val parent = item.id.substringBeforeLast('/').ifEmpty { "/" }
+        val parent = parentOf(item.id)
         val files = listed(parent)?.filter { !it.folder }.orEmpty()
         val at = files.indexOfFirst { it.id == item.id }
         val follows = now() - lastAt < idleMs && if (parent == folder) at in place - 1..place + 2 && at != place else at in 0..1
