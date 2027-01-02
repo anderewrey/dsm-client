@@ -204,6 +204,7 @@ class Preload(
     private fun complete(take: Taken, first: Boolean) {
         val song = take.song
         var tries = 0
+        var here = cache.media.bytesOf(song)
         while (!ends) {
             try {
                 when (download(take, first)) {
@@ -216,6 +217,10 @@ class Preload(
                 // The kind only: a message can quote the URL, which carries the session.
                 log("preload: ${song.key} failed, ${e::class.simpleName}")
                 if (e is ChangedException) cache.media.drop(song)
+                // Cut again and again, but each time there is more of it.
+                val now = cache.media.bytesOf(song)
+                if (now > here) tries = 0
+                here = now
                 if (!reach()) return
                 if (++tries >= TRIES) {
                     synchronized(lock) { failed++ }

@@ -235,6 +235,15 @@ class PreloadTest {
         assertArrayEquals(songs.getValue("music_1"), bytes(1))
     }
 
+    @Test fun `a song cut again and again goes on, as long as more of it comes`() {
+        add(1)
+        val cuts = mutableListOf(7L, 15L, 23L, 31L)
+        before = { _, from -> if (cuts.remove(from / BLOCK)) throw IOException() }
+        assertEquals(Preload.End.DONE, preload().run())
+        assertEquals("nothing twice", 41, asked.size)
+        assertEquals(SongCache.Here.WHOLE, here(1))
+    }
+
     @Test fun `a player that waits cuts the download`() {
         add(1)
         var waits = 0
