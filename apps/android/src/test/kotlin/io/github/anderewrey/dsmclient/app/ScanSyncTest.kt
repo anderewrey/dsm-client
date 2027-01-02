@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.random.Random
@@ -407,5 +408,28 @@ class ScanSyncTest {
         }
         val joined = ScanSync.join(listOf(Piece(0, byteArrayOf(1, 2)), Piece(2, byteArrayOf(3)), Piece(9, byteArrayOf(4))))
         assertEquals(listOf(0L to 3, 9L to 1), joined.map { it.at to it.bytes.size })
+    }
+
+    @Test fun `a song that fails last is tried again while a player plays`() {
+        val plays = AtomicBoolean()
+        val first = AtomicBoolean(true)
+        val sync = ScanSync(store, { _, _ -> true }, { false }, gentle = { plays.get() }, threads = 2, pauseMs = 5) { song, from, to ->
+            if (song == songs[1].key && first.getAndSet(false)) {
+                until { store.has(songs[0]) && !store.lacks(songs[0]) }
+                Thread.sleep(100) // The first worker finds nothing left, and ends.
+                plays.set(true)
+                throw IOException()
+            }
+            part(from, to)
+        }
+        var end: ScanSync.End? = null
+        val runs = thread { end = sync.run(songs.take(2)) }
+        until { plays.get() }
+        runs.join(3000)
+        val stuck = end == null
+        plays.set(false)
+        runs.join(3000)
+        assertEquals("ends once the player stops", ScanSync.End.DONE, end)
+        assertFalse("waits for the player to stop", stuck)
     }
 }

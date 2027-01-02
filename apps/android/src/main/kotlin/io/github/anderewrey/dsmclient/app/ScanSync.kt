@@ -98,7 +98,8 @@ class ScanSync(
         val lost = AtomicInteger() // In a row.
         val full = AtomicBoolean()
         val pool = Executors.newFixedThreadPool(threads) { Thread(it, "nas-sync").apply { isDaemon = true } }
-        repeat(threads) { worker ->
+        val one = Semaphore(1) // Whoever has it goes on while it is slow.
+        repeat(threads) {
             pool.execute {
                 while (!stopped && !full.get() && over == null && lost.get() < MAX_LOST) {
                     if (busy()) {
@@ -107,30 +108,36 @@ class ScanSync(
                         continue
                     }
                     waiting = false
-                    slow = gentle()
-                    if (slow && worker > 0) {
+                    val gentle = gentle()
+                    slow = gentle
+                    val alone = gentle && one.tryAcquire()
+                    if (gentle && !alone) {
                         if (next.get() >= todo.size && again.isEmpty()) break
                         Thread.sleep(pauseMs)
                         continue
                     }
-                    val at = next.getAndIncrement()
-                    val song = todo.getOrNull(at) ?: again.poll() ?: break
-                    if (!store.lacks(song)) continue
-                    val wants = store.wants(song)
-                    if (!room(song, MARGIN)) {
-                        if (!wants) continue // Played longer ago than all that is here.
-                        full.set(true)
-                        break
-                    }
                     try {
-                        prepare(song)
-                        lost.set(0)
-                    } catch (e: Exception) {
-                        // The kind only: a message can quote the URL, which carries the session.
-                        log("sync: ${song.key} failed, ${e::class.simpleName}")
-                        if (at < todo.size) again += song
-                        lost.incrementAndGet()
-                        if (!find()) break
+                        val at = next.getAndIncrement()
+                        val song = todo.getOrNull(at) ?: again.poll() ?: break
+                        if (!store.lacks(song)) continue
+                        val wants = store.wants(song)
+                        if (!room(song, MARGIN)) {
+                            if (!wants) continue // Played longer ago than all that is here.
+                            full.set(true)
+                            break
+                        }
+                        try {
+                            prepare(song)
+                            lost.set(0)
+                        } catch (e: Exception) {
+                            // The kind only: a message can quote the URL, which carries the session.
+                            log("sync: ${song.key} failed, ${e::class.simpleName}")
+                            if (at < todo.size) again += song
+                            lost.incrementAndGet()
+                            if (!find()) break
+                        }
+                    } finally {
+                        if (alone) one.release()
                     }
                 }
             }
