@@ -62,6 +62,9 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
     /** What the NAS lists: fewer while it indexes. */
     @Volatile var listed = files
 
+    /** Called after each page of the songs. */
+    @Volatile var pageTold: () -> Unit = {}
+
     /** Another one means that DSM ended the session of before. */
     @Volatile var session = "1"
 
@@ -113,7 +116,7 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
         }
 
         override suspend fun listAllSongs(offset: UInt, limit: UInt) = answer {
-            SongPage(listed.size.toUInt(), offset, listed.map { it.song }.drop(offset.toInt()).take(limit.toInt()))
+            SongPage(listed.size.toUInt(), offset, listed.map { it.song }.drop(offset.toInt()).take(limit.toInt())).also { pageTold() }
         }
 
         override suspend fun listPlaylists(offset: UInt, limit: UInt) = answer { PlaylistPage(1u, offset, listOf(Playlist("all", "All of them"))) }

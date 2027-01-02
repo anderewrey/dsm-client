@@ -308,24 +308,33 @@ object NasLibrary {
 
     private suspend fun ask(dsm: DsmClient): Catalog {
         val tops = LinkedHashMap<String, String>()
-        var offset = 0u
-        do {
+        pages { offset ->
             val page = dsm.listFolder(null, offset, PAGE)
             page.folders.forEach { tops[it.path] = it.name }
-            val count = (page.folders.size + page.songs.size).toUInt()
-            offset += count
-            if (count == 0u && offset < page.total) throw IOException("incomplete")
-        } while (offset < page.total)
+            page.folders.size + page.songs.size to page.total
+        }
         val songs = LinkedHashMap<String, Song>()
-        offset = 0u
-        do {
+        pages { offset ->
             val page = dsm.listAllSongs(offset, PAGE)
             page.songs.forEach { songs[it.id] = Catalog.kept(it) }
-            offset += page.songs.size.toUInt()
-            // The NAS may be indexing: a part of the list would make players forget the rest.
-            if (page.songs.isEmpty() && offset < page.total) throw IOException("incomplete")
-        } while (offset < page.total)
+            page.songs.size to page.total
+        }
         return Catalog(tops, songs.values.toList(), System.currentTimeMillis())
+    }
+
+    /**
+     * Every page of a list: [page] tells how many items came, and the total. The NAS may be indexing: a part of the list would make
+     * players forget the rest, and another total means that the items moved from one page to another.
+     */
+    private inline fun pages(page: (offset: UInt) -> Pair<Int, UInt>) {
+        var offset = 0u
+        var first: UInt? = null
+        do {
+            val (count, total) = page(offset)
+            offset += count.toUInt()
+            if (total != (first ?: total) || count == 0 && offset < total) throw IOException("incomplete")
+            first = total
+        } while (offset < total)
     }
 
     /** What is not needed any more leaves, and more if the songs kept take more than the user wants. */

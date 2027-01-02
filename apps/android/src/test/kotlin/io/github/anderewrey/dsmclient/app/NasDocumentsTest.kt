@@ -7,6 +7,7 @@ import android.app.Application
 import android.database.Cursor
 import android.provider.DocumentsContract.Document
 import android.system.ErrnoException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +47,18 @@ class NasDocumentsTest {
     @get:Rule val phone = PhoneRule { nas }
 
     private val media get() = NasLibrary.media(phone.app)!!
+
+    @Test fun `songs removed from the NAS during the update hide no other`() {
+        val many = List(1000) { FakeNas.File("many_$it", "Jazz", "$it.mp3", 100, 10) }
+        nas.listed = many + nas.files
+        runBlocking { NasLibrary.update(phone.app) }
+        playWhole(short)
+        val kept = item(short)
+        nas.pageTold = { nas.listed = many.drop(3) + nas.files }
+        runCatching { runBlocking { NasLibrary.update(phone.app) } }
+        assertTrue("on the phone", media.hasWhole(kept))
+        assertEquals("in the list", listOf(kept), NasLibrary.catalog(phone.app)!!.files.filter { it.key == short.id })
+    }
 
     // -- What a player does.
 
