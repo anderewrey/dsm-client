@@ -47,13 +47,17 @@ impl SecretStore for Store {
 }
 
 async fn login(client: &DsmClient, otp: Option<&str>) -> Result<(), DsmError> {
+    log_in(client, otp, false).await
+}
+
+async fn log_in(client: &DsmClient, otp: Option<&str>, remember: bool) -> Result<(), DsmError> {
     client
         .login(
             FakeDsm::ACCOUNT.to_owned(),
             FakeDsm::PASSWORD.to_owned(),
             FakeDsm::DEVICE_NAME.to_owned(),
             otp.map(str::to_owned),
-            false,
+            remember,
         )
         .await
 }
@@ -149,15 +153,7 @@ async fn a_broken_store_does_not_prevent_login() {
 // ------------------------------------------------------------------- Staying logged in
 
 async fn login_remembered(client: &DsmClient) -> Result<(), DsmError> {
-    client
-        .login(
-            FakeDsm::ACCOUNT.to_owned(),
-            FakeDsm::PASSWORD.to_owned(),
-            FakeDsm::DEVICE_NAME.to_owned(),
-            Some(FakeDsm::OTP.to_owned()),
-            true,
-        )
-        .await
+    log_in(client, Some(FakeDsm::OTP), true).await
 }
 
 fn kept(store: &Store) -> Vec<String> {

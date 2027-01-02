@@ -60,6 +60,13 @@ fn at(route: Route, url: String) -> Address {
     Address { route, url }
 }
 
+fn remembering<const N: usize>(addresses: [Address; N]) -> Arc<Book> {
+    Arc::new(Book {
+        remembered: Mutex::new(addresses.into()),
+        ..Book::default()
+    })
+}
+
 fn client(book: &Arc<Book>) -> Client {
     Client::new(Nas::Find(book.clone()), &[], Some(Arc::new(Keeper)), None).unwrap()
 }
@@ -85,19 +92,13 @@ fn closed() -> String {
     silent().1
 }
 
-fn credentials(second_factor: SecondFactor) -> Credentials {
+fn known_device() -> Credentials {
     Credentials {
         account: FakeDsm::ACCOUNT.to_owned(),
         password: Secret::new(FakeDsm::PASSWORD),
         device_name: FakeDsm::DEVICE_NAME.to_owned(),
-        second_factor,
+        second_factor: SecondFactor::DeviceToken(Secret::new(FakeDsm::DEVICE_TOKEN)),
     }
-}
-
-fn known_device() -> Credentials {
-    credentials(SecondFactor::DeviceToken(Secret::new(
-        FakeDsm::DEVICE_TOKEN,
-    )))
 }
 
 struct Keeper;
@@ -123,8 +124,7 @@ async fn a_lan_address_that_does_not_answer_delays_nothing() {
     let dsm = FakeDsm::new();
     let outside = door(&dsm).await;
     let (_listener, lan) = silent();
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, lan), at(Route::Direct, outside.url())];
+    let book = remembering([at(Route::Lan, lan), at(Route::Direct, outside.url())]);
 
     let client = client(&book);
     assert_eq!(client.route(), None);
@@ -148,9 +148,7 @@ async fn the_lan_is_preferred_even_when_it_answers_later() {
         }
     })
     .await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() =
-        vec![at(Route::Lan, home.url()), at(Route::Direct, outside.url())];
+    let book = remembering([at(Route::Lan, home.url()), at(Route::Direct, outside.url())]);
     let client = client(&book);
     let start = Instant::now();
     client.login(&known_device()).await.unwrap();
@@ -170,11 +168,10 @@ async fn another_machine_at_the_lan_address_gets_nothing() {
     let dsm = FakeDsm::new();
     let outside = door(&dsm).await;
     let stranger = MockNas::start(Cert::WrongName, |r| panic!("received {r:?}")).await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![
+    let book = remembering([
         at(Route::Lan, stranger.url()),
         at(Route::Direct, outside.url()),
-    ];
+    ]);
     let client = client(&book);
     client.login(&known_device()).await.unwrap();
     assert_eq!(client.route(), Some(Route::Direct));
@@ -185,8 +182,7 @@ async fn something_else_than_a_dsm_is_not_the_nas() {
     let dsm = FakeDsm::new();
     let outside = door(&dsm).await;
     let router = MockNas::always(Reply::json("<html>my router</html>")).await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, router.url())];
+    let book = remembering([at(Route::Lan, router.url())]);
     *book.directory.lock().unwrap() = vec![at(Route::Direct, outside.url())];
     let client = client(&book);
     client.login(&known_device()).await.unwrap();
@@ -197,8 +193,7 @@ async fn something_else_than_a_dsm_is_not_the_nas() {
 async fn an_outdated_list_then_the_directory_and_the_relay_last() {
     let dsm = FakeDsm::new();
     let (direct, relay) = (door(&dsm).await, door(&dsm).await);
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, closed())];
+    let book = remembering([at(Route::Lan, closed())]);
     *book.directory.lock().unwrap() = vec![at(Route::Direct, direct.url())];
     *book.relay.lock().unwrap() = vec![at(Route::Relay, relay.url())];
 
@@ -221,8 +216,7 @@ async fn an_outdated_list_then_the_directory_and_the_relay_last() {
 async fn leaving_home_during_use() {
     let dsm = FakeDsm::new();
     let (home, outside) = (door(&dsm).await, door(&dsm).await);
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
+    let book = remembering([at(Route::Lan, home.url())]);
     let client = client(&book);
     client.login(&known_device()).await.unwrap();
     assert_eq!(client.route(), Some(Route::Lan));
@@ -273,8 +267,7 @@ impl House {
             }
         })
         .await;
-        let book = Arc::new(Book::default());
-        *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
+        let book = remembering([at(Route::Lan, home.url())]);
         let client = client(&book);
         client.login(&known_device()).await.unwrap();
         book.remembered
@@ -339,8 +332,7 @@ async fn told_that_the_network_changed_calls_under_way_do_not_wait() {
 #[tokio::test]
 async fn a_search_starts_again_when_the_network_changes() {
     let house = House::new().await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, house._home.url())];
+    let book = remembering([at(Route::Lan, house._home.url())]);
     let client = client(&book);
     house.leave();
     let start = Instant::now();
@@ -411,8 +403,7 @@ async fn a_slow_nas_is_not_asked_twice() {
         }
     })
     .await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, nas.url())];
+    let book = remembering([at(Route::Lan, nas.url())]);
     let client = client(&book);
     client.login(&known_device()).await.unwrap();
     info(&client).await.unwrap();
@@ -423,8 +414,7 @@ async fn a_slow_nas_is_not_asked_twice() {
 async fn a_session_tied_to_an_ip_is_renewed_at_the_new_address() {
     let dsm = FakeDsm::new();
     let (home, outside) = (door(&dsm).await, door(&dsm).await);
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
+    let book = remembering([at(Route::Lan, home.url())]);
     let client = client(&book);
     client.login(&known_device()).await.unwrap();
 
@@ -439,8 +429,7 @@ async fn a_session_tied_to_an_ip_is_renewed_at_the_new_address() {
 async fn a_lost_nas_is_an_error_until_it_comes_back() {
     let dsm = FakeDsm::new();
     let home = door(&dsm).await;
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() = vec![at(Route::Lan, home.url())];
+    let book = remembering([at(Route::Lan, home.url())]);
     let client = client(&book);
     client.login(&known_device()).await.unwrap();
 
@@ -499,9 +488,7 @@ async fn the_relay_is_left_when_a_direct_address_answers() {
 async fn a_refused_login_is_not_tried_at_every_address() {
     let dsm = FakeDsm::new();
     let (home, outside) = (door(&dsm).await, door(&dsm).await);
-    let book = Arc::new(Book::default());
-    *book.remembered.lock().unwrap() =
-        vec![at(Route::Lan, home.url()), at(Route::Direct, outside.url())];
+    let book = remembering([at(Route::Lan, home.url()), at(Route::Direct, outside.url())]);
     let mut wrong = known_device();
     wrong.password = Secret::new("no");
     let result = client(&book).login(&wrong).await;
