@@ -67,6 +67,12 @@ class TestRunner : Instrumentation() {
         lateinit var current: TestRunner
         lateinit var arguments: Bundle
 
+        /** To look at, in the report and in the log. */
+        fun tells(result: String) {
+            AppLog.add("RESULT $result")
+            current.sendStatus(0, Bundle().apply { putString(REPORT_KEY_STREAMRESULT, "\n        $result") })
+        }
+
         /** Songs that play have a cover looked for: the tests send nothing to the real one. */
         val noWeb = WebCovers(OkHttpClient.Builder().addInterceptor { throw IOException("not in a test") }.build(), "test")
     }

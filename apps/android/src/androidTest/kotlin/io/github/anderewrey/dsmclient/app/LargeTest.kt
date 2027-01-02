@@ -3,7 +3,6 @@
 
 package io.github.anderewrey.dsmclient.app
 
-import android.content.Intent
 import android.os.Debug
 import android.os.Handler
 import android.os.Looper
@@ -59,7 +58,7 @@ class LargeTest {
             val took = SystemClock.elapsedRealtime() - start
             over = true
             watch.join()
-            AppLog.add("RESULT large, $what: $took ms, screen frozen $frozen ms at most")
+            TestRunner.tells("$what: $took ms, screen frozen $frozen ms at most")
             return took to frozen
         }
     }
@@ -69,14 +68,14 @@ class LargeTest {
         Thread.sleep(3000)
         val (cpu, start) = Process.getElapsedCpuTime() to SystemClock.elapsedRealtime()
         measured("idle, $what") { Thread.sleep(8000) }
-        AppLog.add("RESULT large, idle, $what: ${(Process.getElapsedCpuTime() - cpu) * 100 / (SystemClock.elapsedRealtime() - start)} % of a processor")
+        TestRunner.tells("idle, $what: ${(Process.getElapsedCpuTime() - cpu) * 100 / (SystemClock.elapsedRealtime() - start)} % of a processor")
     }
 
     private fun tellsMemory(what: String) {
         Runtime.getRuntime().gc()
         Thread.sleep(500)
         val runtime = Runtime.getRuntime()
-        AppLog.add("RESULT large, memory, $what: ${(runtime.totalMemory() - runtime.freeMemory()) / 1_000_000} MB of Java, ${Debug.getPss() / 1000} MB in all")
+        TestRunner.tells("memory, $what: ${(runtime.totalMemory() - runtime.freeMemory()) / 1_000_000} MB of Java, ${Debug.getPss() / 1000} MB in all")
     }
 
     /** Only what is on disk is left, as after a restart. */
@@ -86,8 +85,9 @@ class LargeTest {
     }
 
     private fun opens() {
-        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        activity = TestRunner.current.startActivitySync(intent) as MainActivity
+        val seen = TestRunner.current.addMonitor(MainActivity::class.java.name, null, false)
+        Screen.opens()
+        activity = seen.waitForActivityWithTimeout(20_000) as MainActivity
     }
 
     private fun <T> onMain(work: () -> T): T {
