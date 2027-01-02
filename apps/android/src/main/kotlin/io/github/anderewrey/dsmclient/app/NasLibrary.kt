@@ -285,7 +285,12 @@ object NasLibrary {
     /** True if nothing changed. */
     private fun take(target: Kept, new: Catalog): Boolean {
         val same = new.sameAs(target.catalog)
-        new.save(File(target.dir, "songs"))
+        try {
+            new.save(File(target.dir, "songs"))
+        } catch (e: IOException) {
+            // No room: used all the same, and asked for again after a restart.
+            AppLog.add("list: not kept, ${e::class.simpleName}")
+        }
         target.catalog = new
         target.doubtful = null
         if (!same) versions.incrementAndGet()

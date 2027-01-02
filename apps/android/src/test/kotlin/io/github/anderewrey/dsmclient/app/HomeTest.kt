@@ -86,6 +86,21 @@ class HomeTest {
         assertEquals(2, kept)
     }
 
+    @Test fun `a new list is used though a full phone cannot keep it`() {
+        NasLibrary.covers(phone.app)!!.resolveSibling("songs.new").mkdir() // Cannot be written.
+        nas.listed = nas.files.drop(1)
+        runCatching { runBlocking { NasLibrary.update(phone.app) } }
+        assertEquals(2, NasLibrary.catalog(phone.app)!!.files.size)
+    }
+
+    @Test fun `a list accepted on a full phone does not stop the app`() {
+        nas.listed = emptyList()
+        runBlocking { NasLibrary.update(phone.app) }
+        NasLibrary.covers(phone.app)!!.resolveSibling("songs.new").mkdir() // Cannot be written.
+        NasLibrary.accept(phone.app)
+        assertEquals(0, NasLibrary.catalog(phone.app)!!.files.size)
+    }
+
     @Test fun `a list that lost everything waits for the user, and the songs stay`() {
         nas.listed = emptyList()
         runBlocking { NasLibrary.update(phone.app) }
