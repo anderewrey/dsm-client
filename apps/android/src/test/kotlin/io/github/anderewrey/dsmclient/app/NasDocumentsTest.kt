@@ -198,6 +198,38 @@ class NasDocumentsTest {
         assertEquals("asked once", listOf("dir_Jazz"), nas.coversAsked)
     }
 
+    private fun hasCover(folder: String) = try {
+        phone.documents.openDocument("$folder/folder.jpg", "r", null).close()
+        true
+    } catch (e: FileNotFoundException) {
+        false
+    }
+
+    @Test fun `a cover stays when the NAS answers an error the next day`() {
+        assertTrue(hasCover("/Rock/Album"))
+        NasLibrary.covers(phone.app)!!.listFiles()!!.forEach { it.setLastModified(System.currentTimeMillis() - 25 * 3_600_000L) }
+        phone.restart()
+        NasCovers.forgetSeen()
+        nas.coversStatus = 503
+        hasCover("/Rock/Album")
+        await("asked again") { nas.coversAsked.size >= 2 }
+        Thread.sleep(200)
+        NasCovers.forgetSeen()
+        assertTrue("still there", hasCover("/Rock/Album"))
+    }
+
+    @Test fun `a NAS that answers an error does not get a cover of the web for a folder that has one`() {
+        val web = FakeWeb(mapOf("one" to 0xff0000ff.toInt())) { listOf(Found("one", "Album", "Artist", "")) }
+        NasCovers.web = web.covers
+        nas.coversStatus = 503
+        phone.open(long.document).use { it.play(long, to = 6 * CHUNK) }
+        await("looked at") { nas.coversAsked.isNotEmpty() }
+        Thread.sleep(500)
+        nas.coversStatus = 0
+        assertEquals("nothing is sent", emptyList<String>(), web.queries)
+        assertEquals("nothing of the web is used", null, NasLibrary.chosen(phone.app)!!.of("/Rock/Album"))
+    }
+
     @Test fun `covers shown by several openings at once share what is downloaded`() {
         val pool = Executors.newFixedThreadPool(4)
         try {
@@ -388,6 +420,9 @@ class NasDocumentsTest {
             it.play(long, from = at + CHUNK)
         }
     }
+
+    /** As a new list of songs does. */
+    private fun NasCovers.forgetSeen() = NasCovers::class.java.getDeclaredField("of").apply { isAccessible = true }.set(this, -1)
 
     private companion object {
         /** The most that Android asks for at once. */

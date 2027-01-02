@@ -12,8 +12,10 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 class FetchCoverTest {
     @get:Rule val nas = MockWebServer()
@@ -49,6 +51,17 @@ class FetchCoverTest {
         // What dsm-client throws then is not an IOException.
         val url = { if (found) nas.url("/cover").toString() else throw IllegalStateException("lost") }
         assertEquals("image/jpeg", fetchCover(OkHttpClient(), url) { found = true }.mime)
+    }
+
+    @Test fun `an error of the NAS is not no cover`() {
+        for (status in listOf(500, 502, 503)) {
+            nas.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(status).setBody("<html></html>")
+            }
+            assertThrows("$status", IOException::class.java) {
+                runBlocking { fetchCover(OkHttpClient(), { nas.url("/cover").toString() }) {} }
+            }
+        }
     }
 
     @Test fun `no cover is an answer`() {

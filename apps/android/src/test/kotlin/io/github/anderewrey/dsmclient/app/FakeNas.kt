@@ -52,6 +52,9 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
     /** A request for a cover gets no answer. */
     @Volatile var coversFail = false
 
+    /** What a request for a cover gets instead, if not 0. */
+    @Volatile var coversStatus = 0
+
     /** The NAS wants a new login. */
     @Volatile var refuses = false
 
@@ -79,6 +82,7 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
                 if (kind == "cover") {
                     coversAsked += id
                     if (coversFail) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                    if (coversStatus != 0) return MockResponse().setResponseCode(coversStatus).setBody("<html>")
                     val cover = covers[id] ?: return MockResponse().setResponseCode(404).setBody("<html>")
                     return MockResponse().setHeader("Content-Type", "image/jpeg").setBody(Buffer().write(cover))
                 }

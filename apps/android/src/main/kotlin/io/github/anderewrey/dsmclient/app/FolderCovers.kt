@@ -43,7 +43,11 @@ suspend fun fetchCover(http: OkHttpClient, url: () -> String, check: suspend () 
 }
 
 private fun fetchCover(http: OkHttpClient, url: String): CoverReply =
-    http.newCall(Request.Builder().url(url).build()).execute().use { CoverReply(it.code, it.header("Content-Type").orEmpty(), it.body!!.bytes()) }
+    http.newCall(Request.Builder().url(url).build()).execute().use {
+        // Not known, which is not the same as none.
+        if (it.code != 200 && it.code != 404) throw IOException("HTTP ${it.code}")
+        CoverReply(it.code, it.header("Content-Type").orEmpty(), it.body!!.bytes())
+    }
 
 /**
  * The image of a folder, which Audio Station does not list, asked for as the folder's cover. Kept in [dir]. A player
