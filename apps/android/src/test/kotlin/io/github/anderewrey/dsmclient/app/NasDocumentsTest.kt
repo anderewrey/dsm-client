@@ -295,6 +295,16 @@ class NasDocumentsTest {
         store.complete(item(file), total.toLong(), listOf(Piece(total - 8192L, file.bytes.copyOfRange(total - 8192, total))))
     }
 
+    @Test fun `a song plays though its parts were damaged by a cut of power`() {
+        prepare(long)
+        phone.app.noBackupFilesDir.walk().filter { it.name.startsWith(item(long).version) }.forEach { it.writeBytes(ByteArray(it.length().toInt())) }
+        phone.restart()
+        phone.open(long.document).use {
+            assertEquals(long.bytes.size.toLong(), it.size)
+            it.check(long, 0 to 16384)
+        }
+    }
+
     @Test fun `refused, a song that is not whole does not open`() {
         prepare(long)
         playWhole(short)

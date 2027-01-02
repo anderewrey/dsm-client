@@ -202,6 +202,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
         return try {
             Kept(file(name, entry.data), entry.end.kind?.let { file(name, it) })
         } catch (e: IOException) {
+            if (e.isDamage) delete(name) // To be prepared again.
             null
         }
     }
@@ -292,9 +293,10 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     /** Where the start of the song ends in its [file] of parts. */
     private fun startEnd(file: RandomAccessFile): Long {
         file.seek(8)
-        val place = 12L + file.readInt() * 12
+        val place = 12L + file.readInt() * 12L
         file.seek(20)
         val first = file.readInt()
+        if (place !in 24..file.length() || first < 0) throw DamagedException()
         file.seek(0)
         val head = Layout.of(file.readLong()) { at, count ->
             if (at + count > first) null else ByteArray(count).also { file.seek(place + at); file.readFully(it) }
@@ -461,10 +463,14 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             try {
                 val head = DataInputStream(Channels.newInputStream(from.channel).buffered())
                 total = head.readLong()
-                val sizes = List(head.readInt()) { head.readLong() to head.readInt() }
+                val length = from.length()
+                val count = head.readInt()
+                // A cut of power may leave a file without its bytes.
+                if (total <= 0 || count !in 0..(length - 12) / 12) throw DamagedException()
+                val sizes = List(count) { head.readLong() to head.readInt() }
+                if (sizes.any { (at, size) -> at !in 0..total || size !in 0..total - at }) throw DamagedException()
                 var place = 12L + sizes.size * 12
                 // The file may be cut after the start of the song.
-                val length = from.length()
                 parts = sizes.map { (at, size) -> Part(at, minOf(size.toLong(), length - place).toInt(), place).also { place += size } }.filter { it.size > 0 }
             } catch (e: IOException) {
                 from.close()

@@ -75,6 +75,39 @@ class ScanSyncTest {
         assertEquals(songs.drop(5).map { it.key }.toSet(), asked.toSet())
     }
 
+    @Test fun `parts damaged by a cut of power are forgotten, and prepared again`() {
+        sync().run(songs.take(3))
+        damage()
+        open()
+        val opened = songs.take(3).map { runCatching { store.open(it)?.run { close(); total } }.getOrElse { e -> e } }
+        assertEquals(listOf(null, null, null), opened)
+        assertEquals("nothing is left of them", 0, store.used)
+        sync().run(songs.take(3))
+        for (song in songs.take(3)) reader(song).use { reader ->
+            val data = ByteArray(5000)
+            assertEquals(5000, reader.read(0, 5000, data))
+            assertArrayEquals(file.copyOf(5000), data)
+        }
+    }
+
+    /** The name of a file may be on disk before its bytes: zeros for the first song, anything for the second, no end for the third. */
+    private fun damage() {
+        val files = temp.root.resolve("scan").listFiles()!!.filter { it.length() > 0 }
+        files.filter { songs[0].version in it.name }.forEach { it.writeBytes(ByteArray(it.length().toInt())) }
+        files.filter { songs[1].version in it.name }.forEach { it.writeBytes(ByteArray(it.length().toInt()) { -1 }) }
+        files.single { songs[2].version in it.name && it.extension == "rest" }.writeBytes(ByteArray(0))
+    }
+
+    @Test fun `damaged parts do not stop the cleaning`() {
+        sync().run(songs.take(4))
+        songs.take(4).forEach(store::scanned)
+        damage()
+        open()
+        store.trim(Long.MAX_VALUE)
+        assertEquals(temp.root.resolve("scan").listFiles()!!.sumOf { it.length() }, store.used)
+        store.open(songs[3])!!.use { assertTrue(it.read(0, 5000, ByteArray(5000))) }
+    }
+
     @Test fun `a changed song is prepared again, and one that is gone leaves`() {
         sync().run(songs)
         val changed = songs[0].copy(tags = mapOf("title" to "Another"))
