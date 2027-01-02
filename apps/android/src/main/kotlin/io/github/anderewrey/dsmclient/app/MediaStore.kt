@@ -73,7 +73,14 @@ class MediaStore(
         val entry = entries[song.version] ?: return null
         entry.media?.let { it.users++; return it }
         return try {
-            Media(song.version, Map.load(map(song.version))).also { entry.media = it }
+            val map = Map.load(map(song.version))
+            Media(song.version, map).also {
+                entry.media = it
+                // Less than before if the last map could not be saved.
+                used += map.bytes() - entry.bytes
+                entry.bytes = map.bytes()
+                entry.whole = map.bytes() == map.total
+            }
         } catch (e: IOException) {
             delete(song.version)
             null
@@ -266,23 +273,30 @@ class MediaStore(
                 val entry = entries[name]?.takeIf { it.media === this } ?: return
                 entry.bytes += block.bytes.size
                 used += block.bytes.size
-                if (full) entry.whole = true
             }
             if (full || synchronized(file) { unsaved >= SAVE_EVERY }) save()
-            if (full) synchronized(this@MediaStore) { if (!dropped) whole(name) }
+            if (full) synchronized(this@MediaStore) { if (!dropped && entries[name]?.whole == true) whole(name) }
         }
 
-        /** The map tells of a block only once its bytes are on disk. */
+        /** The map tells of a block only once its bytes are on disk, and the song is whole only once the map tells so. */
         private fun save() = synchronized(saving) {
+            val blocks: Int
             val map = synchronized(file) {
                 if (closed || unsaved == 0) return
+                blocks = unsaved
                 unsaved = 0
                 Map(total, blockSize, here.clone() as BitSet)
             }
             file.fd.sync()
             synchronized(this@MediaStore) {
                 val entry = entries[name]?.takeIf { it.media === this } ?: return
-                map.save(map(name), entry.usedAt)
+                try {
+                    map.save(map(name), entry.usedAt)
+                } catch (e: IOException) {
+                    synchronized(file) { unsaved += blocks } // The phone may have room later.
+                    throw e
+                }
+                if (map.bytes() == total) entry.whole = true
             }
         }
 

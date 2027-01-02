@@ -166,6 +166,18 @@ class PreloadTest {
         assertEquals(Preload.End.LOGIN, preload { throw IllegalStateException() }.run())
     }
 
+    @Test fun `a song whose end met a full phone is whole after a restart too`() {
+        add(1)
+        val full = temp.root.resolve("media/${item(1).version}.map.new") // A folder there: the map cannot be written.
+        before = { _, at -> if (at == 400_000L) full.mkdir() }
+        val end = preload(answers = { full.delete(); before = { _, _ -> }; true }).run()
+        assertEquals(Preload.End.DONE, end)
+        assertEquals(0, list.left)
+        open()
+        assertEquals(SongCache.Here.WHOLE, here(1))
+        assertArrayEquals(songs.getValue("music_1"), bytes(1))
+    }
+
     @Test fun `a song cleared keeps its tags and its cover, and does not come back`() {
         add(1)
         preload().run()
