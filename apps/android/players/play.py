@@ -584,7 +584,10 @@ def cover():
     mark = plays(1, mark)
     plays(8, mark)
     if must:
-        check("the folder still waits for a yes in DSM Audio", "FOUND" in p.sh(f"cat /data/data/{APP}/no_backup/nas/*/bare/list | tr -cd '[:print:]'"))
+        # As root, whatever the folder is named. In the list for the user, with what was found for it.
+        bare = p.adb("shell", f"cat $(find /data/data/{APP}/no_backup/nas -path '*/bare/list')", text=False)
+        print("  the list in DSM Audio:", bare)
+        check("the folder still waits for a yes in DSM Audio", b"/Songs" in bare and b"FOUND" in bare)
 
 
 def main():
