@@ -120,6 +120,7 @@ class Preload(
 
     private val lock = Object()
     private val taken = LinkedHashMap<String, Taken>() // By key. Guarded by lock, as what follows.
+    private val lost = HashSet<String>() // Songs given up since the last one that came whole: still in the list, not taken again.
     private var nudges = 0
     private val gate = Any()
 
@@ -157,6 +158,7 @@ class Preload(
         guarded { work(first = true) }
         others.forEach(Thread::join)
         offline = false
+        if (!ends) list.remove(lost)
         return if (stopped) End.STOPPED else over ?: if (full) End.FULL else End.DONE
     }
 
@@ -174,8 +176,8 @@ class Preload(
             // What a player listens to is not worth four songs at once.
             val take = if (first || !gentle()) take() else null
             if (take == null) {
-                val rest = synchronized(lock) { if (full) taken.size else list.left }
-                if (rest == 0 || full && !first) return
+                val nothing = synchronized(lock) { if (full) taken.isEmpty() else list.next(lost) == null }
+                if (nothing || full && !first) return
                 pause(pauseMs)
                 continue
             }
@@ -192,7 +194,7 @@ class Preload(
     private fun take(): Taken? {
         synchronized(lock) {
             while (!full) {
-                val key = list.next(taken.keys) ?: return null
+                val key = list.next(taken.keys + lost) ?: return null
                 val song = find(key)
                 if (song != null) return Taken(song).also { taken[key] = it }
                 list.remove(listOf(key)) // Not on the NAS any more.
@@ -208,7 +210,11 @@ class Preload(
         while (!ends) {
             try {
                 when (download(take, first)) {
-                    Got.WHOLE -> list.remove(listOf(song.key))
+                    Got.WHOLE -> synchronized(lock) {
+                        // The NAS gives songs: those lost were the trouble, not the NAS.
+                        list.remove(lost + song.key)
+                        lost.clear()
+                    }
                     Got.NO_ROOM -> full = true
                     Got.LATER, Got.STOPPED -> Unit
                 }
@@ -223,8 +229,11 @@ class Preload(
                 here = now
                 if (!reach()) return
                 if (++tries >= TRIES) {
-                    synchronized(lock) { failed++ }
-                    list.remove(listOf(song.key))
+                    synchronized(lock) {
+                        failed++
+                        lost += song.key
+                        if (lost.size >= MOST_LOST) over = End.FAILED
+                    }
                     return
                 }
             }
@@ -317,6 +326,7 @@ class Preload(
         /** Blocks asked for at once: 4 MB. Measured at home: four songs at once by 4 MB come twice as fast as one by 1 MB. */
         const val STEP = 32
         const val TRIES = 3
+        const val MOST_LOST = 12 // In a row, though the NAS answers.
         const val MAX_PAUSE = 60_000L
     }
 }

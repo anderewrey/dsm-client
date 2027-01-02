@@ -244,6 +244,31 @@ class PreloadTest {
         assertEquals(SongCache.Here.WHOLE, here(1))
     }
 
+    @Test fun `a NAS that answers but gives no song at all does not empty the list`() {
+        val many = (1..50).map { "music_$it" }
+        list.add(many)
+        var requests = 0
+        val preload = Preload(list, cache, { item(it.substringAfter('_').toInt()) }, threads = 1, blockSize = BLOCK, pauseMs = 1) { _, _, _, _ ->
+            requests++
+            throw IOException()
+        }
+        val end = preload.run()
+        assertEquals("kept for the next time, after $requests requests", many.size, list.left)
+        assertEquals(Preload.End.FAILED, end)
+    }
+
+    @Test fun `songs that fail between others that come are left out, however many`() {
+        list.add((7..17).map { "music_$it" } + "music_1" + (18..28).map { "music_$it" })
+        val preload = Preload(list, cache, { item(it.substringAfter('_').toInt()) }, threads = 1, blockSize = BLOCK, pauseMs = 1) { song, from, _, each ->
+            val bytes = songs[song] ?: throw IOException()
+            each(from, Block(bytes.copyOfRange(from.toInt(), minOf(from.toInt() + BLOCK, bytes.size)), bytes.size.toLong()))
+        }
+        assertEquals(Preload.End.DONE, preload.run())
+        assertEquals(22, preload.failed)
+        assertEquals(0, list.left)
+        assertEquals(SongCache.Here.WHOLE, here(1))
+    }
+
     @Test fun `a player that waits cuts the download`() {
         add(1)
         var waits = 0
