@@ -8,7 +8,6 @@
 
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 mod finder;
 mod keeper;
@@ -487,7 +486,10 @@ impl DsmClient {
         W: FnOnce(dsm_core::Client) -> F,
         F: Future<Output = Result<T, DsmError>> + Send + 'static,
     {
-        let guard = CancelGuard::new(name, self.logger.clone());
+        let guard = CancelGuard {
+            call: name,
+            logger: self.logger.clone(),
+        };
         let work = work(self.inner.clone());
         runtime::run(async move {
             let result = work.await;
@@ -531,30 +533,20 @@ fn address(typed: &str) -> String {
 /// Logs when an async call is dropped before it finished, i.e. when the app cancelled it.
 struct CancelGuard {
     call: &'static str,
+    /// `None` once there is nothing to log.
     logger: Option<Arc<dyn Logger>>,
-    finished: AtomicBool,
 }
 
 impl CancelGuard {
-    fn new(call: &'static str, logger: Option<Arc<dyn Logger>>) -> Self {
-        Self {
-            call,
-            logger,
-            finished: AtomicBool::new(false),
-        }
-    }
-
-    fn finish(&self) {
-        self.finished.store(true, Ordering::Relaxed);
+    fn finish(mut self) {
+        self.logger = None;
     }
 }
 
 impl Drop for CancelGuard {
     fn drop(&mut self) {
         // Dropped without finish(): the call was cancelled (or panicked).
-        if !self.finished.load(Ordering::Relaxed)
-            && let Some(logger) = &self.logger
-        {
+        if let Some(logger) = &self.logger {
             logger.log(
                 LogLevel::Debug,
                 format!("{}: dropped before completion", self.call),

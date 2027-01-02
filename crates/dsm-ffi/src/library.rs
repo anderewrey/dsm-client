@@ -105,8 +105,8 @@ pub struct PlaylistPage {
 }
 
 /// DSM writes 0 for an unknown number.
-fn known(n: u32) -> Option<u32> {
-    (n != 0).then_some(n)
+fn known<N: Default + PartialEq>(n: N) -> Option<N> {
+    (n != N::default()).then_some(n)
 }
 
 impl From<audio::Album> for Album {
@@ -133,7 +133,7 @@ impl From<audio::Song> for Song {
             duration_seconds: audio.duration,
             codec: audio.codec,
             path: s.path,
-            file_size: (audio.filesize != 0).then_some(audio.filesize),
+            file_size: known(audio.filesize),
         }
     }
 }
