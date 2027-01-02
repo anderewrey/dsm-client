@@ -78,22 +78,16 @@ pub struct Found {
     pub control_host: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
+#[serde(default)]
 struct Answer {
-    #[serde(default)]
     errno: i64,
-    #[serde(default)]
     suberrno: i64,
-    #[serde(default)]
     env: Env,
-    #[serde(default)]
     server: Server,
-    #[serde(default)]
     service: Service,
-    #[serde(default)]
     smartdns: SmartDns,
     /// Other directories to ask, when this one does not know the NAS.
-    #[serde(default)]
     sites: Vec<String>,
 }
 

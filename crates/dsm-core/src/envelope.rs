@@ -15,9 +15,7 @@ use crate::DsmError;
 #[derive(Debug, Deserialize)]
 struct Envelope {
     success: bool,
-    #[serde(default)]
     data: Option<serde_json::Value>,
-    #[serde(default)]
     error: Option<ErrorBody>,
 }
 

@@ -19,7 +19,7 @@ pub struct ApiInfo {
     #[serde(rename = "maxVersion")]
     pub max_version: u32,
     /// `Some("JSON")` when parameter values must be JSON-encoded.
-    #[serde(rename = "requestFormat", default)]
+    #[serde(rename = "requestFormat")]
     pub request_format: Option<String>,
 }
 

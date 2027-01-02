@@ -86,7 +86,7 @@ impl Credentials {
 pub(crate) struct LoginData {
     pub sid: String,
     /// Device token: `did` in v6, `device_id` in v7.
-    #[serde(default, alias = "device_id")]
+    #[serde(alias = "device_id")]
     pub did: Option<String>,
 }
 
