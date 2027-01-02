@@ -177,12 +177,12 @@ class MediaStore(
     fun clear() = entries.keys.toList().forEach(::delete)
 
     /** Songs leave while [missing] tells so, the ones played least recently first, if [before] that time. Those in use stay, and [but]. */
-    @Synchronized
     fun leave(but: NasItem?, before: Long, missing: () -> Boolean) {
-        for ((name, entry) in idle()) {
+        for ((name, entry) in synchronized(this) { idle() }) {
             if (name == but?.version || entry.usedAt >= before) continue
             if (!missing()) return
-            remove(name)
+            // One at a time: a player may be opening another, or this one.
+            synchronized(this) { if (entries[name]?.run { media == null && usedAt < before } == true) remove(name) }
         }
     }
 

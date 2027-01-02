@@ -270,23 +270,28 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
      * The places that only a scan reads leave, for the songs scanned before a time, while [missing] tells so. They come
      * after the start in the file: it is cut there.
      */
-    @Synchronized
     fun trim(scannedBefore: Long, missing: () -> Boolean = { true }) {
-        for ((name, entry) in entries.toMap()) {
-            if (!entry.full || entry.scannedAt == 0L || entry.scannedAt > scannedBefore) continue
+        val names = synchronized(this) { entries.filterValues { it.full && it.scannedAt != 0L && it.scannedAt <= scannedBefore }.keys }
+        for (name in names) {
             if (!missing()) return
-            try {
-                val file = file(name, FULL)
-                val before = file.length()
-                RandomAccessFile(file, "rw").use { it.setLength(minOf(before, startEnd(it))) }
-                val start = file(name, START)
-                val renamed = file.renameTo(start)
-                val left = if (renamed) start else file
-                left.setLastModified(entry.usedAt)
-                put(name) { it.copy(size = it.size - before + left.length(), full = !renamed) }
-            } catch (e: IOException) {
-                delete(name)
-            }
+            cut(name) // One at a time: a player may be opening another.
+        }
+    }
+
+    @Synchronized
+    private fun cut(name: String) {
+        val entry = entries[name]?.takeIf { it.full } ?: return
+        try {
+            val file = file(name, FULL)
+            val before = file.length()
+            RandomAccessFile(file, "rw").use { it.setLength(minOf(before, startEnd(it))) }
+            val start = file(name, START)
+            val renamed = file.renameTo(start)
+            val left = if (renamed) start else file
+            left.setLastModified(entry.usedAt)
+            put(name) { it.copy(size = it.size - before + left.length(), full = !renamed) }
+        } catch (e: IOException) {
+            delete(name)
         }
     }
 

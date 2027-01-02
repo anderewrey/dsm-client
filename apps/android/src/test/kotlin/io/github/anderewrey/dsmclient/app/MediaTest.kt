@@ -439,4 +439,33 @@ class MediaTest {
         cache.scan.trim(Long.MAX_VALUE)
         assertEquals(temp.root.resolve("scan/${item(1).version}.part").length(), cache.scan.used)
     }
+
+    /** How long a player waits at most to open song 9 while [work] goes over many songs. */
+    private fun longestWait(work: () -> Unit): Long {
+        val cleans = thread { work() }
+        var longest = 0L
+        while (cleans.isAlive) {
+            val start = System.nanoTime()
+            cache.media.open(item(9))?.release()
+            cache.scan.open(item(9))?.close()
+            longest = maxOf(longest, (System.nanoTime() - start) / 1_000_000)
+            Thread.sleep(5)
+        }
+        return longest
+    }
+
+    @Test fun `a player opens a song while the places of a long scan leave`() {
+        for (n in 10..29) {
+            cache.scan.add(item(n), 1_000_000, listOf(Piece(0, ByteArray(131_072))))
+            cache.scan.scanned(item(n))
+        }
+        val longest = longestWait { cache.scan.trim(Long.MAX_VALUE) { Thread.sleep(40); true } }
+        assertTrue("waited $longest ms", longest < 400)
+    }
+
+    @Test fun `a player opens a song while many songs leave`() {
+        for (n in 10..29) store.keep(item(n), 1000)!!.run { write(0, Block(ByteArray(1000), 1000)); release() }
+        val longest = longestWait { store.leave(null, Long.MAX_VALUE) { Thread.sleep(40); true } }
+        assertTrue("waited $longest ms", longest < 400)
+    }
 }
