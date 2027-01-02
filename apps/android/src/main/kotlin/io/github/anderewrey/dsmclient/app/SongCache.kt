@@ -47,6 +47,13 @@ class SongCache(
         return bytes <= limit - media.busy && free(bytes, limit, song, since)
     }
 
+    /** The same for parts of [song], to prepare it. */
+    @Synchronized
+    fun roomToScan(song: NasItem, bytes: Long): Boolean {
+        val limit = limit
+        return free(bytes, limit, song, scan.usedAt(song) ?: Long.MAX_VALUE) || scan.room(song, bytes, limit - media.used)
+    }
+
     /** What the user can hear of a song without the NAS. */
     enum class Here { WHOLE, PART, NOT }
 
@@ -59,13 +66,6 @@ class SongCache(
     /** The same for songs not used for long. */
     @Synchronized
     fun clear(unused: MediaStore.Unused) = media.remove(unused)
-
-    /** The same for parts of [song], to prepare it. */
-    @Synchronized
-    fun roomToScan(song: NasItem, bytes: Long): Boolean {
-        val limit = limit
-        return free(bytes, limit, song, scan.usedAt(song) ?: Long.MAX_VALUE) || scan.room(song, bytes, limit - media.used)
-    }
 
     private fun free(bytes: Long, limit: Long, song: NasItem, playedBefore: Long): Boolean {
         if (used + bytes <= limit) return true
@@ -85,7 +85,7 @@ class SongCache(
         if (used <= limit) return
         val missing = { used > limit - limit / 10 }
         media.leave(null, Long.MAX_VALUE, missing)
-        if (used > limit) scan.leave(0, limit - media.used)
+        scan.leave(0, limit - media.used)
     }
 
     /** Everything leaves. What was scanned is still known. */
