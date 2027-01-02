@@ -381,17 +381,21 @@ fn crc(bytes: &[u8]) -> u32 {
 mod tests {
     use super::*;
 
-    fn get(music: &Music, path: &str, params: &[(&str, &str)], range: Option<(u64, u64)>) -> Reply {
+    fn request(path: String, params: &[(&str, &str)], range: Option<(u64, u64)>) -> Request {
         let query = params
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()));
-        let request = Request {
-            path: format!("/webapi/AudioStation/{path}"),
+        Request {
+            path,
             query: query.collect(),
             range,
             ..Request::default()
-        };
-        music.reply(&request).unwrap()
+        }
+    }
+
+    fn get(music: &Music, path: &str, params: &[(&str, &str)], range: Option<(u64, u64)>) -> Reply {
+        let path = format!("/webapi/AudioStation/{path}");
+        music.reply(&request(path, params, range)).unwrap()
     }
 
     fn body(reply: &Reply) -> Value {
@@ -463,14 +467,7 @@ mod tests {
         );
 
         let order = |path: &str, params: &[(&str, &str)]| {
-            let query = params
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()));
-            music.control(&Request {
-                path: format!("/control/{path}"),
-                query: query.collect(),
-                ..Request::default()
-            })
+            music.control(&request(format!("/control/{path}"), params, None))
         };
         assert_eq!(body(&order("streams", &[]).unwrap())[0][0], "music_1");
         assert_eq!(body(&order("streams", &[]).unwrap()), json!([]));

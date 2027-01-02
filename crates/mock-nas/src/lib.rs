@@ -141,10 +141,7 @@ impl Reply {
             status: response["status"].as_u64().unwrap() as u16,
             content_type,
             body: serde_json::to_vec(&response["body"]).unwrap(),
-            delay: Duration::ZERO,
-            location: String::new(),
-            content_range: String::new(),
-            cut: false,
+            ..Self::json("")
         }
     }
 
