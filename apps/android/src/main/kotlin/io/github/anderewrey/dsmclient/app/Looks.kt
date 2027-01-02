@@ -6,6 +6,7 @@ package io.github.anderewrey.dsmclient.app
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,6 +18,15 @@ fun Context.themed(attribute: Int): Int = obtainStyledAttributes(intArrayOf(attr
 fun Context.tint(alpha: Int) = themed(android.R.attr.colorAccent) and 0xFFFFFF or (alpha shl 24)
 
 fun Context.dp(size: Int) = (size * resources.displayMetrics.density).toInt()
+
+fun View.dp(size: Int) = context.dp(size)
+
+fun View.getString(id: Int, vararg with: Any?): String = resources.getString(id, *with)
+
+/** Else it takes no room. */
+var View.shown: Boolean
+    get() = visibility == View.VISIBLE
+    set(value) { visibility = if (value) View.VISIBLE else View.GONE }
 
 /** [first] for the choice that most users want. */
 fun Context.choice(text: String, first: Boolean, work: () -> Unit) = Button(this).apply {

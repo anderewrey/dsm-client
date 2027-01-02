@@ -154,7 +154,7 @@ class MainActivity : Activity() {
 
     private fun choose(index: Int) {
         tab = index
-        screens.forEachIndexed { at, view -> view.visibility = if (at == index) View.VISIBLE else View.GONE }
+        screens.forEachIndexed { at, view -> view.shown = at == index }
         tabs.forEachIndexed { at, button ->
             button.isSelected = at == index
             button.setTypeface(null, if (at == index) Typeface.BOLD else Typeface.NORMAL)
@@ -212,7 +212,7 @@ class MainActivity : Activity() {
             Login(this).keep(typed, name)
             password.text.clear()
             otp.text.clear()
-            otp.visibility = View.GONE
+            otp.shown = false
             shared(dsm)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 0)
         }
@@ -248,29 +248,29 @@ class MainActivity : Activity() {
     }
 
     private suspend fun showSync() {
-        sync.visibility = if (loggedIn) View.VISIBLE else View.GONE
+        sync.shown = loggedIn
         syncLimit.text = getString(R.string.sync_limit, NasLibrary.Sync(this).limitGb)
         if (!loggedIn) {
-            doubt.visibility = View.GONE
+            doubt.shown = false
             return
         }
         val now = withContext(Dispatchers.Default) { NasLibrary.state(this@MainActivity) }
         state = now
         val few = NasLibrary.doubtful(this)
-        doubt.visibility = if (few != null) View.VISIBLE else View.GONE
+        doubt.shown = few != null
         if (few != null) doubtText.text = getString(R.string.doubt, few, now.songs)
         cacheSpace.text = getString(R.string.cache_space, English.size(this, now.used))
         cacheClear.isEnabled = now.used > 0
         if (syncPercent.text.toString() != now.title) syncPercent.text = now.title
         syncBar.progress = now.percent
         syncBar.isIndeterminate = !now.known
-        syncBar.visibility = if (!now.known || now.running || now.prepared > 0) View.VISIBLE else View.GONE
+        syncBar.shown = !now.known || now.running || now.prepared > 0
         if (syncStatus.text.toString() != now.text) syncStatus.text = now.text
         syncAction.setText(if (going(now)) R.string.sync_stop else R.string.sync_start)
         syncAction.isEnabled = now.songs > 0
         // With everything there, new songs follow by themselves.
-        syncAction.visibility = if (now.known && now.prepared == now.songs && !now.running) View.GONE else View.VISIBLE
-        syncBattery.visibility = if (NasLibrary.Sync(this).on && now.left > 0 && Power.restricted(this)) View.VISIBLE else View.GONE
+        syncAction.shown = !now.known || now.prepared != now.songs || now.running
+        syncBattery.shown = NasLibrary.Sync(this).on && now.left > 0 && Power.restricted(this)
     }
 
     /** Running, or to go on by itself. */
@@ -389,18 +389,18 @@ class MainActivity : Activity() {
     private fun show(message: CharSequence, canRetry: Boolean = false) {
         status.text = message
         val busy = job != null
-        if (!loggedIn) sync.visibility = View.GONE
-        form.visibility = if (loggedIn) View.GONE else View.VISIBLE
+        if (!loggedIn) sync.shown = false
+        form.shown = !loggedIn
         for (field in listOf(nas, account, password, otp)) field.isEnabled = !busy
-        action.visibility = if (loggedIn && !busy) View.GONE else View.VISIBLE
+        action.shown = !loggedIn || busy
         action.setText(if (busy) R.string.cancel else R.string.log_in)
-        logout.visibility = if (loggedIn && !busy) View.VISIBLE else View.GONE
-        retry.visibility = if (canRetry) View.VISIBLE else View.GONE
+        logout.shown = loggedIn && !busy
+        retry.shown = canRetry
     }
 
     private fun explain(e: Exception): String {
         if (e is DsmException.OtpRequired || e is DsmException.OtpRejected) {
-            otp.visibility = View.VISIBLE
+            otp.shown = true
             otp.text.clear()
             otp.requestFocus()
         }

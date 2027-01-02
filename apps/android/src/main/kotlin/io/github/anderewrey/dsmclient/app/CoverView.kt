@@ -48,20 +48,18 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
 
     init {
         orientation = VERTICAL
-        val all = LinearLayout(context).apply { orientation = VERTICAL; context.dp(16).let { setPadding(it, context.dp(8), it, it) } }
+        val all = LinearLayout(context).apply { orientation = VERTICAL; dp(16).let { setPadding(it, dp(8), it, it) } }
         addView(ScrollView(context).apply { addView(all) }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         all.addView(context.text(getString(R.string.cover_for, folder.substringAfterLast('/')), 20f, strong = true))
         all.addView(album)
         all.addView(artist)
         for (view in listOf(context.choice(getString(R.string.cover_search), first = false) { search() }, status, grid, use, none, others)) all.addView(view)
-        all.addView(context.text(getString(R.string.cover_source), 14f).apply { setPadding(0, context.dp(12), 0, 0) })
+        all.addView(context.text(getString(R.string.cover_source), 14f).apply { setPadding(0, dp(12), 0, 0) })
         others.addView(context.choice(getString(R.string.cover_phone), first = false) { fromPhone() })
         others.addView(context.choice(getString(R.string.cover_browser), first = false) { fromBrowser() })
         others.addView(context.text(getString(R.string.cover_share, getString(R.string.app_name)), 14f))
         search()
     }
-
-    private fun getString(id: Int, vararg with: Any?): String = resources.getString(id, *with)
 
     private fun field(name: Int, value: String) = EditText(context).apply {
         hint = getString(name)
@@ -75,9 +73,9 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
 
     private fun show(text: String, found: Boolean, elsewhere: Boolean) {
         status.text = text
-        status.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
-        for (view in listOf(grid, use, none)) view.visibility = if (found) View.VISIBLE else View.GONE
-        others.visibility = if (elsewhere) View.VISIBLE else View.GONE
+        status.shown = text.isNotEmpty()
+        for (view in listOf(grid, use, none)) view.shown = found
+        others.shown = elsewhere
     }
 
     private fun elsewhere(text: String) = show(text, found = false, elsewhere = true)
@@ -120,9 +118,9 @@ class CoverView(private val activity: Activity, private val scope: CoroutineScop
 
     private fun cell(one: Found, image: android.graphics.Bitmap) = LinearLayout(context).apply {
         orientation = VERTICAL
-        context.dp(6).let { setPadding(it, it, it, it) }
+        dp(6).let { setPadding(it, it, it, it) }
         val about = listOf(one.artist, one.year).filter { it.isNotEmpty() }.joinToString(", ")
-        addView(ImageView(context).apply { setImageBitmap(image); adjustViewBounds = true }, LayoutParams(context.dp(120), context.dp(120)))
+        addView(ImageView(context).apply { setImageBitmap(image); adjustViewBounds = true }, LayoutParams(dp(120), dp(120)))
         addView(context.text(one.title, 14f, strong = true))
         addView(context.text(about, 14f))
         contentDescription = "${one.title}, $about"

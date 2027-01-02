@@ -136,7 +136,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         addView(actions)
         addView(working)
         list.divider = null
-        working.visibility = View.GONE
+        working.shown = false
         list.adapter = rows
         list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> rows.placed() }
         list.setOnItemClickListener { _, _, position, _ ->
@@ -169,8 +169,6 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         return true
     }
 
-    private fun getString(id: Int, vararg with: Any?): String = resources.getString(id, *with)
-
     private fun openBare(of: Told) = open(Page(of, compares = false, BareView(activity, scope, ::openCover)))
 
     /** To look for a cover of this folder, until it has one. */
@@ -196,15 +194,15 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         here = emptyMap()
         for (at in childCount - 1 downTo 0) if (getChildAt(at) is ExplorePage) removeViewAt(at)
         if (page.screen != null) {
-            for (view in listOf(note, head, list, reportScroll, actions, working)) view.visibility = View.GONE
+            for (view in listOf(note, head, list, reportScroll, actions, working)) view.shown = false
             addView(page.screen, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
             return page.screen.tick()
         }
-        head.visibility = View.VISIBLE
-        actions.visibility = View.VISIBLE
+        head.shown = true
+        actions.shown = true
         showHead()
-        list.visibility = if (page.compares) View.GONE else View.VISIBLE
-        reportScroll.visibility = if (page.compares) View.VISIBLE else View.GONE
+        list.shown = !page.compares
+        reportScroll.shown = page.compares
         if (page.of.kind == Told.Kind.TOP) return place(page, page.rows ?: top())
         val kept = page.rows
         if (page.compares) report.show(getString(R.string.report_asking)) else if (kept != null) place(page, kept) else rows.show(listOf(Row.Text(getString(R.string.report_asking))))
@@ -450,8 +448,8 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         val page = pages.last()
         if (page.screen != null) return page.screen.tick()
         val status = PreloadJob.status(context)
-        working.visibility = if (status == null) View.GONE else View.VISIBLE
-        stop.visibility = if ((NasLibrary.preloads(context)?.left ?: 0) > 0) View.VISIBLE else View.GONE
+        working.shown = status != null
+        stop.shown = (NasLibrary.preloads(context)?.left ?: 0) > 0
         if (progress.text.toString() != status.orEmpty()) progress.text = status.orEmpty()
         val catalog = NasLibrary.catalog(context) ?: return
         val cache = NasLibrary.cache(context) ?: return
@@ -473,8 +471,8 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         NasLibrary.preloads(context)?.let {
             bar.max = it.asked
             bar.progress = it.asked - it.left
-            bar.visibility = if (it.left > 0) View.VISIBLE else View.GONE
-            remains.visibility = bar.visibility
+            bar.shown = it.left > 0
+            remains.shown = bar.shown
             remains.text = getString(R.string.preload_left, size(toGo))
         }
         if (pages.last() !== page || page.songsOf !== catalog) return
@@ -542,15 +540,15 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             else -> meant(page).takeIf { it.isNotEmpty() }?.let { OnPhone.of(it, cache, NasLibrary.preloads(context)) }
         }
         heading.text = if (page.chosen.isNotEmpty()) getString(R.string.chosen, page.chosen.size) else page.of.title.ifEmpty { getString(R.string.report_untitled) }
-        cancel.visibility = if (page.chosen.isNotEmpty()) View.VISIBLE else View.GONE
+        cancel.shown = page.chosen.isNotEmpty()
         held.text = state?.let(::describe).orEmpty()
-        held.visibility = if (state == null) View.GONE else View.VISIBLE
+        held.shown = state != null
         held.append(if (state == null || state.songs == 1) "" else ", " + if (state.empty || state.full) size(state.bytes + state.missing) else getString(R.string.here_size, size(state.bytes), size(state.bytes + state.missing)))
         more.about(state, heading.text)
         art.show(page.of, state)
-        if (state == null || page.chosen.isNotEmpty()) art.visibility = View.GONE
-        if (page.chosen.isNotEmpty()) more.visibility = View.GONE
-        note.visibility = if (page.local) View.VISIBLE else View.GONE
+        if (state == null || page.chosen.isNotEmpty()) art.shown = false
+        if (page.chosen.isNotEmpty()) more.shown = false
+        note.shown = page.local
         val shown = if (page.chosen.isEmpty()) null else page.chosen.toSet() to state
         if (shown == offered) return
         offered = shown
@@ -599,13 +597,13 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         }
 
         fun show(of: Told, state: OnPhone?, absent: Boolean = false) {
-            visibility = View.VISIBLE
+            shown = true
             val cover = chosenArt(of) ?: of.cover?.let { covers[it] }
             picture.imageTintList = if (cover == null) ColorStateList.valueOf(themed(android.R.attr.textColorSecondary) and 0xFFFFFF or 0x77000000) else null
             if (cover != null) picture.setImageBitmap(cover) else picture.setImageResource(drawing(of.kind))
             picture.alpha = if (absent) 0.4f else 1f
             mark.state = state
-            mark.visibility = if (state == null) View.GONE else View.VISIBLE
+            mark.shown = state != null
             mark.contentDescription = state?.let(::describe)
             of.cover?.let { if (it !in covers && !pages.last().local) fetch(it) }
         }
@@ -851,8 +849,6 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
 
     private fun View.pad(by: Int) = setPadding(dp(by), dp(by), dp(by), dp(by))
 
-    private fun dp(size: Int) = context.dp(size)
-
     private inner class Rows : BaseAdapter() {
         var items = emptyList<Row>()
             private set
@@ -898,7 +894,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             val state = of?.let { here[it] }
             val choosing = page.chosen.isNotEmpty()
             (row.getChildAt(3) as CheckBox).apply {
-                visibility = if (of != null && choosing) View.VISIBLE else View.GONE
+                shown = of != null && choosing
                 isChecked = of != null && of in page.chosen
                 jumpDrawablesToCurrentState() // The row may have been of another song.
             }
@@ -916,14 +912,14 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
                 is Row.Compare -> getString(R.string.report_compare)
                 is Row.Item -> listOfNotNull(about(item.told), state?.takeIf { it.songs > 1 || it.waiting > 0 || !it.full && !it.empty }?.let(::describe)).joinToString(" · ")
             }
-            second.visibility = if (second.text.isEmpty()) View.GONE else View.VISIBLE
+            second.shown = second.text.isNotEmpty()
             // Cannot be heard for now.
             val absent = page.local && state != null && state.empty
             first.setTextColor(themed(if (of == null || absent) android.R.attr.textColorSecondary else android.R.attr.textColorPrimary))
-            (row.getChildAt(0) as Art).apply { if (of == null) visibility = View.GONE else show(of, state, absent) }
+            (row.getChildAt(0) as Art).apply { if (of == null) shown = false else show(of, state, absent) }
             (row.getChildAt(2) as ImageView).apply {
                 about(state, first.text)
-                if (of == null || choosing) visibility = View.GONE
+                if (of == null || choosing) shown = false
                 setOnClickListener { if (of != null) offer(first.text, page.songs[of].orEmpty(), of) }
             }
             row.setBackgroundColor(if (of != null && of in page.chosen) tint(0x1F) else 0)
