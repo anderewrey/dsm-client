@@ -109,9 +109,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
 
     /** The size of a song whose parts are here, and what is still to download for its cover. Null if they are not here. */
     fun missing(song: NasItem): Pair<Long, List<LongRange>>? = open(song)?.use {
-        val layout = it.layout()
-        val start = minOf(ScanSync.startOf(layout.head), it.total)
-        val end = minOf(ScanSync.endOf(it.total), layout.tail)
+        val (start, end) = ScanSync.ends(it.layout(), it.total)
         it.total to listOf(0L to start, end to it.total).map { (from, to) -> it.here(from) until to }.filter { range -> !range.isEmpty() }
     }
 
@@ -425,7 +423,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
             val kind = ByteArray(8)
             if (read(0, minOf(8, total).toInt(), kind) && String(kind, 4, 4, Charsets.ISO_8859_1) == "ftyp") return size
             val layout = layout()
-            for ((from, to) in listOf(0L to layout.head, minOf(ScanSync.endOf(total), layout.tail) to total)) {
+            for ((from, to) in listOf(0L to layout.head, ScanSync.ends(layout, total).second to total)) {
                 val first = maxOf(from, position)
                 val part = ByteArray((minOf(to, position + size) - first).coerceAtLeast(0).toInt())
                 if (part.isNotEmpty() && read(first, part.size, part)) part.copyInto(data, (first - position).toInt())

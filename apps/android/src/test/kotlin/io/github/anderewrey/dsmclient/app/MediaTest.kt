@@ -274,6 +274,7 @@ class MediaTest {
         limit = 1_000_000
         cache.tidy(listOf(item(1), item(2)))
         assertFalse(whole(1))
+        assertTrue("nothing more to ask for the cover", cache.scan.missing(item(1))!!.second.isEmpty())
         fun covers(song: NasItem) = cache.scan.open(song)!!.use {
             val data = ByteArray(131_072)
             assertTrue(it.read(0, 131_072, data))

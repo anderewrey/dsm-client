@@ -215,6 +215,9 @@ class ScanSync(
         /** Where the end of a song of [total] bytes begins. */
         fun endOf(total: Long) = maxOf(0, total - END) / PAGE * PAGE
 
+        /** What a cover needs of a song of [total] bytes: up to the first, and from the second on. */
+        fun ends(layout: Layout, total: Long) = minOf(startOf(layout.head), total) to minOf(endOf(total), layout.tail)
+
         /** The parts to fetch once the [start] is there, without going over it. [sound] is the length of each one after the tag, 0 for none. */
         fun rest(start: Block, sound: Int): List<LongRange> {
             val total = start.total
