@@ -275,7 +275,6 @@ class MediaStore(
                 used += block.bytes.size
             }
             if (full || synchronized(file) { unsaved >= SAVE_EVERY }) save()
-            if (full) synchronized(this@MediaStore) { if (!dropped && entries[name]?.whole == true) whole(name) }
         }
 
         /** The map tells of a block only once its bytes are on disk, and the song is whole only once the map tells so. */
@@ -296,7 +295,10 @@ class MediaStore(
                     synchronized(file) { unsaved += blocks } // The phone may have room later.
                     throw e
                 }
-                if (map.bytes() == total) entry.whole = true
+                if (map.bytes() == total && !entry.whole) {
+                    entry.whole = true
+                    whole(name)
+                }
             }
         }
 

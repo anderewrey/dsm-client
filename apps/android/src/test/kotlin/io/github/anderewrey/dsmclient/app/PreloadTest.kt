@@ -178,6 +178,18 @@ class PreloadTest {
         assertArrayEquals(songs.getValue("music_1"), bytes(1))
     }
 
+    @Test fun `a song that a player has open is not told whole while its end cannot be kept`() {
+        add(1)
+        val player = cache.media.keep(item(1), songs.getValue("music_1").size.toLong())!!
+        val full = temp.root.resolve("media/${item(1).version}.map.new")
+        before = { _, at -> if (at == 400_000L) full.mkdir() }
+        val preload = preload()
+        preload.run()
+        assertEquals("one song failed", 1, preload.failed)
+        full.delete()
+        player.release()
+    }
+
     @Test fun `a song cleared keeps its tags and its cover, and does not come back`() {
         add(1)
         preload().run()

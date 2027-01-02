@@ -294,7 +294,7 @@ class Preload(
                     return Got.WHOLE
                 }
                 if (media?.dropped == true) return Got.WHOLE
-                val from = media.let { if (it == null) 0L else it.missing(0) ?: return Got.WHOLE }
+                val from = media.let { if (it == null) 0L else it.missing(0) ?: if (store.hasWhole(song)) return Got.WHOLE else throw IOException("not kept") }
                 if (ends) return Got.STOPPED
                 if (later(first)) return Got.LATER
                 if (busy()) {

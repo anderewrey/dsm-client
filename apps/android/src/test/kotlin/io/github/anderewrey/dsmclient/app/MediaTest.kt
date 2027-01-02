@@ -468,4 +468,15 @@ class MediaTest {
         val longest = longestWait { store.leave(null, Long.MAX_VALUE) { Thread.sleep(40); true } }
         assertTrue("waited $longest ms", longest < 400)
     }
+
+    @Test fun `a song whole only at a later try gives up its parts`() {
+        cache.scan.add(item(1), 1000, listOf(Piece(0, ByteArray(500))))
+        val media = store.keep(item(1), 1000)!!
+        val full = temp.root.resolve("media/${item(1).version}.map.new").apply { mkdir() } // The map cannot be written.
+        assertTrue(runCatching { media.write(0, Block(ByteArray(1000), 1000)) }.isFailure)
+        full.delete()
+        media.release()
+        assertTrue(store.hasWhole(item(1)))
+        assertEquals("nothing twice", 0, cache.scan.used)
+    }
 }
