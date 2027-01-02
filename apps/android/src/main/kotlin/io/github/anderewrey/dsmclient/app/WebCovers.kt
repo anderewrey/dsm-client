@@ -41,8 +41,8 @@ data class Found(val id: String, val title: String, val artist: String, val year
     /** How near it is: this name by this artist, else another name by them, else this name by somebody. Null for none of the three. */
     fun rank(album: Sought): Int? {
         val named = " ${words(album.plain).joinToString(" ")} " in " ${words(title).joinToString(" ")} "
-        val by = (words(album.artist) - "the").any { it in words(artist) }
-        return if (named && (by || album.artist.isEmpty())) 0 else if (by || album.artist.isEmpty()) 1 else if (named) 2 else null
+        val by = album.artist.isEmpty() || (words(album.artist) - "the").any { it in words(artist) }
+        return if (named && by) 0 else if (by) 1 else if (named) 2 else null
     }
 }
 
@@ -99,30 +99,25 @@ class WebCovers(
     fun large(of: Found): ByteArray = image(of, 1200) ?: image(of, 500) ?: throw IOException("Cover Art Archive: no image any more")
 
     private fun ask(query: String, first: Boolean): List<Found> {
-        if (!first) return ask(query) { while (firsts > 0) noneFirst.await() }
-        turn.withLock { firsts++ }
-        try {
-            return ask(query) {}
-        } finally {
-            turn.withLock { if (--firsts == 0) noneFirst.signalAll() }
-        }
-    }
-
-    private fun ask(query: String, others: () -> Unit): List<Found> {
         val url = "https://musicbrainz.org/ws/2/release-group".toHttpUrl().newBuilder()
             .addQueryParameter("query", query).addQueryParameter("fmt", "json").addQueryParameter("limit", "$ASKED").build()
-        repeat(TRIES) { time ->
-            takeTurn(others)
-            val (status, body) = get(url.toString(), "search" + if (time > 0) ", try ${time + 1}" else "")
-            if (status == 200) return read(String(body))
-            // Too many requests, mostly of everybody together: it then says to come back after one second, which is the next turn.
-            if (status != 503 && status != 429) throw IOException("MusicBrainz: HTTP $status")
+        if (first) turn.withLock { firsts++ }
+        try {
+            repeat(TRIES) { time ->
+                takeTurn(first)
+                val (status, body) = get(url.toString(), "search" + if (time > 0) ", try ${time + 1}" else "")
+                if (status == 200) return read(String(body))
+                // Too many requests, mostly of everybody together: it then says to come back after one second, which is the next turn.
+                if (status != 503 && status != 429) throw IOException("MusicBrainz: HTTP $status")
+            }
+        } finally {
+            if (first) turn.withLock { if (--firsts == 0) noneFirst.signalAll() }
         }
         throw IOException("MusicBrainz is busy")
     }
 
-    private fun takeTurn(others: () -> Unit) = turn.withLock {
-        others()
+    private fun takeTurn(first: Boolean) = turn.withLock {
+        if (!first) while (firsts > 0) noneFirst.await()
         askedAt?.let { last -> (last + EVERY_MS - now()).let { if (it > 0) pause(it) } }
         askedAt = now()
     }
@@ -131,8 +126,9 @@ class WebCovers(
         val groups = JSONObject(answer).getJSONArray("release-groups")
         List(groups.length()) { n ->
             val group = groups.getJSONObject(n)
-            val credit = group.optJSONArray("artist-credit")
-            val artist = (0 until (credit?.length() ?: 0)).joinToString("") { credit!!.getJSONObject(it).run { optString("name") + optString("joinphrase") } }
+            val artist = group.optJSONArray("artist-credit")?.let { credit ->
+                (0 until credit.length()).joinToString("") { credit.getJSONObject(it).run { optString("name") + optString("joinphrase") } }
+            }.orEmpty()
             Found(group.getString("id"), group.getString("title"), artist, group.optString("first-release-date").take(4))
         }
     } catch (e: org.json.JSONException) {
@@ -156,10 +152,10 @@ class WebCovers(
         }
     }
 
-    companion object {
+    private companion object {
         const val MOST = 8
-        private const val ASKED = 25
-        private const val TRIES = 20
-        private const val EVERY_MS = 1100L
+        const val ASKED = 25
+        const val TRIES = 20
+        const val EVERY_MS = 1100L
     }
 }
