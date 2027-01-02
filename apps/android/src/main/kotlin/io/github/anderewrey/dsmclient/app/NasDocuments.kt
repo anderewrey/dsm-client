@@ -43,7 +43,7 @@ class NasDocuments : DocumentsProvider() {
         AppLog.init(context!!)
         NasLibrary.refresh(context!!)
         NasLibrary.catalog(context!!)?.let { songs ->
-            val items = songs.children(parent.id.removePrefix(ROOT).let { if (it.isEmpty()) "" else "/$it" })
+            val items = songs.children(if (parent.id == ROOT) "" else parent.id)
             AppLog.add("documents: ${items?.size} items from the phone for $callingPackage")
             return@NasTree items ?: throw FileNotFoundException("not on the NAS any more")
         }
@@ -156,12 +156,12 @@ class NasDocuments : DocumentsProvider() {
         if (mode != "r") throw FileNotFoundException("read only")
         val item = find(documentId)
         if (item.folder) throw FileNotFoundException("not a song")
-        if (item.key.isEmpty() || item.mime.startsWith("image/")) {
-            val what = if (item.key.isEmpty()) "there is none" else "${File(item.key).length() / 1000} KB"
+        if (item.mime.startsWith("image/")) {
+            val image = if (item.key.isEmpty()) null else File(item.key)
+            val what = if (image == null) "there is none" else "${image.length() / 1000} KB"
             AppLog.add("covers: $callingPackage opens the one of #${ScanStore.hash(documentId.substringBeforeLast('/'))}: $what")
+            return ParcelFileDescriptor.open(image ?: throw FileNotFoundException("no cover yet"), ParcelFileDescriptor.MODE_READ_ONLY)
         }
-        if (item.key.isEmpty()) throw FileNotFoundException("no cover yet")
-        if (item.mime.startsWith("image/")) return ParcelFileDescriptor.open(File(item.key), ParcelFileDescriptor.MODE_READ_ONLY)
         val song = item.key
         val silent = absent(item)
         val caller = callingPackage
@@ -236,7 +236,7 @@ class NasDocuments : DocumentsProvider() {
 
             private fun <T> attempt(work: () -> T): T {
                 val start = SystemClock.elapsedRealtime()
-                if (SharedNas.reading.get() == 0) SharedNas.readingSince = SystemClock.elapsedRealtime()
+                if (SharedNas.reading.get() == 0) SharedNas.readingSince = start
                 SharedNas.reading.incrementAndGet()
                 try {
                     return work()
