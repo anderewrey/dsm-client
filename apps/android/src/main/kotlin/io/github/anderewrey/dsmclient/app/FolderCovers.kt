@@ -128,20 +128,22 @@ class FolderCovers(
         log("covers: folder #$name: ${answer ?: "no id"}")
         // Not listed, maybe while the NAS indexes: what is here stays.
         if (answer == null) return null
-        for (extension in KINDS.values) File(home, "$name.$extension").delete()
+        // Nothing leaves before what replaces it is on disk.
         home.mkdirs()
         val none = File(home, "$name.$NONE")
         val mime = answer.mime
         if (mime == null) {
             none.writeText("")
             none.setLastModified(now())
+            for (extension in KINDS.values) File(home, "$name.$extension").delete()
             return null
         }
-        none.delete()
         val new = File(home, "$name.new")
         new.writeBytes(answer.bytes)
         val file = File(home, "$name.${KINDS.getValue(mime)}")
+        for (extension in KINDS.values - file.extension) File(home, "$name.$extension").delete()
         if (!new.renameTo(file)) throw FileNotFoundException("not saved")
+        none.delete()
         file.setLastModified(now())
         return Cover(file, mime)
     }

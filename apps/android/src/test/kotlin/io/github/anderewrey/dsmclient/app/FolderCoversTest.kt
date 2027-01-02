@@ -75,6 +75,15 @@ class FolderCoversTest {
         }
     }
 
+    @Test fun `a cover stays when a full phone cannot take the new one`() {
+        val old = covers().look()!!.file
+        time += 25 * 3_600_000
+        temp.root.resolve("${old.nameWithoutExtension}.new").mkdir() // Cannot be written.
+        covers().look()
+        later()
+        assertTrue("the cover is still there", old.exists())
+    }
+
     @Test fun `nothing asked for a folder without an id`() {
         assertNull(covers().of("D/x") { null })
         assertTrue(asked.isEmpty())
