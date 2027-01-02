@@ -115,7 +115,7 @@ class ScanAhead(
     }
 
     private fun reset() {
-        end()
+        if (started) log("scan: ends, $opened songs in ${(lastAt - firstAt) / 100 / 10.0} s, ${bytes / 100_000 / 10.0} MB downloaded, $remembered songs were in memory already")
         started = false
         scanned = false
         opened = 0
@@ -130,11 +130,6 @@ class ScanAhead(
     @Synchronized
     private fun endIfIdle() {
         if (started && now() - lastAt >= idleMs) reset()
-    }
-
-    private fun end() {
-        if (!started) return
-        log("scan: ends, $opened songs in ${(lastAt - firstAt) / 100 / 10.0} s, ${bytes / 100_000 / 10.0} MB downloaded, $remembered songs were in memory already")
     }
 
     private fun mayPrepare() = open.none { it.playing } && allowed()

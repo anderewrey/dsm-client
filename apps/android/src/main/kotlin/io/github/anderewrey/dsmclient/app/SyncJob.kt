@@ -137,13 +137,13 @@ class SyncJob : JobService() {
             if (runs.going || !shown && scheduler.getPendingJob(JOB) != null) return
             val catalog = NasLibrary.catalog(context)
             val store = NasLibrary.store(context) ?: return
-            val left = catalog?.files?.count(store::wants)
             if (catalog != null && !ScanSync.needed(catalog.files, store, NasLibrary.cache(context)?.scanLimit ?: 0)) {
                 if (shown && catalog.files.any(store::lacks)) NasLibrary.lastEnd = ScanSync.End.FULL
                 return
             }
             NasLibrary.lastEnd = null
-            schedule(context, JOB, SyncJob::class.java, shown, ScanSync.estimate((left ?: 1000).coerceAtLeast(1)), "sync")
+            val left = catalog?.files?.count(store::wants) ?: 1000
+            schedule(context, JOB, SyncJob::class.java, shown, ScanSync.estimate(left.coerceAtLeast(1)), "sync")
         }
 
         /** Has Android start [service] once the network is one that the user allows. [bytes] is about what it downloads. */

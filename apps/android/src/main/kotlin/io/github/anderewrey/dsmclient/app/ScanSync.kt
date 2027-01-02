@@ -91,9 +91,8 @@ class ScanSync(
 
     /** Returns once every song of [songs] was tried, or when it cannot go on: no room, or no answer any more. */
     fun run(songs: List<NasItem>): End {
-        val wanted = songs.filter(store::wants)
-        // Then what is missing of the others.
-        val todo = wanted + songs.filter { !store.wants(it) && store.lacks(it) }
+        // Those never prepared, then what is missing of the others.
+        val todo = songs.filter(store::lacks).partition(store::wants).let { (new, others) -> new + others }
         val next = AtomicInteger()
         val again = ConcurrentLinkedQueue<NasItem>() // Those that failed, tried again at the end.
         val lost = AtomicInteger() // In a row.
