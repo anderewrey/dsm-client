@@ -4,7 +4,7 @@
 //! A made-up collection that real players can scan, show and play: MP3 files with tags and covers, tones that tell the song and
 //! the second, no two places alike. Tests can make the NAS fail while a player reads them.
 
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -14,6 +14,31 @@ use crate::{Reply, Request};
 /// 320 kbit/s at 44.1 kHz.
 const FRAME: usize = 1044;
 const FRAMES_PER_SECOND: f64 = 44_100.0 / 1152.0;
+
+/// As many songs as the collection of the author, ten per album and ten albums per artist, in `/music/Large`.
+const MANY: usize = 7600;
+
+/// The file of each of them: 3 s, without a cover.
+static SMALL: LazyLock<Vec<u8>> = LazyLock::new(|| mp3("Small", &[], 3, 1));
+
+/// Their list, as the NAS tells it.
+static LARGE: LazyLock<Vec<Value>> = LazyLock::new(|| {
+    (0..MANY)
+        .map(|n| {
+            let (artist, album) = (format!("Artist {:02}", n / 100), format!("Album {:03}", n / 10));
+            let title = format!("Title {n:04}");
+            json!({
+                "id": format!("music_many_{n}"), "path": format!("/music/Large/{artist}/{album}/{title}.mp3"), "title": title, "type": "file",
+                "additional": {
+                    "song_audio": {"bitrate": 320_000, "channel": 2, "codec": "mp3", "container": "mp3",
+                        "duration": 3, "filesize": SMALL.len(), "frequency": 44_100},
+                    "song_tag": {"album": album, "album_artist": artist, "artist": artist, "comment": "",
+                        "composer": "", "disc": 0, "genre": "", "track": n % 10 + 1, "year": 0},
+                },
+            })
+        })
+        .collect()
+});
 
 struct Song {
     id: String,
@@ -48,6 +73,8 @@ struct State {
     speed: u64,
     /// As while the NAS indexes its songs again.
     empty: bool,
+    /// With [`MANY`] songs more.
+    many: bool,
     /// As if no folder had an image.
     bare: bool,
     /// The parts of songs asked for: id, first byte, last byte.
@@ -86,6 +113,7 @@ impl Music {
                 delay: Duration::ZERO,
                 speed: 0,
                 empty: false,
+                many: false,
                 bare: false,
                 streams: Vec::new(),
             }),
@@ -95,12 +123,20 @@ impl Music {
     /// The answer to a request about the music, or `None` for the others.
     pub(crate) fn reply(&self, request: &Request) -> Option<Reply> {
         let (id, method) = (request.param("id"), request.param("method"));
+        let many = self.state.lock().unwrap().many;
+        if many && let Some(reply) = large(request) {
+            return Some(reply);
+        }
         match (request.path.rsplit('/').next()?, method) {
             ("folder.cgi", "list") => Some(self.folder(request)),
             ("song.cgi", "list") => {
-                let empty = self.state.lock().unwrap().empty;
-                let songs = self.songs.iter().filter(|_| !empty);
-                let songs = songs.map(Song::json).collect();
+                let (empty, many) = {
+                    let state = self.state.lock().unwrap();
+                    (state.empty, state.many)
+                };
+                let songs = self.songs.iter().filter(|_| !empty).map(Song::json);
+                let more = LARGE.iter().filter(|_| many).cloned();
+                let songs = songs.chain(more).collect();
                 Some(page(request, "songs", songs, json!({})))
             }
             ("stream.cgi", "stream") => {
@@ -136,7 +172,7 @@ impl Music {
         }
     }
 
-    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&kb_s=…&songs=all|none&covers=all|none`,
+    /// The orders of a test, never failing themselves: `/control/set?failure=none|down|silent&delay_ms=…&kb_s=…&songs=all|none|many&covers=all|none`,
     /// `/control/streams` (what was asked since the last time), `/control/file?id=…`.
     pub(crate) fn control(&self, request: &Request) -> Option<Reply> {
         let mut state = self.state.lock().unwrap();
@@ -155,8 +191,9 @@ impl Music {
                     state.speed = speed;
                 }
                 match request.param("songs") {
-                    "all" => state.empty = false,
+                    "all" => (state.empty, state.many) = (false, false),
                     "none" => state.empty = true,
+                    "many" => state.many = true,
                     _ => {}
                 }
                 match request.param("covers") {
@@ -190,9 +227,12 @@ impl Music {
                 .rsplit_once('/')
                 .is_some_and(|(parent, _)| parent == path)
         };
-        let folders = self.folders.iter().filter(|f| inside(&f.path)).map(|f| {
-            let title = f.path.rsplit('/').next();
-            json!({"id": f.id, "is_personal": false, "path": f.path, "title": title, "type": "folder"})
+        let many = self.state.lock().unwrap().many && id.is_empty();
+        let large = many.then_some(("dir_large", "/music/Large"));
+        let folders = self.folders.iter().map(|f| (&*f.id, &*f.path));
+        let folders = folders.filter(|f| inside(f.1)).chain(large).map(|(id, path)| {
+            let title = path.rsplit('/').next();
+            json!({"id": id, "is_personal": false, "path": path, "title": title, "type": "folder"})
         });
         let songs = self.songs.iter().filter(|s| inside(&s.path));
         let items = folders.chain(songs.map(Song::json)).collect();
@@ -215,6 +255,42 @@ impl Music {
             content_range: format!("bytes {first}-{last}/{total}"),
             ..file("audio/mpeg", &song.file[first as usize..=last as usize])
         }
+    }
+}
+
+/// What is asked of the [`MANY`] songs alone, or of every album and artist.
+fn large(request: &Request) -> Option<Reply> {
+    let (id, method) = (request.param("id"), request.param("method"));
+    match (request.path.rsplit('/').next()?, method) {
+        ("stream.cgi", "stream") if id.starts_with("music_many_") => {
+            let total = SMALL.len() as u64;
+            let (first, last) = request.range.unwrap_or((0, total));
+            let last = last.min(total - 1);
+            Some(Reply {
+                status: 206,
+                content_range: format!("bytes {first}-{last}/{total}"),
+                ..file("audio/mpeg", &SMALL[first as usize..=last as usize])
+            })
+        }
+        ("album.cgi", "list") => {
+            let albums = (0..MANY / 10).map(|n| {
+                json!({"name": format!("Album {n:03}"), "album_artist": format!("Artist {:02}", n / 10), "artist": "",
+                    "display_artist": format!("Artist {:02}", n / 10), "year": 0})
+            });
+            Some(page(request, "albums", albums.collect(), json!({})))
+        }
+        ("artist.cgi", "list") => {
+            let artists = (0..MANY / 100).map(|n| json!({"name": format!("Artist {n:02}")}));
+            Some(page(request, "artists", artists.collect(), json!({})))
+        }
+        ("folder.cgi", "list") if id == "dir_large" => {
+            let folders = (0..MANY / 100).map(|n| {
+                let (title, path) = (format!("Artist {n:02}"), format!("/music/Large/Artist {n:02}"));
+                json!({"id": format!("dir_large_{n}"), "is_personal": false, "path": path, "title": title, "type": "folder"})
+            });
+            Some(page(request, "items", folders.collect(), json!({"id": id})))
+        }
+        _ => None,
     }
 }
 
@@ -420,6 +496,30 @@ mod tests {
         let songs = body(&get(&music, "song.cgi", &last, None));
         assert_eq!(songs["data"]["total"], 12);
         assert_eq!(songs["data"]["songs"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_large_collection_when_asked() {
+        let music = Music::new();
+        let set = |songs| music.control(&request("/control/set".into(), &[("songs", songs)], None));
+        let total =
+            |path, params: &[_]| body(&get(&music, path, params, None))["data"]["total"].clone();
+        set("many");
+        let last = [("method", "list"), ("offset", "7000"), ("limit", "1000")];
+        assert_eq!(total("song.cgi", &last), MANY + 12);
+        assert_eq!(
+            total("folder.cgi", &[("method", "list"), ("limit", "10")]),
+            2
+        );
+        let large = [("method", "list"), ("id", "dir_large"), ("limit", "10")];
+        assert_eq!(total("folder.cgi", &large), MANY / 100);
+        let song = [("method", "stream"), ("id", "music_many_7599")];
+        assert_eq!(
+            get(&music, "stream.cgi", &song, Some((10, 19))).body,
+            SMALL[10..20]
+        );
+        set("all");
+        assert_eq!(total("song.cgi", &last), 12);
     }
 
     #[test]

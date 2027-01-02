@@ -43,6 +43,8 @@ object Nas {
     fun works(delayMs: Int = 0) = run { order("set?failure=none&songs=all&covers=all&delay_ms=$delayMs&kb_s=0") }
     /** No image for any folder: those inside the songs stay. */
     fun losesItsCovers() = run { order("set?covers=none") }
+    /** 7600 songs more, in `/Large`. */
+    fun hasManySongs() = run { order("set?songs=many") }
     fun losesItsSongs() = run { order("set?songs=none") }
 
     /** Null for the one of [Phone.logsIn]. */
