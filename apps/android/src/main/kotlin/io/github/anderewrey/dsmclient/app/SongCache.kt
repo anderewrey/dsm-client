@@ -67,7 +67,7 @@ class SongCache(
     @Synchronized
     fun clear(unused: MediaStore.Unused) = media.remove(unused)
 
-    private fun free(bytes: Long, limit: Long, song: NasItem, playedBefore: Long): Boolean {
+    private fun free(bytes: Long, limit: Long, song: NasItem?, playedBefore: Long): Boolean {
         if (used + bytes <= limit) return true
         val missing = { used + bytes > limit - limit / 10 }
         scan.trim(Long.MAX_VALUE, missing)
@@ -82,10 +82,7 @@ class SongCache(
         scan.clean(songs)
         scan.trim(now() - SCAN_MS)
         val limit = limit
-        if (used <= limit) return
-        val missing = { used > limit - limit / 10 }
-        media.leave(null, Long.MAX_VALUE, missing)
-        scan.leave(0, limit - media.used)
+        if (!free(0, limit, null, Long.MAX_VALUE)) scan.leave(0, limit - media.used)
     }
 
     /** Everything leaves. What was scanned is still known. */

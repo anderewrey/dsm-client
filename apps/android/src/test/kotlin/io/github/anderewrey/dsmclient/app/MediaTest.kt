@@ -381,4 +381,35 @@ class MediaTest {
     private companion object {
         const val PLAYING = 500L
     }
+
+    @Test fun `over the limit, the places of a scan just done leave before a song played`() {
+        cache.scan.add(item(1), 1_000_000, listOf(Piece(0, ByteArray(131_072)), Piece(300_000, ByteArray(200_000))))
+        cache.scan.scanned(item(1))
+        val media = store.keep(item(3), 100_000)!!
+        for (index in 0L until 50) media.write(index, Block(ByteArray(1000), 100_000))
+        media.release()
+        time += 60_000
+        limit = 300_000
+        cache.tidy(listOf(item(1), item(3)))
+        assertEquals("the song played stays", 50_000, store.used)
+        assertEquals("the places leave", 131_072.0, cache.scan.used.toDouble(), 100.0)
+    }
+
+    @Test fun `parts that came back just before a crash are counted once`() {
+        fun add() = cache.scan.add(item(1), 1_000_000, listOf(Piece(0, ByteArray(131_072))))
+        add()
+        temp.root.resolve("scan/${item(1).version}.gone").createNewFile() // Killed in add(), between the parts and the mark.
+        open()
+        cache.scan.played(item(1))
+        add()
+        assertEquals(temp.root.resolve("scan").listFiles()!!.sumOf { it.length() }, cache.scan.used)
+    }
+
+    @Test fun `parts that could not be cut are counted as they are`() {
+        cache.scan.add(item(1), 1_000_000, listOf(Piece(0, ByteArray(131_072)), Piece(300_000, ByteArray(200_000))))
+        cache.scan.scanned(item(1))
+        temp.root.resolve("scan/${item(1).version}.start/x").mkdirs()
+        cache.scan.trim(Long.MAX_VALUE)
+        assertEquals(temp.root.resolve("scan/${item(1).version}.part").length(), cache.scan.used)
+    }
 }

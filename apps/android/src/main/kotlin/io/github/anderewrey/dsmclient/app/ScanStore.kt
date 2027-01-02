@@ -63,6 +63,11 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
                 else -> file.delete() // Interrupted while writing.
             }
         }
+        // Parts that came back just before a crash.
+        for ((name, entry) in entries.toMap()) if (entry.gone && entry.size > 0) {
+            file(name, GONE).delete()
+            put(name) { it.copy(gone = false) }
+        }
         for ((name, file) in ends) {
             if (has(name)) put(name) { it.copy(size = it.size + file.length(), end = End.entries.first { it.kind == file.extension }) } else file.delete()
         }
@@ -266,10 +271,11 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
                 val file = file(name, FULL)
                 val before = file.length()
                 RandomAccessFile(file, "rw").use { it.setLength(minOf(before, startEnd(it))) }
-                val left = file(name, START)
-                if (!file.renameTo(left)) continue
+                val start = file(name, START)
+                val renamed = file.renameTo(start)
+                val left = if (renamed) start else file
                 left.setLastModified(entry.usedAt)
-                put(name) { it.copy(size = it.size - before + left.length(), full = false) }
+                put(name) { it.copy(size = it.size - before + left.length(), full = !renamed) }
             } catch (e: IOException) {
                 delete(name)
             }
