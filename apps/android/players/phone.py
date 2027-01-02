@@ -106,6 +106,22 @@ def describe(title, nodes=True):
     print(f"PICTURE {title.replace(' ', '_')} {base64.b64encode(jpg).decode()}", flush=True)
 
 
+def shows(at, color, seconds=10):
+    """Whether the screen has about this color there, by the end of the wait. JPEG changes it a little."""
+    end = time.time() + seconds
+    while True:
+        # Width, height, format, color space, then 4 bytes for each dot.
+        raw = adb("exec-out", "screencap", text=False)
+        width = int.from_bytes(raw[:4], "little")
+        start = 16 + 4 * (at[1] * width + at[0])
+        got = tuple(raw[start:start + 3])
+        same = len(got) == 3 and all(abs(a - b) < 40 for a, b in zip(got, color))
+        if same or time.time() > end:
+            print(f"  color at {at}: {got}", flush=True)
+            return same
+        time.sleep(1)
+
+
 def playing(package):
     """What the media session of the player says: (state, position in ms by now, title), or None without a session."""
     found = None

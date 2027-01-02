@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Plays one scenario with a real player on DSM Audio, as a person would, and tells what happened.
 
-python3 play.py <package> <url of mock-nas>: run.sh does the rest. Nothing is a pass or a failure here: players differ, and the
-lines RESULT say how.
+python3 play.py <package> <url of mock-nas>: run.sh does the rest. Players differ, and the lines RESULT say how: that is not a pass or a
+failure. Only what the lines CHECK say is: with one that fails, this script fails.
 """
 import hashlib
 import json
@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import zlib
 
 import phone as p
 
@@ -22,7 +23,7 @@ APP = "io.github.anderewrey.dsmclient"
 PKG, NAS = sys.argv[1], sys.argv[2]
 # Everything in turn, or only a part, so that several phones can share the work: "minimal" (does it show the songs, and play
 # one?), "basics" (and the next), "cuts" and "long" (the network goes early in a song),
-# "cover" (one comes for a folder while its song plays),
+# "cover" (one is found for a folder without one: Musicolet must show it),
 # "returns" and "slow" (and comes back, or only slows), "waits" (pause
 # and next while it is gone), 0 to 3 (one of the choices).
 PART = os.environ.get("PART", "everything")
@@ -31,6 +32,15 @@ CHOICES = ["Refuse to open it", "Open it without its sound", "Play its start, th
 
 def result(what, value):
     print(f"RESULT {PKG} | {what} | {value}", flush=True)
+
+
+FAILED = []
+
+
+def check(what, holds):
+    print(f"CHECK {PKG} | {what} | {'yes' if holds else 'FAILED'}", flush=True)
+    if not holds:
+        FAILED.append(what)
 
 
 def nas(order):
@@ -489,9 +499,14 @@ def short(text):
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+BLUE = (0, 0, 255)
+
+
 def image(color, side):
-    return subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c={color}:s={side}x{side}", "-frames:v", "1", "-f", "mjpeg", "-"],
-                          check=True, capture_output=True).stdout
+    """A PNG of one color."""
+    part = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    row = b"\0" + bytes(color) * side
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(row * side)) + part(b"IEND", b"")
 
 
 def found():
@@ -500,7 +515,7 @@ def found():
     texts = lambda *those: b"".join(map(utf, those))
     told = struct.pack(">ii", 1, 1) + utf("/Songs") + struct.pack(">q", int(float(p.sh("date +%s")) * 1000)) + struct.pack(">i", 1)
     told += texts("/Songs", "Test album", "Test artist", "FOUND") + b"\0\1" + texts("no-such-album", "Another album", "Test artist", "1999")
-    as_app({"nas/NAS/bare/list": told, f"nas/NAS/bare/{short('/Songs')}.image": image("blue", 250)})
+    as_app({"nas/NAS/bare/list": told, f"nas/NAS/bare/{short('/Songs')}.image": image(BLUE, 250)})
 
 
 def scan(kind):
@@ -518,22 +533,34 @@ def scan(kind):
 
 
 def cover():
-    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One is found on the web after the scan: who shows it, when?"""
+    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One is found on the web after the scan, nobody approves it:
+    who shows it, when? Musicolet must, in its list and while it plays: that is checked."""
+    must = PLAYERS[PKG] is musicolet
+    # In the list, left of the title. Where the cover is while a song plays.
+    thumb = lambda n: (104, p.find(f"^Song {n:02d}$").middle[1])
+    playing = (540, 700)
+
     def look(what, mark):
-        lines = [l for l in app_log(mark)[0] if PKG in l or "covers:" in l]
+        """How many times it was opened since [mark], and the next mark."""
+        lines, end = app_log(mark)
         asked = [l for l in lines if re.search(r"\.(jpe?g|png)|covers:", l)]
-        result(f"folder.jpg, {what}", f"opened {sum('folder.jpg' in l and 'opened in' in l for l in asked)} times")
+        opened = sum(f"covers: {PKG} opens the one of" in l and l.endswith("KB") for l in asked)
+        result(f"folder.jpg, {what}", f"opened {opened} times")
         print("\n".join("APP " + l[:220] for l in asked[:12] + ["..."] + asked[-4:]))
         p.describe(what, nodes=False)
-        return app_log(0)[1]
+        return opened, end
 
-    def plays(n, what, mark):
+    def plays(n, mark):
         to_list()
         song(n)
         time.sleep(6)
-        return look(f"song {n}, {what}", mark)
+        opened, mark = look(f"song {n} plays", mark)
+        if must:
+            check(f"song {n} plays: the cover is opened", opened > 0)
+            check(f"song {n} plays: the cover is shown", p.shows(playing, BLUE))
+        return mark
 
-    if PLAYERS[PKG] is musicolet:
+    if must:
         # "Never" in a new installation.
         p.sh("input tap 1012 2196")
         time.sleep(1)
@@ -542,13 +569,22 @@ def cover():
         start_player()
         scan("advanced")
         start_player()
-    mark = look("scanned without a cover", 0)
+    opened, mark = look("scanned without a cover", 0)
+    if must:
+        check("no cover at first", opened == 0 and not p.shows(thumb(1), BLUE, 0))
     found()
     p.sh(f"am force-stop {PKG}")
     start_player()
-    mark = look("found on the web, new start", mark)
-    mark = plays(1, "found on the web", mark)
-    mark = plays(8, "found on the web", mark)
+    opened, mark = look("found on the web, new start", mark)
+    if must:
+        check("in the list: the cover is opened", opened > 0)
+        for n in (1, 5):
+            check(f"in the list: song {n} shows the cover", p.shows(thumb(n), BLUE))
+        check("in the list: song 2 keeps its own", not p.shows(thumb(2), BLUE, 0))
+    mark = plays(1, mark)
+    plays(8, mark)
+    if must:
+        check("the folder still waits for a yes in DSM Audio", "FOUND" in p.sh(f"cat /data/data/{APP}/no_backup/nas/*/bare/list | tr -cd '[:print:]'"))
 
 
 def main():
@@ -570,6 +606,8 @@ def main():
     lines, mark = app_log(0)
     print("\n".join("APP " + l[:220] for l in lines[-70:]))
     if not there:
+        if PART == "cover":
+            check("the songs are there", False)
         return
 
     if PART == "cover":
@@ -634,3 +672,5 @@ finally:
     network(True)
     # Not those of uiautomator, which now and then stops on a screen that moves.
     print("CRASHES", p.sh(f"logcat -d -b crash | grep -A15 -E 'Process: ({PKG}|{APP})|>>> ({PKG}|{APP})' | tail -60"))
+if FAILED:
+    sys.exit("FAILED: " + "; ".join(FAILED))

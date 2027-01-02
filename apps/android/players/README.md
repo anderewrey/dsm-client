@@ -1,14 +1,15 @@
 # Real players on DSM Audio
 
 What released open source players do with the folder of DSM Audio, in an emulator: a reference of interoperability, not a test that
-passes or fails. Each player gets the same scenario, by its screen, as from a person: choose the folder in Android's picker, scan, covers,
+passes or fails, but for one: the real Musicolet must show a cover found on the web for a folder without one, in its list and while the song plays, before
+anybody approves it. The workflow "Covers in Musicolet" checks it at each change of the code of the covers, by the colors on the screen. Each player gets the same scenario, by its screen, as from a person: choose the folder in Android's picker, scan, covers,
 play, next song, end of a song, then airplane mode with each choice of "When a song cannot be read".
 
 - `run.sh <package>`: starts `mock-nas`, logs DSM Audio in, runs `play.py`. Needs what `emulator/test.sh` needs, and the player installed.
 - `play.py`: the scenario, and how each player is given a folder. Its `RESULT` lines are the result.
 - `phone.py`: the screen, the taps, and what Android says is playing.
 - The workflow "Players" runs it on GitHub, one phone for each player. A push plays `minimal` (the songs show, one plays): about 4 minutes.
-  Started by hand, it offers the other parts: `cover` (one comes for a folder while its song plays, 6 minutes), `cuts` and `long` (the network goes early in a song) 5 to 9 minutes, one choice of the
+  Started by hand, it offers the other parts: `cover` (one is found for a folder without one, 6 minutes), `cuts` and `long` (the network goes early in a song) 5 to 9 minutes, one choice of the
   airplane mode 8 to 10, everything 30 to 40. Most of it is the reading of the screens, 2 s each.
 - The APKs are downloaded for the run and never enter the repository.
   That of Musicolet stays out of the artifacts and caches too: others can take those.

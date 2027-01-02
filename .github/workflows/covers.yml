@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 anderewrey
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+# The real Musicolet must show a cover found for a folder without one: see apps/android/players, part "cover". Fails if it does not.
+name: Covers in Musicolet
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/covers.yml
+      - .github/workflows/players.yml
+      - apps/android/players/**
+      # What a player is told of a cover, and where it comes from.
+      - apps/android/src/main/kotlin/**/*Cover*.kt
+      - apps/android/src/main/kotlin/**/Bare*.kt
+      - apps/android/src/main/kotlin/**/MediaKeeper.kt
+      - apps/android/src/main/kotlin/**/Nas*.kt
+      - apps/android/src/main/kotlin/**/Pictures.kt
+
+jobs:
+  musicolet:
+    # Its copy is in a draft release, which asks for it.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/players.yml
+    with:
+      part: cover
+      players: '[{"package":"in.krosbits.musicolet"}]'

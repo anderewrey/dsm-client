@@ -12,6 +12,14 @@ on:
         type: choice
         default: minimal
         options: [minimal, basics, cover, cuts, long, returns, slow, waits, "0", "1", "2", "3", everything]
+  # By covers.yml.
+  workflow_call:
+    inputs:
+      part:
+        type: string
+      players:
+        description: Those to play, as the matrix below.
+        type: string
   push:
     paths: [.github/workflows/players.yml, apps/android/players/**]
 
@@ -70,17 +78,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - package: org.oxycblt.auxio
-            code: 75
-          - package: io.github.zyrouge.symphony
-            code: 115
-          - package: org.videolan.vlc
-            code: 13070208
-          - package: is.xyz.mpv
-            code: 48
-          - package: me.aap.fermata.auto.dear.google.why
-          - package: in.krosbits.musicolet
+        include: ${{ fromJSON(inputs.players || '[
+          {"package":"org.oxycblt.auxio","code":75},
+          {"package":"io.github.zyrouge.symphony","code":115},
+          {"package":"org.videolan.vlc","code":13070208},
+          {"package":"is.xyz.mpv","code":48},
+          {"package":"me.aap.fermata.auto.dear.google.why"},
+          {"package":"in.krosbits.musicolet"}]') }}
     env:
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:

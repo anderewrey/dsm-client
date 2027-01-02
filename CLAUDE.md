@@ -107,6 +107,8 @@ See `docs/architecture.md` for details.
 - Ask before adding a dependency outside an approved step; justify each one.
 - Keep `docs/plan.md` up to date: the plan never lives only in the chat.
   Open questions go there instead of blocking work.
+- For each bug, reproduce the faulty behaviour first: an automatic test that fails, then the correction that makes it pass. Automate as many
+  checks as possible; ask the author to try by hand only what no test can show.
 - When the DSM API behaviour is uncertain, say so and propose how to verify it
   (fixture capture or live test) instead of guessing. Record facts in `spec/` with their status.
 
