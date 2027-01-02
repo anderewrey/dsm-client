@@ -369,7 +369,6 @@ class NasDocuments : DocumentsProvider() {
         } catch (e: IOException) {
             return null
         }
-        if (File(context!!.filesDir, "no-folder-jpg").exists()) return null // TEMPORARY
         fun known() = try {
             NasCovers.of(context!!, folder)
         } catch (e: IOException) {

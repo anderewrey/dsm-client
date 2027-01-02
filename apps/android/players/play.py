@@ -10,6 +10,7 @@ import json
 import os
 import re
 import ssl
+import struct
 import subprocess
 import sys
 import time
@@ -468,20 +469,38 @@ def offline(choice):
     result(f"network back, song 7, {choice}", "; ".join(watch(20, lambda now: now[0] == "PLAYING" and now[1] > 3000 and "7" in now[2])[0]))
 
 
-def chosen():
-    """A cover for the folder Songs, where DSM Audio keeps those that the user accepts."""
-    home = f"/data/data/{APP}/no_backup/chosen-covers"
-    # Made by the app only when a first one is kept: by the address of the NAS, as its cache.
-    nas_dir = p.sh(f"ls /data/data/{APP}/shared_prefs; cat /data/data/{APP}/shared_prefs/login.xml")
-    url = re.search(r">(https://[^<]+)<", nas_dir)[1].rstrip("/")
-    short = lambda text: hashlib.sha256(text.encode()).hexdigest()[:16]
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=600x600", "-frames:v", "1", "red.jpg"], check=True)
+def as_app(files):
+    """Writes [files], by path within what DSM Audio keeps out of backups, while it is stopped. By the address of the NAS, as it does."""
+    url = re.search(r">(https://[^<]+)<", p.sh(f"cat /data/data/{APP}/shared_prefs/login.xml"))[1].rstrip("/")
+    home = f"/data/data/{APP}/no_backup"
     owner = p.sh(f"stat -c %U /data/data/{APP}").strip()
-    target = f"{home}/{short(url)}"
-    p.sh(f"mkdir -p {target}")
-    p.adb("push", "red.jpg", "/data/local/tmp/red.jpg")
-    p.sh(f"cp /data/local/tmp/red.jpg {target}/{short('/Songs')}.jpg; chown -R {owner}:{owner} /data/data/{APP}/no_backup; restorecon -R /data/data/{APP}/no_backup")
-    print("  chosen for", url, p.sh(f"ls -lR {home}"))
+    p.sh(f"am force-stop {APP}")
+    for path, content in files.items():
+        target = f"{home}/{path.replace('NAS', short(url))}"
+        with open("one", "wb") as f:
+            f.write(content)
+        p.adb("push", "one", "/data/local/tmp/one")
+        p.sh(f"mkdir -p {target.rsplit('/', 1)[0]}; cp /data/local/tmp/one {target}")
+    p.sh(f"chown -R {owner}:{owner} {home}; restorecon -R {home}")
+    print("  written", p.sh(f"ls -l {home}/*/{short(url)} {home}/nas/{short(url)}/bare"))
+
+
+def short(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def image(color, side):
+    return subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"color=c={color}:s={side}x{side}", "-frames:v", "1", "-f", "mjpeg", "-"],
+                          check=True, capture_output=True).stdout
+
+
+def found():
+    """A cover found on the web for the folder Songs, in the list "Folders without a cover": nothing approved, nothing played. See BareFolders."""
+    utf = lambda text: struct.pack(">H", len(text)) + text.encode()
+    texts = lambda *those: b"".join(map(utf, those))
+    told = struct.pack(">ii", 1, 1) + utf("/Songs") + struct.pack(">q", int(float(p.sh("date +%s")) * 1000)) + struct.pack(">i", 1)
+    told += texts("/Songs", "Test album", "Test artist", "FOUND") + b"\0\1" + texts("no-such-album", "Another album", "Test artist", "1999")
+    as_app({"nas/NAS/bare/list": told, f"nas/NAS/bare/{short('/Songs')}.image": image("blue", 250)})
 
 
 def scan(kind):
@@ -499,13 +518,12 @@ def scan(kind):
 
 
 def cover():
-    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One comes after the scan: who shows it, when?"""
+    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One is found on the web after the scan: who shows it, when?"""
     def look(what, mark):
-        lines = [l for l in app_log(mark)[0] if PKG in l]
-        asked = [l for l in lines if re.search(r"\.(jpe?g|png)", l)]
-        opened = [l for l in asked if "opened in" in l]
-        result(f"folder.jpg, {what}", f"{len(asked)} lines, {len(opened)} times opened, {len(lines)} lines in all")
-        print("\n".join("APP " + l[:220] for l in lines[:12] + ["..."] + asked[:6] + ["..."] + asked[-3:]))
+        lines = [l for l in app_log(mark)[0] if PKG in l or "covers:" in l]
+        asked = [l for l in lines if re.search(r"\.(jpe?g|png)|covers:", l)]
+        result(f"folder.jpg, {what}", f"opened {sum('folder.jpg' in l and 'opened in' in l for l in asked)} times")
+        print("\n".join("APP " + l[:220] for l in asked[:12] + ["..."] + asked[-4:]))
         p.describe(what, nodes=False)
         return app_log(0)[1]
 
@@ -515,63 +533,22 @@ def cover():
         time.sleep(6)
         return look(f"song {n}, {what}", mark)
 
-    def dsm_audio(old):
-        """As an older one, for which there is no folder.jpg, or as it is. Stopped, as by an update."""
-        p.sh(f"am force-stop {APP}; {'touch' if old else 'rm -f'} /data/data/{APP}/files/no-folder-jpg; chmod 666 /data/data/{APP}/files/no-folder-jpg")
-
-    mark = look("in the first scan", 0)
-    if PLAYERS[PKG] is not musicolet:
-        mark = plays(1, "no cover", mark)
-        chosen()
-        mark = plays(5, "a cover came", mark)
-        return
-    for value in ("^Always$", "^Never$"):
-        dsm_audio(old=True)
-        p.sh(f"am force-stop {PKG}")
-        start_player()
+    if PLAYERS[PKG] is musicolet:
         # "Never" in a new installation.
         p.sh("input tap 1012 2196")
         time.sleep(1)
-        for wanted in ("^Settings$", "^Song library and tags$", "^Use folder.jpg, cover.jpg etc files$"):
+        for wanted in ("^Settings$", "^Song library and tags$", "^Use folder.jpg, cover.jpg etc files$", "^Always$"):
             p.tap(wanted)
-        p.describe("the choices")
-        p.tap(value)
-        p.describe(f"folder.jpg {value}")
         start_player()
-        if value == "^Never$":
-            dsm_audio(old=False)
-            p.sh(f"am force-stop {PKG}")
-            start_player()
-            mark = look("Never: new start", mark)
-            mark = plays(8, "Never", mark)
-            return
-        for kind in ("normal", "advanced"):
-            scan(kind)
-            start_player()
-            mark = look(f"{kind} scan, older DSM Audio", mark)
-        mark = plays(1, "older DSM Audio", mark)
-        command("pause")
-        chosen()
-        dsm_audio(old=False)
-        p.sh("input keyevent HOME")
-        time.sleep(3)
+        scan("advanced")
         start_player()
-        mark = plays(5, "updated, Musicolet not closed", mark)
-        command("pause")
-        # As a person does from the list of recent apps.
-        p.sh("input keyevent HOME")
-        task = re.search(r"taskId=(\d+): in.krosbits", p.sh("am stack list"))
-        print("  task", task, p.sh(f"am stack remove {task[1]}") if task else "")
-        time.sleep(3)
-        print("  still alive:", p.sh(f"pidof {PKG}"))
-        start_player()
-        mark = plays(8, "swiped away", mark)
-        command("pause")
-        p.sh(f"am force-stop {PKG}")
-        start_player()
-        mark = look("closed for good, new start", mark)
-        mark = plays(10, "closed for good", mark)
-        mark = plays(1, "closed for good", mark)
+    mark = look("scanned without a cover", 0)
+    found()
+    p.sh(f"am force-stop {PKG}")
+    start_player()
+    mark = look("found on the web, new start", mark)
+    mark = plays(1, "found on the web", mark)
+    mark = plays(8, "found on the web", mark)
 
 
 def main():
