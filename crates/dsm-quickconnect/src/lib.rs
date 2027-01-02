@@ -201,7 +201,10 @@ impl Directory {
     ) -> Result<Answer, DsmError> {
         // The server's name comes from an earlier answer: the ID only goes to Synology.
         let synology = [".quickconnect.to", ".quickconnect.cn"];
-        if !synology.iter().any(|domain| server.ends_with(domain)) {
+        let is_name = server
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-.".contains(c));
+        if !is_name || !synology.iter().any(|domain| server.ends_with(domain)) {
             return Err(DsmError::Decode("directory outside of Synology".to_owned()));
         }
         let base = match &self.only {

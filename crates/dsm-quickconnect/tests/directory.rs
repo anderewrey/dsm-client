@@ -135,3 +135,10 @@ fn ids_as_people_type_them() {
         assert_eq!(QuickConnectId::parse(text), None, "{text}");
     }
 }
+
+#[tokio::test]
+async fn a_path_does_not_make_a_host_of_synology() {
+    let directory = Directory::new().unwrap();
+    let result = directory.relay(&id(), "localhost:1/.quickconnect.to").await;
+    assert!(matches!(result, Err(DsmError::Decode(_))), "{result:?}");
+}
