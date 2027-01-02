@@ -367,6 +367,20 @@ class MediaTest {
         assertTrue(files().isEmpty())
     }
 
+    @Test fun `the cache opens when no mark can be written for a whole song`() {
+        store.keep(item(1), 1000)!!.run { write(0, Block(ByteArray(1000), 1000)); release() }
+        temp.root.resolve("scan").run { deleteRecursively(); writeText("") } // No file can be created there.
+        open()
+        assertTrue(whole(1))
+    }
+
+    @Test fun `parts leave when no mark can be written for them`() {
+        cache.scan.add(item(1), 1_000_000, listOf(Piece(0, ByteArray(131_072))))
+        temp.root.resolve("scan").run { deleteRecursively(); writeText("") }
+        cache.scan.leave(0, 0)
+        assertEquals(0, cache.scan.used)
+    }
+
     @Test fun `a song that cannot be opened for a moment stays`() {
         store.keep(item(1), 1000)!!.run { write(0, Block(ByteArray(1000), 1000)); release() }
         val map = files().single { it.extension == "map" }

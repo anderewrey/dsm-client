@@ -370,8 +370,9 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
         for (kind in kinds.asList() + ENDS) file(name, kind).delete()
     }
 
+    /** Without room for it, only a restart forgets it. */
     private fun mark(name: String, kind: String) = file(name, kind).run {
-        createNewFile()
+        runCatching { createNewFile() }
         setLastModified(now())
     }
 
@@ -384,7 +385,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
 
     private fun free(name: String) {
         erase(name, FULL, START, HELD)
-        file(name, GONE).createNewFile()
+        runCatching { file(name, GONE).createNewFile() }
         put(name) { Entry(scannedAt = it.scannedAt, usedAt = it.usedAt, gone = true) }
     }
 
