@@ -63,7 +63,6 @@
     <string name="sync_stop">Stop</string>
     <string name="unread_title">When a song cannot be read</string>
     <string name="unread_help">Without a network, for a song that is not whole on this phone. Players do not all go on to the next song in the same way: try each choice, it applies at once. With “Refuse to open it”, the cover inside such a song does not show either. A song that stops while it plays ends there, except with “then read error”.</string>
-    <string name="unread">%1$s</string>
     <string name="unread_refuse">Refuse to open it</string>
     <string name="unread_silent">Open it without its sound</string>
     <string name="unread_end">Play its start, then end of file</string>

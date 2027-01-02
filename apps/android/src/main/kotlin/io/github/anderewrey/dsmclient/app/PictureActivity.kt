@@ -10,7 +10,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -115,7 +114,6 @@ class PictureActivity : Activity(), CoroutineScope by MainScope() {
     private fun tell(text: Int) {
         content.removeAllViews()
         content.addView(text(getString(text), 16f))
-        content.addView(choice(getString(R.string.cancel), first = false) { finish() }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        content.visibility = View.VISIBLE
+        content.addView(choice(getString(R.string.cancel), first = false) { finish() })
     }
 }

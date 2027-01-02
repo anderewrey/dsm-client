@@ -337,8 +337,7 @@ class MainActivity : Activity() {
     }
 
     private fun showUnread() {
-        findViewById<Button>(R.id.unread).text =
-            getString(R.string.unread, getString(NasLibrary.Sync(this).unread.label))
+        findViewById<Button>(R.id.unread).setText(NasLibrary.Sync(this).unread.label)
     }
 
     /** Read again at each failure: applies at once. */
