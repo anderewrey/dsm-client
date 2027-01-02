@@ -103,7 +103,7 @@ class MediaKeeper(
                     return
                 }
             }
-            val index = if (job.media.dropped || job.left && !job.toTheEnd || job.left && failures >= ATTEMPTS) null else job.media.missing(job.reader.place)
+            val index = if (job.media.dropped || job.left && (!job.toTheEnd || failures >= ATTEMPTS)) null else job.media.missing(job.reader.place)
             if (index == null) {
                 end(job)
                 failures = 0

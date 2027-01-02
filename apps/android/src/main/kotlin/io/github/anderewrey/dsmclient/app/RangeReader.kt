@@ -30,8 +30,8 @@ import java.util.concurrent.atomic.AtomicLong
  * later, once the song is really played: every block goes there from then on.
  *
  * A player waits about as long as [attempts] take, 27 s, for all its tries of a read together, and a last one begun after that:
- * the network may be back since the one before was. Not at all when the network
- * is gone ([cutOff]) and the song is not playing yet: the player can then turn to another one.
+ * the network may be back since the one before was. Not at all when the network is gone ([cutOff]) and the song is not playing
+ * yet: the player can then turn to another one.
  *
  * [url] gives the URL of the song; it is told when the last one failed. Called from any thread.
  */

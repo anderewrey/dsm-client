@@ -33,7 +33,7 @@ class BlockCache(private val maxBytes: Long, private val keepMs: Long, private v
         while (true) {
             val other = synchronized(this) {
                 kept[key]?.let { if (now() - it.at < keepMs) return it.block else drop(key) }
-                coming[key].also { if (it == null) coming[key] = mine }
+                coming.putIfAbsent(key, mine)
             } ?: break
             try {
                 return other.get()
