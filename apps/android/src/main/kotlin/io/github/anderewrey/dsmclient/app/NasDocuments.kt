@@ -28,6 +28,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Shows the music of the NAS as a folder in Android's file picker, so that a music player can browse it and play from it.
@@ -91,11 +92,11 @@ class NasDocuments : DocumentsProvider() {
         }
 
     override fun getDocumentType(documentId: String): String =
-        PlayerTrace.call(callingPackage, { "type of \"$documentId\"" }, { it }) { noted(documentId, "type", { it }) { find(documentId).mime } }
+        PlayerTrace.call(callingPackage, { "type of \"$documentId\"" }, { it }) { noted(documentId, "type", { it }) { looked(documentId).mime } }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
         PlayerTrace.call(callingPackage, { "about \"$documentId\", ${asked(projection)}" }, { "answered" }) {
-            noted(documentId, "type", { it.mime }) { find(documentId) }.let { item -> MatrixCursor(projection ?: COLUMNS).apply { add(item) } }
+            noted(documentId, "type", { it.mime }) { looked(documentId) }.let { item -> MatrixCursor(projection ?: COLUMNS).apply { add(item) } }
         }
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
@@ -112,6 +113,25 @@ class NasDocuments : DocumentsProvider() {
             }
             cursor
         }
+
+    private val asksTold = ConcurrentHashMap.newKeySet<String>()
+
+    /** [find], for a player that asks if an image is there: the log tells it once for each answer, as no log of the player says it. */
+    private fun looked(id: String): NasItem {
+        fun tell(answer: String) {
+            val name = id.substringAfterLast('/')
+            if (callingPackage == context!!.packageName || !IMAGE.containsMatchIn(name)) return
+            AppLog.init(context!!)
+            val told = "$callingPackage asks if $name is in #${ScanStore.hash(id.substringBeforeLast('/'))}: $answer"
+            if (asksTold.add(told)) AppLog.add("covers: $told")
+        }
+        try {
+            return find(id).also { tell(if (it.key.isEmpty()) "yes, without an image yet" else "yes") }
+        } catch (e: FileNotFoundException) {
+            tell("no")
+            throw e
+        }
+    }
 
     /** Remembers for [ExploreView] what a player asked. Not what that screen asks itself. */
     private fun <T> noted(id: String, what: String, answer: (T) -> String, work: () -> T): T {
@@ -349,6 +369,7 @@ class NasDocuments : DocumentsProvider() {
         } catch (e: IOException) {
             return null
         }
+        if (File(context!!.filesDir, "no-folder-jpg").exists()) return null // TEMPORARY
         fun known() = try {
             NasCovers.of(context!!, folder)
         } catch (e: IOException) {
@@ -375,6 +396,7 @@ class NasDocuments : DocumentsProvider() {
         const val BLOCK_SIZE = 128 * 1024
         const val KEEP_MS = 10 * 60_000L
         const val CHECK_MS = 8_000L
+        val IMAGE = Regex("\\.(jpe?g|png|webp)$", RegexOption.IGNORE_CASE)
 
         val NO_COVER = NasItem("", FolderCovers.NAME, "image/jpeg")
 

@@ -484,66 +484,94 @@ def chosen():
     print("  chosen for", url, p.sh(f"ls -lR {home}"))
 
 
+def scan(kind):
+    """Musicolet's own scan. The advanced one reads all the tags again."""
+    # Its three dots have no name.
+    p.sh("input tap 1012 2196")
+    time.sleep(1)
+    p.tap("^Scan$")
+    if kind == "advanced":
+        p.tap("#tv_advancedScan")
+        p.tap("#cb_reloadTags")
+    p.tap("#b_scanNow")
+    time.sleep(15)
+    p.describe(f"{kind} scan", nodes=False)
+
+
 def cover():
-    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One comes while song 1 plays: who shows it, when?"""
+    """The folder Songs has no cover, and songs 1, 5, 8 and 10 none inside them. One comes after the scan: who shows it, when?"""
     def look(what, mark):
-        asked = [l for l in app_log(mark)[0] if "folder.jpg" in l]
-        result(f"asks for folder.jpg, {what}", len(asked))
-        print("\n".join("APP " + l[:220] for l in asked[-6:]))
+        lines = [l for l in app_log(mark)[0] if PKG in l]
+        asked = [l for l in lines if re.search(r"\.(jpe?g|png)", l)]
+        opened = [l for l in asked if "opened in" in l]
+        result(f"folder.jpg, {what}", f"{len(asked)} lines, {len(opened)} times opened, {len(lines)} lines in all")
+        print("\n".join("APP " + l[:220] for l in lines[:12] + ["..."] + asked[:6] + ["..."] + asked[-3:]))
         p.describe(what, nodes=False)
         return app_log(0)[1]
 
+    def plays(n, what, mark):
+        to_list()
+        song(n)
+        time.sleep(6)
+        return look(f"song {n}, {what}", mark)
+
+    def dsm_audio(old):
+        """As an older one, for which there is no folder.jpg, or as it is. Stopped, as by an update."""
+        p.sh(f"am force-stop {APP}; {'touch' if old else 'rm -f'} /data/data/{APP}/files/no-folder-jpg; chmod 666 /data/data/{APP}/files/no-folder-jpg")
+
     mark = look("in the first scan", 0)
-    if PLAYERS[PKG] is musicolet:
+    if PLAYERS[PKG] is not musicolet:
+        mark = plays(1, "no cover", mark)
+        chosen()
+        mark = plays(5, "a cover came", mark)
+        return
+    for value in ("^Always$", "^Never$"):
+        dsm_audio(old=True)
+        p.sh(f"am force-stop {PKG}")
+        start_player()
         # "Never" in a new installation.
         p.sh("input tap 1012 2196")
         time.sleep(1)
-        for wanted in ("^Settings$", "^Song library and tags$", "^Use folder.jpg, cover.jpg etc files$", "^Always$"):
+        for wanted in ("^Settings$", "^Song library and tags$", "^Use folder.jpg, cover.jpg etc files$"):
             p.tap(wanted)
-        p.describe("folder.jpg is used")
+        p.describe("the choices")
+        p.tap(value)
+        p.describe(f"folder.jpg {value}")
         start_player()
-    to_list()
-    song(1)
-    time.sleep(6)
-    mark = look("song 1 plays without a cover", mark)
-    chosen()
-    time.sleep(10)
-    mark = look("10 s after a cover came", mark)
-    to_list()
-    song(5)
-    time.sleep(6)
-    mark = look("song 5 of the same folder", mark)
-    to_list()
-    song(1)
-    time.sleep(6)
-    mark = look("song 1 again", mark)
-    p.sh(f"am force-stop {PKG}")
-    start_player()
-    mark = look("the list after a new start", mark)
-    song(8)
-    time.sleep(6)
-    mark = look("song 8 after a new start", mark)
-    if PLAYERS[PKG] is not musicolet:
-        return
-    for kind, button in (("normal", "#b_scanNow"), ("advanced", "#tv_advancedScan")):
+        if value == "^Never$":
+            dsm_audio(old=False)
+            p.sh(f"am force-stop {PKG}")
+            start_player()
+            mark = look("Never: new start", mark)
+            mark = plays(8, "Never", mark)
+            return
+        for kind in ("normal", "advanced"):
+            scan(kind)
+            start_player()
+            mark = look(f"{kind} scan, older DSM Audio", mark)
+        mark = plays(1, "older DSM Audio", mark)
         command("pause")
-        # Its three dots have no name.
-        p.sh("input tap 1012 2196")
-        time.sleep(1)
-        p.tap("^Scan$")
-        p.tap(button)
+        chosen()
+        dsm_audio(old=False)
+        p.sh("input keyevent HOME")
         time.sleep(3)
-        p.describe(f"{kind} scan")
-        if kind == "advanced":
-            p.tap("full|all songs|everything|again", 3)
-            p.describe("its choices")
-            p.tap("^(start|scan|ok|continue)", 3)
-        time.sleep(15)
-        mark = look(f"after a {kind} scan", mark)
         start_player()
-        song(1)
-        time.sleep(6)
-        mark = look(f"song 1 after a {kind} scan", mark)
+        mark = plays(5, "updated, Musicolet not closed", mark)
+        command("pause")
+        # As a person does from the list of recent apps.
+        p.sh("input keyevent HOME")
+        task = re.search(r"taskId=(\d+): in.krosbits", p.sh("am stack list"))
+        print("  task", task, p.sh(f"am stack remove {task[1]}") if task else "")
+        time.sleep(3)
+        print("  still alive:", p.sh(f"pidof {PKG}"))
+        start_player()
+        mark = plays(8, "swiped away", mark)
+        command("pause")
+        p.sh(f"am force-stop {PKG}")
+        start_player()
+        mark = look("closed for good, new start", mark)
+        mark = plays(10, "closed for good", mark)
+        mark = plays(1, "closed for good", mark)
 
 
 def main():
