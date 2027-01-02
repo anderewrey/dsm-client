@@ -168,7 +168,7 @@ impl Client {
         params: &[(&str, &str)],
     ) -> Result<T, DsmError> {
         let registry = self.registry(&nas).await?;
-        let url = self.url_with(&nas, &registry, sid, api, supported, method, params)?;
+        let url = client::call_url(&nas, &registry, sid, api, supported, method, params)?;
         self.log(LogLevel::Debug, || format!("call: {api} {method}"));
         self.send(api, self.http().get(url)).await
     }

@@ -162,32 +162,7 @@ impl Client {
             DsmError::Unreachable("the NAS is lost: make any call to find it again".to_owned())
         })?;
         let registry = nas.known_registry().ok_or(DsmError::LoginRequired)?;
-        self.url_with(&nas, &registry, &sid, api, supported, method, params)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn url_with(
-        &self,
-        nas: &Connection,
-        registry: &ApiRegistry,
-        sid: &Secret,
-        api: &str,
-        supported: u32,
-        method: &str,
-        params: &[(&str, &str)],
-    ) -> Result<Url, DsmError> {
-        let version = registry.version_for(api, supported)?;
-        let mut url = nas.endpoint(&registry.require(api)?.path)?;
-        let version = version.to_string();
-        let common = [("api", api), ("version", &version), ("method", method)];
-        let session = [("_sid", sid.expose())];
-        url.set_query(Some(&encode(
-            common
-                .into_iter()
-                .chain(params.iter().copied())
-                .chain(session),
-        )));
-        Ok(url)
+        call_url(&nas, &registry, &sid, api, supported, method, params)
     }
 
     pub(crate) async fn send<T: DeserializeOwned>(
@@ -202,6 +177,25 @@ impl Client {
         }
         envelope::decode(api, &response.bytes().await?)
     }
+}
+
+/// The URL of a call at `nas`, session id included.
+pub(crate) fn call_url(
+    nas: &Connection,
+    registry: &ApiRegistry,
+    sid: &Secret,
+    api: &str,
+    supported: u32,
+    method: &str,
+    params: &[(&str, &str)],
+) -> Result<Url, DsmError> {
+    let version = registry.version_for(api, supported)?.to_string();
+    let mut url = nas.endpoint(&registry.require(api)?.path)?;
+    let common = [("api", api), ("version", &version), ("method", method)];
+    let session = [("_sid", sid.expose())];
+    let all = common.iter().chain(params).chain(&session);
+    url.set_query(Some(&encode(all.copied())));
+    Ok(url)
 }
 
 /// Encodes parameters for a query or a form, with spaces as `%20`: DSM does not read the usual `+`

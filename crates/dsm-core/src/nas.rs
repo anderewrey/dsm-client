@@ -266,8 +266,8 @@ impl Client {
                         };
                         let mut search = client.0.search.lock().unwrap();
                         *search = None;
-                        let nas = found.as_ref().ok().map(|winner| winner.nas.clone());
-                        client.0.nas.write().unwrap().clone_from(&nas);
+                        *client.0.nas.write().unwrap() =
+                            found.as_ref().ok().map(|winner| winner.nas.clone());
                         drop(search);
                         let found = found.map(|winner| {
                             let nas = winner.nas.clone();
@@ -321,10 +321,8 @@ impl Client {
                     refusal = Some(e);
                 }
             }
-            let next_stage = (
-                tokio::time::Instant::now() + HEAD_START,
-                i + 1 < stages.len(),
-            );
+            let head_start = tokio::time::Instant::now() + HEAD_START;
+            let more = i + 1 < stages.len();
             loop {
                 tokio::select! {
                     done = trying.join_next() => match done {
@@ -333,7 +331,7 @@ impl Client {
                         Some(Err(_)) => {}
                         None => break,
                     },
-                    () = sleep_until(next_stage.0), if next_stage.1 => break,
+                    () = sleep_until(head_start), if more => break,
                 }
             }
         }
