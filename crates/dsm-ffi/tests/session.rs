@@ -270,3 +270,32 @@ async fn a_revoked_device_needs_an_otp_once() {
     assert!(matches!(result, Err(DsmError::OtpRequired)), "{result:?}");
     assert!(kept(&store).is_empty());
 }
+
+struct SlowStore(Store);
+impl SecretStore for SlowStore {
+    fn get(&self, key: String) -> Result<Option<String>, SecretStoreError> {
+        self.0.get(key)
+    }
+    fn set(&self, key: String, value: String) -> Result<(), SecretStoreError> {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        self.0.set(key, value)
+    }
+    fn remove(&self, key: String) -> Result<(), SecretStoreError> {
+        self.0.remove(key)
+    }
+}
+
+#[tokio::test]
+async fn a_logout_during_the_end_of_a_login_wins() {
+    let (nas, _dsm) = FakeDsm::start().await;
+    let store = Arc::new(SlowStore(Store::default()));
+    let client = DsmClient::new(nas.url(), Some(store.clone()), None).unwrap();
+    let logging_in = client.clone();
+    let login = tokio::spawn(async move { login_remembered(&logging_in).await });
+    while kept(&store.0).len() < 2 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    client.logout().await.unwrap();
+    login.await.unwrap().unwrap();
+    assert_eq!(kept(&store.0), [KEY]);
+}

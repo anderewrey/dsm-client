@@ -36,7 +36,7 @@ struct Current {
 pub(crate) struct Keeper {
     vault: Vault,
     current: Mutex<Option<Current>>,
-    /// Held while the store changes, so that a logout is not undone by a renewal that ends late.
+    /// Held while the store changes, so that a logout is not undone by a login or a renewal that ends late.
     storing: tokio::sync::Mutex<()>,
 }
 
@@ -67,6 +67,12 @@ impl Keeper {
     }
 
     pub async fn logged_in(&self, login: Login, session: &Session, remember: bool) {
+        let _storing = self.storing.lock().await;
+        self.store(login, session, remember).await;
+    }
+
+    /// With `storing` held.
+    async fn store(&self, login: Login, session: &Session, remember: bool) {
         if let Some(token) = &session.device_token {
             self.vault.set(&device_token(&login.account), token).await;
         }
@@ -142,8 +148,7 @@ impl SessionKeeper for Keeper {
         Box::pin(async {
             let _storing = self.storing.lock().await;
             if let Some(current) = self.current() {
-                self.logged_in(current.login, session, current.remember)
-                    .await;
+                self.store(current.login, session, current.remember).await;
             }
         })
     }
