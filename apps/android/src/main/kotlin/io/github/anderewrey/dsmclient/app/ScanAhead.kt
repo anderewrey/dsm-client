@@ -59,10 +59,7 @@ class ScanAhead(
         fun read(offset: Long, count: Int, data: ByteArray, total: Long) {
             if (count <= 0) return
             if (offset == 0L) tag = tagSize(data).takeIf { it < total } ?: 0
-            for (part in 1..4) {
-                val at = (tag + (total - tag) * part / 5) / PAGE * PAGE
-                if (offset < at + READ && offset + count > at - PAGE) seen[part - 1] = true
-            }
+            sounds(tag, total).forEachIndexed { place, at -> if (offset < at + READ && offset + count > at - PAGE) seen[place] = true }
         }
     }
 
@@ -166,6 +163,9 @@ class ScanAhead(
         private const val READ = 32 * 1024L
         private const val MAX_TAG = 1024 * 1024L
 
+        /** The four places of the sound that a scan reads, in a song of [total] bytes after a tag of [tag]. */
+        fun sounds(tag: Long, total: Long) = (1..4).map { (tag + (total - tag) * it / 5) / PAGE * PAGE }
+
         /** The blocks a scan reads in a file that begins with [start]. */
         fun places(start: Block, blockSize: Int): Set<Long> {
             val total = start.total
@@ -176,10 +176,7 @@ class ScanAhead(
             }
             // The tag, cover included, and the first sounds after it.
             add(0, if (tag > 0) minOf(tag, MAX_TAG) + blockSize else 0)
-            for (part in 1..4) {
-                val at = (tag + (total - tag) * part / 5) / PAGE * PAGE
-                add(at, at + READ - 1)
-            }
+            for (at in sounds(tag, total)) add(at, at + READ - 1)
             add(total - 1, total - 1)
             return places
         }

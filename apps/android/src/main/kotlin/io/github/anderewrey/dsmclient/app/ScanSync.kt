@@ -232,10 +232,7 @@ class ScanSync(
             }
             val head = Layout.of(total) { at, count -> if (at + count <= start.bytes.size) start.bytes.copyOfRange(at.toInt(), at.toInt() + count) else null }.head
             if (head > 0) add(0, startOf(head))
-            if (sound > 0) for (part in 1..4) {
-                val at = (tag + (total - tag) * part / 5) / PAGE * PAGE
-                add(at - PAGE, at + sound)
-            }
+            if (sound > 0) for (at in ScanAhead.sounds(tag, total)) add(at - PAGE, at + sound)
             return ranges
         }
 
