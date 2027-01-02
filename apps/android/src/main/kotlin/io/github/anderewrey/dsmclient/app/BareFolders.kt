@@ -89,13 +89,13 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
         if (!running.compareAndSet(false, true)) return
         try {
             forgetOthers(folders)
-            val toSee = synchronized(this) { folders.keys.filter { now() - (seenAt[it] ?: 0) !in 0..KEEP_MS } }
+            val toSee = synchronized(this) { folders.keys.filterNot(::isFresh) }
             var seen = folders.size - toSee.size
             var stop: Stop? = null
             progress = Progress(seen, folders.size, running = true)
             val toSearch = Channel<One>(Channel.UNLIMITED)
             coroutineScope {
-                all.filter { it.state == State.WAITS || it.state == State.FAILED }.forEach { toSearch.send(it) }
+                all.filter { it.isOpen }.forEach { toSearch.send(it) }
                 launch { if (!search(toSearch, propose)) stop = Stop.WEB }
                 try {
                     for (some in toSee.chunked(AT_ONCE)) {
@@ -123,8 +123,9 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
      */
     suspend fun seek(folder: String, sought: Sought, isBare: suspend (String) -> Boolean, propose: suspend (Sought) -> WebCovers.Proposal?): State? {
         val one = synchronized(this) {
-            val fresh = now() - (seenAt[folder] ?: 0) in 0..KEEP_MS
-            bare[folder]?.takeIf { it.sought == sought } ?: if (fresh && folder !in bare) return null else null
+            val known = bare[folder]
+            if (known == null && isFresh(folder)) return null
+            known?.takeIf { it.sought == sought }
         } ?: try {
             if (!withContext(Dispatchers.IO) { isBare(folder) }) return null.also { take(listOf(folder to false), emptyMap()) }
             synchronized(this) {
@@ -140,6 +141,8 @@ class BareFolders(private val dir: File, private val now: () -> Long = System::c
         search(one, propose)
         return synchronized(this) { bare[folder]?.state }
     }
+
+    private fun isFresh(folder: String) = now() - (seenAt[folder] ?: 0) in 0..KEEP_MS
 
     private val One.isOpen get() = state == State.WAITS || state == State.FAILED
 
