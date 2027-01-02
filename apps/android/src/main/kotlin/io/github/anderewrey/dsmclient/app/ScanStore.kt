@@ -201,7 +201,7 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     fun played(song: NasItem) {
         val name = song.version
         val entry = entries[name] ?: return
-        if (entry.gone) back(name)
+        if (entry.gone) wantAgain(name)
         if (name !in entries) return
         for (kind in listOf(FULL, START, SCANNED, HELD)) file(name, kind).setLastModified(now())
         put(name) { it.copy(usedAt = now()) }
@@ -294,10 +294,10 @@ class ScanStore(private val dir: File, private val now: () -> Long = System::cur
     /** What is gone is wanted again. */
     @Synchronized
     fun restore() {
-        for ((name, entry) in entries.toMap()) if (entry.gone) back(name)
+        for ((name, entry) in entries.toMap()) if (entry.gone) wantAgain(name)
     }
 
-    private fun back(name: String) {
+    private fun wantAgain(name: String) {
         file(name, GONE).delete()
         if (entries.getValue(name).scannedAt == 0L) entries.remove(name) else put(name) { it.copy(gone = false) }
     }
