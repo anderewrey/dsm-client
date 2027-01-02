@@ -26,7 +26,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /** What Home tells of the NAS, and what stays on the phone. Opened without the NAS, it is tested in an emulator. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class, instrumentedPackages = ["io.github.anderewrey.dsmclient.app"])
+@Config(sdk = [36], application = Application::class, shadows = [Comes::class], instrumentedPackages = ["io.github.anderewrey.dsmclient.app"])
 class HomeTest {
     private val nas = FakeNas((1..3).map { FakeNas.File("music_$it", "Rock", "$it.mp3", 1000, 100) })
 
@@ -120,5 +120,37 @@ class HomeTest {
         view<Button>(R.id.doubt_accept).performClick()
         until("the new list") { NasLibrary.catalog(phone.app)!!.files.isEmpty() && !shown(R.id.doubt) }
         until("the songs left") { kept == 0 }
+    }
+
+    private fun logIn(nas: String) {
+        view<TextView>(R.id.nas).text = nas
+        view<TextView>(R.id.account).text = "user"
+        view<TextView>(R.id.password).text = "secret"
+        view<Button>(R.id.action).performClick()
+        until("logged in") { "Connected" in text(R.id.status) }
+    }
+
+    private fun refuse() {
+        nas.refuses = true
+        runCatching { SharedNas.answers(phone.app) }
+        until("the form") { shown(R.id.form) }
+    }
+
+    @Test fun `what belongs to another NAS is still there after a restart, though a player asked during the login`() {
+        refuse()
+        FakeNas(listOf(FakeNas.File("music_1", "Jazz", "1.mp3", 1000, 100))).use { other ->
+            LoginNas.nas = other
+            Comes.during = { NasLibrary.catalog(phone.app) }
+            try {
+                logIn("https://other.example")
+            } finally {
+                Comes.during = {}
+            }
+            until("the other list") { NasLibrary.catalog(phone.app)?.children("")?.map { it.name } == listOf("Jazz") }
+            NasLibrary.chosen(phone.app)!!.keep("/Jazz", ByteArray(10))
+            phone.restart()
+            assertTrue("the cover chosen", NasLibrary.chosen(phone.app)!!.of("/Jazz") != null)
+            assertEquals("the list", listOf("Jazz"), NasLibrary.catalog(phone.app)?.children("")?.map { it.name })
+        }
     }
 }

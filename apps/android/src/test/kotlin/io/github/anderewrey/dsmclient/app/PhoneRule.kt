@@ -4,6 +4,7 @@
 package io.github.anderewrey.dsmclient.app
 
 import android.app.Application
+import android.content.Context
 import android.content.pm.ProviderInfo
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
@@ -11,6 +12,7 @@ import android.os.Handler
 import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
+import io.github.anderewrey.dsmclient.DsmClient
 import kotlinx.coroutines.runBlocking
 import org.junit.rules.ExternalResource
 import org.robolectric.Robolectric
@@ -18,8 +20,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowStorageManager
 import org.robolectric.shadows.ShadowSystemClock
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.time.Duration
 import kotlin.concurrent.thread
 
@@ -141,5 +146,37 @@ class PhoneRule(private val nas: () -> FakeNas) : ExternalResource() {
     private companion object {
         const val TICK_MS = 10L
         var started = 24 * 3600
+    }
+}
+
+/** A login gives [nas]: a real client needs the native library. For all the tests, by `robolectric.properties`. */
+@Implements(SharedNas::class)
+class LoginNas {
+    @Implementation
+    fun connect(context: Context, nas: String): DsmClient = LoginNas.nas.client.also { client ->
+        fun set(field: String, value: Any?) = SharedNas::class.java.getDeclaredField(field).apply { isAccessible = true }.set(SharedNas, value)
+        set("client", client)
+        set("refusal", null)
+        SharedNas.blocks.clear()
+    }
+
+    companion object {
+        lateinit var nas: FakeNas
+    }
+}
+
+/** What another thread does just before the new login is written down. */
+@Implements(Login::class)
+class Comes {
+    @RealObject lateinit var login: Login
+
+    @Implementation
+    fun keep(nas: String, account: String) {
+        during()
+        Shadow.directlyOn<Unit, Login>(login, Login::class.java, "keep", ClassParameter.from(String::class.java, nas), ClassParameter.from(String::class.java, account))
+    }
+
+    companion object {
+        var during: () -> Any? = {}
     }
 }

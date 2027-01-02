@@ -106,6 +106,8 @@ class FakeNas(val files: List<File>, private val covers: Map<String, ByteArray> 
         override fun coverUrl(of: CoverOf) =
             server.url("/cover").newBuilder().addPathSegment(if (of is CoverOf.Folder) of.id else (of as CoverOf.Song).id).addQueryParameter("_sid", sid).build().toString()
 
+        override suspend fun login(account: String, password: String, deviceName: String, otpCode: String?, remember: Boolean) = answer { }
+        override suspend fun logout() = Unit
         override suspend fun checkSession() = answer { sid = session }
         override fun networkChanged() = Unit
         override fun route() = Route.DIRECT

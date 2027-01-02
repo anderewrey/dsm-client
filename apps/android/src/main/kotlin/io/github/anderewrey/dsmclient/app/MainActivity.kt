@@ -207,9 +207,11 @@ class MainActivity : Activity() {
         if (typed.isEmpty() || name.isEmpty() || secret.isEmpty()) return
         start("login") {
             val dsm = SharedNas.login(this, typed) { it.login(name, secret, "${getString(R.string.app_name)} ${Build.MODEL}", code, true) }
-            // Another account may see other songs.
-            if (Login(this).run { nas != typed || account != name }) NasLibrary.forget(this)
+            val other = Login(this).run { nas != typed || account != name }
+            // Before the library is forgotten: whoever asks for it just after opens the one of the login kept.
             Login(this).keep(typed, name)
+            // Another account may see other songs.
+            if (other) NasLibrary.forget(this)
             password.text.clear()
             otp.text.clear()
             otp.shown = false
