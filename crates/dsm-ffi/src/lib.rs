@@ -274,17 +274,7 @@ impl DsmClient {
         let otp_code = otp_code.map(dsm_core::Secret::new);
         let keeper = self.keeper.clone();
         self.run("login", |client| async move {
-            let credentials = keeper.credentials_for(&login, otp_code).await;
-            match client.login(&credentials).await {
-                Ok(session) => {
-                    keeper.logged_in(login, &session, remember).await;
-                    Ok(())
-                }
-                Err(e) => {
-                    keeper.login_failed(&credentials, &e).await;
-                    Err(e.into())
-                }
-            }
+            open_session(&client, &keeper, login, otp_code, remember).await
         })
         .await
     }
@@ -300,16 +290,7 @@ impl DsmClient {
             };
             match sid {
                 Some(sid) => client.resume(sid).await?,
-                None => {
-                    let credentials = keeper.credentials_for(&login, None).await;
-                    match client.login(&credentials).await {
-                        Ok(session) => keeper.logged_in(login, &session, true).await,
-                        Err(e) => {
-                            keeper.login_failed(&credentials, &e).await;
-                            return Err(e.into());
-                        }
-                    }
-                }
+                None => open_session(&client, &keeper, login, None, true).await?,
             }
             Ok(true)
         })
@@ -514,6 +495,27 @@ impl DsmClient {
             result
         })
         .await
+    }
+}
+
+/// Logs in, and tells the keeper how it went.
+async fn open_session(
+    client: &dsm_core::Client,
+    keeper: &Keeper,
+    login: keeper::Login,
+    otp_code: Option<dsm_core::Secret>,
+    remember: bool,
+) -> Result<(), DsmError> {
+    let credentials = keeper.credentials_for(&login, otp_code).await;
+    match client.login(&credentials).await {
+        Ok(session) => {
+            keeper.logged_in(login, &session, remember).await;
+            Ok(())
+        }
+        Err(e) => {
+            keeper.login_failed(&credentials, &e).await;
+            Err(e.into())
+        }
     }
 }
 
