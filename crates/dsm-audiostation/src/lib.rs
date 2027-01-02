@@ -8,6 +8,7 @@
 
 use dsm_core::{Client, DsmError};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 const ALBUM: &str = "SYNO.AudioStation.Album";
 const ARTIST: &str = "SYNO.AudioStation.Artist";
@@ -130,11 +131,18 @@ pub struct Playlist {
     pub name: String,
 }
 
+/// A page as DSM sends it: each API has its own name for the items.
 #[derive(Deserialize)]
-struct PlaylistList {
+struct Listed<T> {
     total: u32,
     offset: u32,
-    playlists: Vec<Playlist>,
+    #[serde(
+        alias = "albums",
+        alias = "artists",
+        alias = "playlists",
+        alias = "songs"
+    )]
+    items: Vec<T>,
 }
 
 #[derive(Deserialize)]
@@ -153,32 +161,28 @@ struct PlaylistSongs {
     songs_total: u32,
 }
 
-#[derive(Deserialize)]
-struct FolderList {
-    total: u32,
+/// One page of a list of the whole library. `more`: the parameters of this list only.
+async fn list<T: DeserializeOwned>(
+    client: &Client,
+    api: &str,
+    version: u32,
     offset: u32,
-    items: Vec<FolderItem>,
-}
-
-#[derive(Deserialize)]
-struct AlbumList {
-    total: u32,
-    offset: u32,
-    albums: Vec<Album>,
-}
-
-#[derive(Deserialize)]
-struct ArtistList {
-    total: u32,
-    offset: u32,
-    artists: Vec<Artist>,
-}
-
-#[derive(Deserialize)]
-struct SongList {
-    total: u32,
-    offset: u32,
-    songs: Vec<Song>,
+    limit: u32,
+    more: &[(&str, &str)],
+) -> Result<Page<T>, DsmError> {
+    let (offset, limit) = (offset.to_string(), limit.to_string());
+    let paging = [
+        ("offset", offset.as_str()),
+        ("limit", &limit),
+        ("library", "all"),
+    ];
+    let params = [&paging, more].concat();
+    let listed: Listed<T> = client.call(api, version, "list", &params).await?;
+    Ok(Page {
+        total: listed.total,
+        offset: listed.offset,
+        items: listed.items,
+    })
 }
 
 /// Albums of the whole library, by name.
@@ -206,21 +210,9 @@ async fn albums(
     offset: u32,
     limit: u32,
 ) -> Result<Page<Album>, DsmError> {
-    let (offset, limit) = (offset.to_string(), limit.to_string());
-    let mut params = vec![
-        ("offset", offset.as_str()),
-        ("limit", &limit),
-        ("library", "all"),
-        ("sort_by", "name"),
-        ("sort_direction", "ASC"),
-    ];
-    params.extend(artist.map(|name| ("artist", name)));
-    let list: AlbumList = client.call(ALBUM, 3, "list", &params).await?;
-    Ok(Page {
-        total: list.total,
-        offset: list.offset,
-        items: list.albums,
-    })
+    let mut more = vec![("sort_by", "name"), ("sort_direction", "ASC")];
+    more.extend(artist.map(|name| ("artist", name)));
+    list(client, ALBUM, 3, offset, limit, &more).await
 }
 
 /// Artists of the whole library. Seen on a NAS (`spec/sources.md`), no fixture yet.
@@ -229,18 +221,7 @@ pub async fn list_artists(
     offset: u32,
     limit: u32,
 ) -> Result<Page<Artist>, DsmError> {
-    let (offset, limit) = (offset.to_string(), limit.to_string());
-    let params = [
-        ("offset", offset.as_str()),
-        ("limit", &limit),
-        ("library", "all"),
-    ];
-    let list: ArtistList = client.call(ARTIST, 4, "list", &params).await?;
-    Ok(Page {
-        total: list.total,
-        offset: list.offset,
-        items: list.artists,
-    })
+    list(client, ARTIST, 4, offset, limit, &[]).await
 }
 
 /// Songs of one album. Each page is in disc and track order; ask for the whole album at once to have
@@ -252,28 +233,14 @@ pub async fn list_songs(
     offset: u32,
     limit: u32,
 ) -> Result<Page<Song>, DsmError> {
-    let (offset, limit) = (offset.to_string(), limit.to_string());
-    let mut list: SongList = client
-        .call(
-            SONG,
-            3,
-            "list",
-            &[
-                ("album", album),
-                ("album_artist", album_artist),
-                ("offset", &offset),
-                ("limit", &limit),
-                ("library", "all"),
-                ("additional", "song_tag,song_audio"),
-            ],
-        )
-        .await?;
-    list.songs.sort_by_key(|s| (s.tag().disc, s.tag().track));
-    Ok(Page {
-        total: list.total,
-        offset: list.offset,
-        items: list.songs,
-    })
+    let more = [
+        ("album", album),
+        ("album_artist", album_artist),
+        ("additional", "song_tag,song_audio"),
+    ];
+    let mut page: Page<Song> = list(client, SONG, 3, offset, limit, &more).await?;
+    page.items.sort_by_key(|s| (s.tag().disc, s.tag().track));
+    Ok(page)
 }
 
 /// Every song of the library, in the order of DSM: the fastest way to know all its folders too, from the paths. A page may be
@@ -283,19 +250,8 @@ pub async fn list_all_songs(
     offset: u32,
     limit: u32,
 ) -> Result<Page<Song>, DsmError> {
-    let (offset, limit) = (offset.to_string(), limit.to_string());
-    let params = [
-        ("offset", offset.as_str()),
-        ("limit", &limit),
-        ("library", "all"),
-        ("additional", "song_tag,song_audio"),
-    ];
-    let list: SongList = client.call(SONG, 3, "list", &params).await?;
-    Ok(Page {
-        total: list.total,
-        offset: list.offset,
-        items: list.songs,
-    })
+    let more = [("additional", "song_tag,song_audio")];
+    list(client, SONG, 3, offset, limit, &more).await
 }
 
 /// Folders and songs directly in a folder, by title. Without `folder_id`, those at the top of the library.
@@ -306,22 +262,13 @@ pub async fn list_folder(
     offset: u32,
     limit: u32,
 ) -> Result<Page<FolderItem>, DsmError> {
-    let (offset, limit) = (offset.to_string(), limit.to_string());
-    let mut params = vec![
-        ("offset", offset.as_str()),
-        ("limit", &limit),
-        ("library", "all"),
+    let mut more = vec![
         ("additional", "song_tag,song_audio"),
         ("sort_by", "title"),
         ("sort_direction", "ASC"),
     ];
-    params.extend(folder_id.map(|id| ("id", id)));
-    let list: FolderList = client.call(FOLDER, 3, "list", &params).await?;
-    Ok(Page {
-        total: list.total,
-        offset: list.offset,
-        items: list.items,
-    })
+    more.extend(folder_id.map(|id| ("id", id)));
+    list(client, FOLDER, 3, offset, limit, &more).await
 }
 
 /// Playlists of the account and shared ones, in the order of DSM.
@@ -330,18 +277,7 @@ pub async fn list_playlists(
     offset: u32,
     limit: u32,
 ) -> Result<Page<Playlist>, DsmError> {
-    let (offset, limit) = (offset.to_string(), limit.to_string());
-    let params = [
-        ("offset", offset.as_str()),
-        ("limit", &limit),
-        ("library", "all"),
-    ];
-    let list: PlaylistList = client.call(PLAYLIST, 3, "list", &params).await?;
-    Ok(Page {
-        total: list.total,
-        offset: list.offset,
-        items: list.playlists,
-    })
+    list(client, PLAYLIST, 3, offset, limit, &[]).await
 }
 
 /// Songs of a playlist, in its order. The same song may come more than once.
