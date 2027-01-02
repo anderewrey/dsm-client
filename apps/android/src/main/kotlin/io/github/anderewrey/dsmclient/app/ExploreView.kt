@@ -82,50 +82,46 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
     private val turns = Semaphore(4)
     private val rows = Rows()
 
-    private val heading by lazy { TextView(context).apply { textSize = 20f; typeface = Typeface.DEFAULT_BOLD; setTextColor(themed(android.R.attr.textColorPrimary)) } }
-    private val list by lazy { ListView(context) }
-    private val held by lazy { TextView(context) }
-    private val cancel by lazy { Button(context, null, android.R.attr.borderlessButtonStyle).apply { setText(R.string.cancel); setTextColor(themed(android.R.attr.colorAccent)); setOnClickListener { unchoose() } } }
-    private val art by lazy { Art() }
-    private val more by lazy { more().apply { setOnClickListener { act() } } }
-    private val head by lazy {
-        LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(8), dp(4), dp(8))
-            addView(art, LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(8) })
-            addView(LinearLayout(context).apply { orientation = VERTICAL; addView(heading); addView(held) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-            addView(cancel)
-            addView(more, LayoutParams(dp(48), dp(48)))
-        }
+    private val heading = context.text("", 20f, strong = true)
+    private val list = ListView(context)
+    private val held = TextView(context)
+    private val cancel = plain(R.string.cancel) { unchoose() }
+    private val art = Art()
+    private val more = more().apply { setOnClickListener { act() } }
+    private val head = LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(8), dp(4), dp(8))
+        addView(art, LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(8) })
+        addView(LinearLayout(context).apply { orientation = VERTICAL; addView(heading); addView(held) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(cancel)
+        addView(more, LayoutParams(dp(48), dp(48)))
     }
-    private val progress by lazy { TextView(context).apply { textSize = 15f; setTextColor(themed(android.R.attr.textColorPrimary)) } }
-    private val stop by lazy { Button(context, null, android.R.attr.borderlessButtonStyle).apply { setText(R.string.sync_stop); setTextColor(themed(android.R.attr.colorAccent)); setOnClickListener { PreloadJob.cancel(context); scope.launch { tick() } } } }
-    private val remains by lazy { TextView(context) }
-    private val bar by lazy { ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal) }
-    private val working by lazy {
-        LinearLayout(context).apply {
-            orientation = VERTICAL
-            setBackgroundColor(tint(0x1A))
-            addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, dp(6)))
-            addView(LinearLayout(context).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(4), dp(4), dp(4))
-                addView(LinearLayout(context).apply { orientation = VERTICAL; addView(progress); addView(remains) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                addView(stop)
-            })
-        }
+    private val progress = context.text("", 15f).apply { setTextColor(themed(android.R.attr.textColorPrimary)) }
+    private val stop = plain(R.string.sync_stop) { PreloadJob.cancel(context); scope.launch { tick() } }
+    private val remains = TextView(context)
+    private val bar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
+    private val working = LinearLayout(context).apply {
+        orientation = VERTICAL
+        setBackgroundColor(tint(0x1A))
+        addView(bar, LayoutParams(LayoutParams.MATCH_PARENT, dp(6)))
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(4), dp(4), dp(4))
+            addView(LinearLayout(context).apply { orientation = VERTICAL; addView(progress); addView(remains) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            addView(stop)
+        })
     }
 
     /** What to do with the rows chosen. */
-    private val actions by lazy { LinearLayout(context).apply { setPadding(dp(12), dp(6), dp(12), dp(6)) } }
-    private val note by lazy { TextView(context).apply { setText(R.string.from_phone); setPadding(dp(16), dp(8), dp(16), dp(8)); setBackgroundColor(themed(android.R.attr.textColorSecondary) and 0xFFFFFF or 0x1F000000) } }
+    private val actions = LinearLayout(context).apply { setPadding(dp(12), dp(6), dp(12), dp(6)) }
+    private val note = TextView(context).apply { setText(R.string.from_phone); setPadding(dp(16), dp(8), dp(16), dp(8)); setBackgroundColor(themed(android.R.attr.textColorSecondary) and 0xFFFFFF or 0x1F000000) }
 
     /** What is on the phone of each row of the page shown. */
     private var here = emptyMap<Told, OnPhone>()
     private val finding = HashSet<Told>()
     private var offered: Pair<Set<Told>, OnPhone?>? = null
-    private val report by lazy { LinearLayout(context).apply { orientation = VERTICAL; pad(16) } }
-    private val reportScroll by lazy { ScrollView(context).apply { addView(report) } }
+    private val report = LinearLayout(context).apply { orientation = VERTICAL; dp(16).let { setPadding(it, it, it, it) } }
+    private val reportScroll = ScrollView(context).apply { addView(report) }
 
     init {
         orientation = VERTICAL
@@ -150,8 +146,10 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             }
         }
         list.setOnItemLongClickListener { _, _, position, _ ->
-            val row = rows.items[position]
-            (row is Row.Item && pages.last().of.kind != Told.Kind.TOP).also { if (it) choose((row as Row.Item).told) }
+            val row = rows.items[position] as? Row.Item
+            val holds = row != null && pages.last().of.kind != Told.Kind.TOP
+            if (holds) choose(row.told)
+            holds
         }
         pages += Page(Told(Told.Kind.TOP, getString(R.string.report_title)), compares = false)
         show()
@@ -343,7 +341,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         val id = withContext(Dispatchers.IO) { idOf(of) }
         val mine = withContext(Dispatchers.IO) { offered(of, id, answer) }
         val folderImage = withContext(Dispatchers.IO) {
-            val folder = if (of.kind == Told.Kind.FOLDER) id else id?.substringBeforeLast('/')?.ifEmpty { FOLDERS }
+            val folder = if (of.kind == Told.Kind.FOLDER) id else id?.substringBeforeLast('/')
             folder?.let { read(within(it, FolderCovers.NAME)) }
         }
         val calls = if (id == null) emptyList() else PlayerCalls.about(id).take(MAX_CALLS)
@@ -448,8 +446,9 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         val page = pages.last()
         if (page.screen != null) return page.screen.tick()
         val status = PreloadJob.status(context)
+        val list = NasLibrary.preloads(context)
         working.shown = status != null
-        stop.shown = (NasLibrary.preloads(context)?.left ?: 0) > 0
+        stop.shown = (list?.left ?: 0) > 0
         if (progress.text.toString() != status.orEmpty()) progress.text = status.orEmpty()
         val catalog = NasLibrary.catalog(context) ?: return
         val cache = NasLibrary.cache(context) ?: return
@@ -464,11 +463,10 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             for (told in shown) if (told !in known) songs(catalog, told)?.let { known[told] = it }
             // An album or a playlist that is open is what the list shows.
             if (page.of.kind == Told.Kind.ALBUM || page.of.kind == Told.Kind.PLAYLIST) known[page.of] = (shown - page.of).flatMap { known[it].orEmpty() }
-            val list = NasLibrary.preloads(context)
             toGo = list?.let { OnPhone.of(it.songs().mapNotNull(catalog::song), cache, null).missing } ?: 0
             known.filterValues { it.isNotEmpty() }.mapValues { OnPhone.of(it.value, cache, list, PreloadJob.running?.current.orEmpty()) }
         }
-        NasLibrary.preloads(context)?.let {
+        list?.let {
             bar.max = it.asked
             bar.progress = it.asked - it.left
             bar.shown = it.left > 0
@@ -479,8 +477,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         for ((told, songs) in known) if (told !in page.songs || told == page.of) page.songs[told] = songs
         if (now == here) return
         here = now
-        showHead()
-        rows.refresh()
+        redraw()
     }
 
     /** The songs of a row, from the list on the phone: no call for each row. Null when only the NAS can tell. */
@@ -517,14 +514,17 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
     private fun choose(told: Told) {
         val chosen = pages.last().chosen
         if (!chosen.remove(told)) chosen += told
+        redraw()
+    }
+
+    private fun redraw() {
         showHead()
         rows.refresh()
     }
 
     private fun unchoose() {
         pages.last().chosen.clear()
-        showHead()
-        rows.refresh()
+        redraw()
     }
 
     /** The songs of the rows chosen, or of the whole page. */
@@ -571,6 +571,12 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
 
     private fun ring(onCover: Boolean = false) =
         RingView(context, themed(android.R.attr.colorAccent), themed(android.R.attr.textColorSecondary), themed(android.R.attr.colorBackground), onCover)
+
+    private fun plain(name: Int, work: () -> Unit) = Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+        setText(name)
+        setTextColor(themed(android.R.attr.colorAccent))
+        setOnClickListener { work() }
+    }
 
     /** What can be done with a row: the mark on its cover is too small for a finger. */
     private fun more() = ImageView(context).apply {
@@ -636,8 +642,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         scope.launch {
             val art = withContext(Dispatchers.IO) { runCatching { Pictures.decode(file.readBytes(), 250) }.getOrNull() } ?: return@launch
             chosenArts[folder] = Bitmap.createScaledBitmap(art, dp(48), dp(48), true)
-            showHead()
-            rows.refresh()
+            redraw()
         }
         return null
     }
@@ -655,8 +660,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
                 null
             }
             covers[cover] = result
-            showHead()
-            rows.refresh()
+            redraw()
         }
     }
 
@@ -681,10 +685,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         val one = songs.size == 1
         val missing = state.songs - state.whole - state.waiting
         if (missing > 0) {
-            val text = when {
-                missing == 1 -> getString(R.string.preload_one, size(state.toAsk))
-                else -> getString(R.string.preload_some, missing, size(state.toAsk))
-            }
+            val text = if (missing == 1) getString(R.string.preload_one, size(state.toAsk)) else getString(R.string.preload_some, missing, size(state.toAsk))
             add(Choice(text, first = true) { if (NasLibrary.above(context, songs) == null) preload(songs) else offer(name, songs) })
         }
         if (state.waiting > 0) {
@@ -736,8 +737,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             Choice(getString(R.string.cover_remove), first = false) {
                 chosen.remove(folder)
                 AppLog.add("covers: folder #${ScanStore.hash(folder)}: the one chosen is removed")
-                showHead()
-                rows.refresh()
+                redraw()
             },
         )
         return if (of.cover in covers && covers[of.cover] == null) listOf(look(R.string.cover_find)) else emptyList()
@@ -754,28 +754,27 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
             setPadding(dp(16), dp(20), dp(16), dp(24))
             background = GradientDrawable().apply { setColor(themed(android.R.attr.colorBackground)); dp(16).toFloat().let { cornerRadii = floatArrayOf(it, it, it, it, 0f, 0f, 0f, 0f) } }
         }
-        fun text(text: String, size: Float, strong: Boolean = false) = context.text(text, size, strong)
         content.addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
-                addView(text(name.toString(), 19f, strong = true))
-                addView(text(describe(state) + if (state.empty) "" else ", ${size(state.bytes)}", 14f))
+                addView(context.text(name.toString(), 19f, strong = true))
+                addView(context.text(describe(state) + if (state.empty) "" else ", ${size(state.bytes)}", 14f))
             }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             addView(ring().apply { this.state = state; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
         })
         fun show(choices: List<Choice>) {
             for (choice in choices) content.addView(button(choice, sheet::dismiss), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         }
-        fun tell(text: String, size: Float, strong: Boolean = false) = content.addView(text(text, size, strong).apply { setPadding(0, dp(12), 0, 0) })
+        fun tell(text: String, size: Float, strong: Boolean = false) = content.addView(context.text(text, size, strong).apply { setPadding(0, dp(12), 0, 0) })
         val above = if (state.toAsk > 0) NasLibrary.above(context, songs) else null
         if (above == null) show(choices(name, songs) + coverChoices(of)) else {
             val limit = getString(R.string.sync_limit, (above.threshold / Above.GB).toInt())
             tell(if (above.total > above.threshold) getString(R.string.above, size(above.total), size(above.threshold)) else getString(R.string.above_phone, size(above.adds)), 15f, strong = true)
             content.addView(GaugeView(context, above, limit, themed(android.R.attr.colorAccent), themed(android.R.attr.textColorPrimary)), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
             content.addView(LinearLayout(context).apply {
-                addView(text(getString(R.string.above_here, size(above.used)), 14f), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-                addView(text(getString(R.string.above_adds, size(above.adds)), 14f))
+                addView(context.text(getString(R.string.above_here, size(above.used)), 14f), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                addView(context.text(getString(R.string.above_adds, size(above.adds)), 14f))
             })
             show(decisions(above, songs))
             tell(
@@ -792,7 +791,7 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
         sheet.window?.run {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setGravity(Gravity.BOTTOM)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
         sheet.show()
     }
@@ -839,15 +838,13 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
     private fun image(name: String, bytes: ByteArray?, about: String) {
         val bitmap = bytes?.let { Pictures.decode(it) }
         line("$name\n$about" + if (bitmap != null) ", ${bitmap.width} × ${bitmap.height}" else "")
-        if (bitmap != null) report.addView(ImageView(context).apply { setImageBitmap(bitmap); contentDescription = name }, LinearLayout.LayoutParams(dp(160), dp(160)))
+        if (bitmap != null) report.addView(ImageView(context).apply { setImageBitmap(bitmap); contentDescription = name }, LayoutParams(dp(160), dp(160)))
     }
 
     private fun LinearLayout.show(text: String) {
         removeAllViews()
         line(text)
     }
-
-    private fun View.pad(by: Int) = setPadding(dp(by), dp(by), dp(by), dp(by))
 
     private inner class Rows : BaseAdapter() {
         var items = emptyList<Row>()
@@ -879,14 +876,14 @@ class ExploreView(private val activity: Activity, private val scope: CoroutineSc
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(8), dp(4), dp(4))
                 minimumHeight = dp(66)
-                addView(Art(), LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(8) })
+                addView(Art(), LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(8) })
                 addView(LinearLayout(context).apply {
                     orientation = VERTICAL
-                    addView(TextView(context).apply { textSize = 16f })
-                    addView(TextView(context).apply { textSize = 14f })
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(more(), LinearLayout.LayoutParams(dp(48), dp(48)))
-                addView(CheckBox(context).apply { isClickable = false; isFocusable = false; gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                    addView(context.text("", 16f))
+                    addView(context.text("", 14f))
+                }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                addView(more(), LayoutParams(dp(48), dp(48)))
+                addView(CheckBox(context).apply { isClickable = false; isFocusable = false; gravity = Gravity.CENTER }, LayoutParams(dp(48), dp(48)))
             }
             val page = pages.last()
             val item = items[position]
