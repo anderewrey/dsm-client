@@ -123,7 +123,7 @@ What it says for DSM Audio:
   is closed for good. So DSM Audio says that it is, and refuses to open it as long as there is none: the next song of the folder then shows the cover. The song that
   was playing keeps the image of Musicolet until Musicolet is closed for good, even when it is played again. No scan is needed.
   A folder scanned by Musicolet with an older DSM Audio, which said that there was no `folder.jpg`, shows its cover all the same once DSM Audio is updated, with Musicolet
-  closed or not (6.9, 2027-01-02). With "Never", none shows.
+  closed or not (6.9, 2027-01-02). With "Never", none shows. One found on the web, neither approved nor played, shows in its list at its next start, before any song plays.
 - A song is kept whole once the player reads on after 3 s. Symphony and VLC read far ahead, then pause: in one pass the network went 8 s after the start,
   before they had read again, and the song was cut before its end. Musicolet does the same, and Auxio with a long song.
 - Symphony's crash is its own: it stops a `MediaPlayer` that never started.

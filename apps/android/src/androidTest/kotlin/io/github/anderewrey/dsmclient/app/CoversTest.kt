@@ -89,6 +89,7 @@ class CoversTest {
         TestPlayer.plays(1)
         try {
             until("the player finds a cover", 40) { TestPlayer.cover("/Songs") != null }
+            until("the large one takes its place", 20) { !NasLibrary.chosen(app)!!.isSmall("/Songs") }
             TestPlayer.until("the music goes on") { it.plays && it.position > 6000 }
         } finally {
             TestPlayer.stops()
